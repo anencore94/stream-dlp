@@ -85,7 +85,9 @@ Rust 1.85 or newer is required for the core. Run `cargo test --locked --release 
 
 For new detectors, include a positive example and a plausible near miss. For a streaming change, vary the chunk split. For an enforcement change, assert the downstream side effect. A performance claim also needs a reproducible workload and a comparison using the same inputs. Record the scenario, test name, command and observed result when submitting or reviewing a change.
 
-Run the current scenarios together with Rust and Python 3.12 on your PATH. Set `STREAM_DLP_TEST_PYTHON` to select a Python 3.12 executable at a different path. The runner installs the local Python package in a temporary environment and starts a loopback proxy and mock provider.
+Add new cases to a suite run by the command below, or extend the command to include the new suite. The [GitHub Actions workflow](.github/workflows/scenarios.yml) runs it on pull requests and on pushes to `main`. Reviewers check that each test actually exercises the documented scenario.
+
+To run it locally, put Rust and Python 3.12 on your PATH. Set `STREAM_DLP_TEST_PYTHON` to select a Python 3.12 executable at a different path. The runner installs the local Python package in a temporary environment and starts a loopback proxy and mock provider.
 
 ```sh
 ./scripts/check-scenarios.sh

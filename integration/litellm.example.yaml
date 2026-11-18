@@ -1,0 +1,22 @@
+model_list:
+  - model_name: demo
+    litellm_params:
+      model: openai/gpt-4o-mini
+      api_key: os.environ/OPENAI_API_KEY
+
+guardrails:
+  - guardrail_name: stream-dlp
+    litellm_params:
+      guardrail: stream_dlp_adapter.litellm.StreamDlp
+      mode: pre_call
+      default_on: true
+      dlp_patterns:
+        - '\bDEMO-[0-9]{6}\b'
+      dlp_proximity:
+        - [account, transfer, 12]
+
+litellm_settings:
+  telemetry: false
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

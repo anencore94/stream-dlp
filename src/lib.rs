@@ -1,0 +1,285 @@
+//! Inspect a byte stream for bounded regex matches and nearby keywords.
+//!
+//! Compile a [`Policy`] once and create a fresh [`Scan`] for each logical field.
+//! Split a single field into chunks at any byte offset. The scanner preserves
+//! matches across chunk boundaries and reports offsets within the field.
+//!
+//! ```
+//! use stream_dlp::{Hit, Policy};
+//!
+//! let policy = Policy::compile(
+//!     &[r"\bDEMO-[0-9]{6}\b"],
+//!     &[("account", "transfer", 12)],
+//! )?;
+//! let mut scan = policy.scan();
+//! scan.push(b"demo-");
+//! scan.push(b"123456");
+//! assert_eq!(scan.finish(), Some(Hit { rule: 0, start: 0, end: 11 }));
+//! # Ok::<(), stream_dlp::PolicyError>(())
+//! ```
+//!
+//! Supply decoded field bytes when the input is wrapped in a format such as
+//! JSON. Call [`Scan::finish`] before treating a field as clear. The caller
+//! controls when inspected content is released.
+
+#![warn(missing_docs)]
+
+use regex::bytes::{Regex, RegexBuilder};
+use regex_automata::{Input, meta::Regex as MultiRegex, util::syntax};
+use regex_syntax::{ParserBuilder, hir::Look};
+use std::{error::Error, fmt};
+
+const WINDOW: usize = 16 * 1024;
+const MAX_MATCH: usize = 1024;
+const MAX_RULES: usize = 128;
+const MAX_PATTERN_BYTES: usize = 4096;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The earliest hit, breaking ties by rule index.
+pub struct Hit {
+    /// Zero-based rule index, with regex rules followed by proximity rules.
+    pub rule: usize,
+    /// Inclusive byte offset from the start of this field.
+    pub start: usize,
+    /// Exclusive byte offset from the start of this field.
+    pub end: usize,
+}
+
+#[derive(Debug)]
+/// Returned when a rule or its compilation cost is outside the supported limits.
+pub struct PolicyError(&'static str);
+
+impl fmt::Display for PolicyError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.0)
+    }
+}
+impl Error for PolicyError {}
+
+/// Compiled rules shared by one or more independent field scans.
+pub struct Policy {
+    matcher: Matcher,
+    overlap: usize,
+}
+
+enum Matcher {
+    Multiple(Box<MultiRegex>),
+    Separate(Vec<Regex>),
+}
+
+impl Policy {
+    /// Compile regex and proximity rules in the supplied order.
+    ///
+    /// Regexes use byte syntax with ASCII case-insensitive matching by default.
+    /// Matches must consume between 1 and 1,024 bytes. Only ASCII `\b` and
+    /// `\B` assertions are supported. The policy accepts up to 128 rules.
+    ///
+    /// Each proximity rule has two ASCII words of 1 to 64 bytes, consisting of
+    /// letters, digits or underscores. The rule matches whole words in either
+    /// order, with up to the given number of intervening bytes. This includes
+    /// whitespace, punctuation and newlines. At one start position the gap is
+    /// greedy, consistent with bounded repetition in the regex rules.
+    pub fn compile(
+        patterns: &[&str],
+        proximity: &[(&str, &str, usize)],
+    ) -> Result<Self, PolicyError> {
+        Self::build(patterns, proximity, true)
+    }
+
+    /// Compile the original per-rule matcher for differential tests and benchmarks.
+    pub fn compile_reference(
+        patterns: &[&str],
+        proximity: &[(&str, &str, usize)],
+    ) -> Result<Self, PolicyError> {
+        Self::build(patterns, proximity, false)
+    }
+
+    fn build(
+        patterns: &[&str],
+        proximity: &[(&str, &str, usize)],
+        combine: bool,
+    ) -> Result<Self, PolicyError> {
+        if patterns.len().saturating_add(proximity.len()) > MAX_RULES {
+            return Err(PolicyError("too many rules"));
+        }
+        let mut rules = Vec::new();
+        let mut overlap = 1;
+        let mut sources = Vec::new();
+        for pattern in patterns.iter().copied().map(|p| Ok(p.to_owned())).chain(
+            proximity
+                .iter()
+                .map(|&(a, b, gap)| proximity_pattern(a, b, gap)),
+        ) {
+            let pattern = pattern?;
+            if pattern.len() > MAX_PATTERN_BYTES {
+                return Err(PolicyError("pattern source exceeds the byte limit"));
+            }
+            let hir = ParserBuilder::new()
+                .utf8(false)
+                .unicode(false)
+                .case_insensitive(true)
+                .build()
+                .parse(&pattern)
+                .map_err(|_| PolicyError("invalid byte regex"))?;
+            let props = hir.properties();
+            let width = props
+                .maximum_len()
+                .filter(|&n| n <= MAX_MATCH)
+                .ok_or(PolicyError(
+                    "regex must have a bounded match width of at most 1024 bytes",
+                ))?;
+            if props.minimum_len().is_none_or(|n| n == 0)
+                || props
+                    .look_set()
+                    .iter()
+                    .any(|look| !matches!(look, Look::WordAscii | Look::WordAsciiNegate))
+            {
+                return Err(PolicyError(
+                    "empty matches and assertions other than ASCII word boundaries are unsupported",
+                ));
+            }
+            let rule = RegexBuilder::new(&pattern)
+                .unicode(false)
+                .case_insensitive(true)
+                .size_limit(256 * 1024)
+                .build()
+                .map_err(|_| PolicyError("regex compilation exceeded limits or failed"))?;
+            overlap = overlap.max(width);
+            rules.push(rule);
+            sources.push(pattern);
+        }
+        let combined = if combine && rules.len() > 1 {
+            MultiRegex::builder()
+                .configure(MultiRegex::config().nfa_size_limit(Some(2 * 1024 * 1024)))
+                .syntax(
+                    syntax::Config::new()
+                        .unicode(false)
+                        .utf8(false)
+                        .case_insensitive(true),
+                )
+                .build_many(&sources)
+                .ok()
+        } else {
+            None
+        };
+        let matcher = match combined {
+            Some(regex) => Matcher::Multiple(Box::new(regex)),
+            None => Matcher::Separate(rules),
+        };
+        Ok(Self { matcher, overlap })
+    }
+
+    /// Start an inspection with zero-based offsets for a new field.
+    pub fn scan(&self) -> Scan<'_> {
+        Scan {
+            policy: self,
+            window: Vec::new(),
+            base: 0,
+            cursor: 0,
+            hit: None,
+        }
+    }
+}
+
+fn proximity_pattern(a: &str, b: &str, gap: usize) -> Result<String, PolicyError> {
+    let word = |s: &str| {
+        !s.is_empty() && s.len() <= 64 && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+    };
+    if !word(a) || !word(b) || gap > MAX_MATCH - a.len() - b.len() {
+        return Err(PolicyError(
+            "expected ASCII keywords of 1–64 bytes and a bounded gap",
+        ));
+    }
+    Ok(format!(
+        r"\b(?:{a}\b(?s:.){{0,{gap}}}\b{b}|{b}\b(?s:.){{0,{gap}}}\b{a})\b"
+    ))
+}
+
+/// The state of a single scan, including a bounded window of input bytes.
+pub struct Scan<'a> {
+    policy: &'a Policy,
+    window: Vec<u8>,
+    base: usize,
+    cursor: usize,
+    hit: Option<Hit>,
+}
+
+impl Scan<'_> {
+    /// Append bytes from the same field and return a final hit if one is known.
+    ///
+    /// `None` is provisional until [`Self::finish`]. A match near the end of
+    /// the window needs enough following bytes to settle its end offset and
+    /// any trailing word boundary. Once a hit is known, subsequent calls return
+    /// it without reading the supplied bytes.
+    pub fn push(&mut self, mut bytes: &[u8]) -> Option<Hit> {
+        while !bytes.is_empty() && self.hit.is_none() {
+            let take = bytes.len().min(WINDOW - self.window.len());
+            if self.window.capacity() > WINDOW / 2
+                && self.window.len() + take > self.window.capacity()
+            {
+                // The Vec growth strategy could otherwise nearly double the window allocation.
+                self.window.reserve_exact(WINDOW - self.window.len());
+            }
+            self.window.extend_from_slice(&bytes[..take]);
+            bytes = &bytes[take..];
+            if self.window.len() == WINDOW {
+                let safe = WINDOW - self.policy.overlap;
+                self.hit = self.inspect(safe);
+                let discard = safe - 1;
+                self.window.drain(..discard);
+                self.base += discard;
+                self.cursor = 1;
+            }
+        }
+        self.hit
+    }
+
+    /// End the field and return its earliest hit, if any.
+    pub fn finish(self) -> Option<Hit> {
+        self.hit.or_else(|| self.inspect(self.window.len()))
+    }
+
+    fn inspect(&self, before: usize) -> Option<Hit> {
+        let hit = match &self.policy.matcher {
+            Matcher::Multiple(regex) => {
+                let m = regex.find(Input::new(&self.window).range(self.cursor..))?;
+                Hit {
+                    rule: m.pattern().as_usize(),
+                    start: m.start(),
+                    end: m.end(),
+                }
+            }
+            Matcher::Separate(rules) => rules
+                .iter()
+                .enumerate()
+                .filter_map(|(rule, regex)| {
+                    let m = regex.find_at(&self.window, self.cursor)?;
+                    Some(Hit {
+                        rule,
+                        start: m.start(),
+                        end: m.end(),
+                    })
+                })
+                .min_by_key(|hit| (hit.start, hit.rule))?,
+        };
+        (hit.start < before).then(|| Hit {
+            rule: hit.rule,
+            start: self.base + hit.start,
+            end: self.base + hit.end,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn staging_does_not_grow_past_the_window_for_uneven_chunks() {
+        let policy = Policy::compile(&["pattern"], &[]).unwrap();
+        let mut scan = policy.scan();
+        assert_eq!(scan.push(&vec![b'x'; WINDOW - 1]), None);
+        assert_eq!(scan.push(b"x"), None);
+        assert!(scan.window.capacity() <= WINDOW);
+    }
+}

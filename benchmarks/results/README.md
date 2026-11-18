@@ -1,0 +1,67 @@
+# Stream DLP benchmark results
+
+Local arm64 macOS, eight reported logical CPUs, CPython 3.12.11, Cargo release builds.
+The live worker used the local LiteLLM checkout at `675f6ce964`
+(PoC based on callback contract commit `4f453a6a92`). The provider was a loopback mock.
+
+| Artifact | Experiment |
+|---|---|
+| [core-ab.csv](core-ab.csv) | Same-process Rust A/B, 8 alternating pairs per fixture, 75 ms per arm, 1 KiB input chunks |
+| [hook-ab.jsonl](hook-ab.jsonl) | One live LiteLLM worker, 6 fixtures, 100 matched rounds each, 15 warm-up rounds |
+| [load-ab.jsonl](load-ab.jsonl) | Closed-loop Rust and PyO3 with both engines, 9 fixtures, 3 repeats of 1 s each |
+
+## Hook result
+
+The wall time starts inside the guardrail callback. Each incremental cost is the median of
+within-round differences from the no-op arm. Raw p95 includes the control work.
+
+| Allow fixture | Incremental median, reference → optimized | Raw p95, reference → optimized |
+|---|---:|---:|
+| 1 KiB, 2 rules | 8.40 → 7.12 µs | 12.71 → 11.54 µs |
+| 64 KiB, 2 rules | 26.29 → 18.63 µs | 31.54 → 23.67 µs |
+| 64 KiB, 64 rules | 480.27 → 18.54 µs | 526.62 → 24.71 µs |
+| 64 KiB, 16 rules, dense near misses | 309.77 → 59.25 µs | 341.50 → 67.38 µs |
+| 64 KiB, 16 rules, dense near misses and wider gap | 347.17 → 94.50 µs | 384.08 → 112.50 µs |
+| 1 MiB, 2 rules | 272.04 → 163.46 µs | 314.17 → 194.38 µs |
+
+The 64 KiB / 64-rule arm's median hook thread CPU was 481.46 → 19.77 µs. Its paired change
+in HTTP round-trip time was 448.25 µs, with the raw HTTP medians at 6.26 and 5.83 ms. HTTP
+latency includes JSON parsing, proxy dispatch and mock I/O. The no-op arm still goes
+through LiteLLM's callback dispatcher, so these hook figures exclude dispatcher cost.
+Each arm's control traffic checked response status and mock POST count, including
+regex and proximity denials with zero provider POSTs.
+
+The larger speedups apply to the checked synthetic rule sets. The multi-pattern
+implementation can use more memory or different search strategies for other policies.
+The benchmark does not extrapolate to arbitrary policies or real provider latency.
+
+### Rule-count sweep
+
+[hook-rule-count.jsonl](hook-rule-count.jsonl) holds input and proximity distance
+fixed at 64 KiB and 12 bytes. The allow fixture has no keyword candidates.
+Half the rules are regexes and half are proximity pairs. Each row uses 100
+matched rounds in the same worker.
+
+| Total rules | Incremental median, reference → optimized | Median paired hook saving |
+|---:|---:|---:|
+| 2 | 26.33 → 19.04 µs | 7.75 µs |
+| 4 | 41.40 → 18.50 µs | 23.06 µs |
+| 8 | 70.60 → 19.21 µs | 52.42 µs |
+| 16 | 127.54 → 18.58 µs | 109.83 µs |
+| 32 | 244.96 → 18.29 µs | 227.15 µs |
+| 64 | 474.92 → 18.81 µs | 455.69 µs |
+
+The optimized hook won 97 of 100 rounds at two rules and all 100 rounds at
+each higher count. Paired savings summarize within-round differences.
+
+## Sustained-load result
+
+Each value is the median across three independent repetitions. RSS is the
+sampled whole-process peak, including the language runtime and benchmark driver.
+
+| 64 KiB scenario | Backend | Ops/s, reference → optimized | p95, reference → optimized | CPU µs/op, reference → optimized | RSS MiB, reference → optimized |
+|---|---|---:|---:|---:|---:|
+| 64 rules, 1 client | Rust | 2,196 → 115,204 | 490.46 → 8.71 µs | 454.91 → 8.68 | 6.39 → 7.27 |
+| 64 rules, 1 client | PyO3 | 2,238 → 101,487 | 477.96 → 9.83 µs | 447.09 → 9.86 | 27.67 → 29.16 |
+| 2 rules, 16 clients | Rust | 283,660 → 498,116 | 51.12 → 28.00 µs | 26.49 → 14.95 | 9.27 → 9.48 |
+| 2 rules, 16 clients | PyO3 | 114,204 → 144,019 | 497.62 → 358.92 µs | 33.80 → 23.74 | 29.89 → 31.95 |

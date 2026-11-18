@@ -1,0 +1,22 @@
+[build-system]
+requires = ["maturin==1.16.0"]
+build-backend = "maturin"
+
+[project]
+name = "stream-dlp"
+version = "0.1.0"
+description = "Bounded byte-stream inspection with Python and LiteLLM bindings"
+requires-python = ">=3.10"
+
+[project.optional-dependencies]
+litellm = ["litellm[proxy]>=1.109.1,<2"]
+
+[tool.maturin]
+python-source = "python"
+module-name = "stream_dlp_native.stream_dlp_native"
+python-packages = ["stream_dlp_adapter"]
+bindings = "pyo3"
+exclude = ["**/__pycache__/**", "**/*.pyc"]
+
+[tool.maturin.sbom]
+rust = false

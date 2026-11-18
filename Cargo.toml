@@ -1,0 +1,21 @@
+[package]
+name = "stream-dlp"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Scan byte streams for bounded regular expressions and nearby keywords"
+repository = "https://github.com/anencore94/stream-dlp"
+readme = "README.md"
+license-file = "LICENSE"
+keywords = ["dlp", "streaming", "regex", "guardrail"]
+categories = ["text-processing"]
+include = ["/src/**", "/tests/*.rs", "/examples/*.rs", "/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE"]
+
+[workspace]
+members = ["bindings/python"]
+default-members = ["."]
+
+[dependencies]
+regex = "1.13.1"
+regex-automata = "0.4.18"
+regex-syntax = "0.8.11"

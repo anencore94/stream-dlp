@@ -1,0 +1,9 @@
+/target/
+/dist/
+*.so
+*.dylib
+*.whl
+__pycache__/
+.venv/
+.pytest_cache/
+.DS_Store

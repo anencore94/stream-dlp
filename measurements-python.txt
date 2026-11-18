@@ -1,0 +1,13 @@
+PyO3 split parity passed
+pyo3,1024,1024,532
+adapter,1024,1024,876
+pyo3,65536,65536,15161
+pyo3,65536,1024,16532
+adapter,65536,65536,19601
+http_off,1024,1024,7473014
+http_off,65536,65536,5965010
+live 'demo-123456': status=400, mock POSTs=0
+live 'account / transfer': status=400, mock POSTs=0
+live 'account and many words before transfer': status=200, mock POSTs=1
+http_on,1024,1024,5614413
+http_on,65536,65536,6082347

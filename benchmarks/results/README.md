@@ -116,3 +116,32 @@ Batching small writes reduced the number of disk-worker submissions. For a 1 MiB
 With 8,192 snowmen in the same 96 KiB decoded field, literal UTF-8 produced 98,362 request bytes and `\u2603` escapes produced 122,938. The median decoder-plus-scan times were 0.097 and 0.209 ms respectively. These fixtures use the streaming parser’s supported fields. Fallback parsing, rewrites and concurrent clients have different allocation and latency costs.
 
 [Raw times, spool counters and RSS observations](chat-ingress.json) · [Reproduction and measurement boundaries](../README.md#compare-chat-completions-request-ingestion)
+
+## Spool thresholds and concurrency
+
+Apple M2, macOS arm64, CPython 3.12.11, LiteLLM 1.110.0. A client sends exactly 1 MiB of JSON in 16 KiB chunks. Every timed request ends in the same near miss and reaches the loopback provider. The baseline is the ordinary parsed pre-call path. Each ingress arm uses that same final hook on allow.
+
+Each HTTP cell contains 128 requests from two interleaved campaigns. Throughput counts requests per active wave second. The two RSS columns come from a separate gateway-only ASGI run. They give the median increase over post-import idle RSS in three fresh processes per cell. The pause occurs while every client is one chunk short of EOF. The peak includes the interval when every parsed request is live.
+
+| Concurrent uploads | Spool limit | HTTP p50 (ms) | HTTP p95 (ms) | Active req/s | RSS growth at upload pause (MiB) | Peak RSS growth (MiB) |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | Parsed pre-call | 9.83 | 10.23 | 101.0 | 1.31 | 2.53 |
+| 1 | 64 KiB | 13.11 | 14.12 | 75.7 | 0.14 | 1.31 |
+| 1 | 256 KiB | 13.01 | 14.21 | 76.1 | 0.14 | 1.31 |
+| 1 | 1 MiB | 10.39 | 10.79 | 95.7 | 0.11 | 1.34 |
+| 4 | Parsed pre-call | 41.02 | 44.07 | 91.5 | 5.30 | 11.91 |
+| 4 | 64 KiB | 49.40 | 53.11 | 76.7 | 0.38 | 9.02 |
+| 4 | 256 KiB | 50.15 | 54.99 | 75.4 | 0.36 | 9.00 |
+| 4 | 1 MiB | 43.43 | 46.51 | 87.1 | 0.58 | 6.88 |
+| 8 | Parsed pre-call | 84.00 | 91.60 | 87.9 | 10.59 | 25.33 |
+| 8 | 64 KiB | 101.24 | 109.66 | 73.8 | 0.86 | 20.97 |
+| 8 | 256 KiB | 101.35 | 117.69 | 72.9 | 1.03 | 21.80 |
+| 8 | 1 MiB | 87.97 | 94.87 | 84.4 | 5.80 | 16.03 |
+
+With one client, raising the spool limit from 64 KiB to 1 MiB reduced median overhead over pre-call from 3.28 to 0.56 ms. The 256 KiB setting still spilled this body to disk. The 1 MiB setting kept it in memory and improved p50 and p95 at all three concurrency levels. The earlier 2.45 ms overhead above came from a different run. This sweep isolates the HTTP client in its own process and disables the per-receive synchronization probe during timing.
+
+At the eight-upload pause, the 1 MiB limit held 7.875 MiB of request data in memory. At both lower limits, 7.5 MiB was in temporary files and 0.375 MiB in pending write buffers. RSS measures the entire process and reflects allocator reuse and which live allocations overlap during replay and parsing. The lower measured overall peak for the 1 MiB arm coexists with higher in-flight memory use while clients are uploading. The threshold applies per request to the whole wire body, including JSON framing and escapes.
+
+The wire regression exercised all nine threshold/concurrency combinations with a last-chunk denial. With eight clients, seven successful requests delivered 7,340,081 provider body bytes while the eighth stayed paused. Completing that upload returned HTTP 400 and added zero provider connections and zero body bytes at every threshold.
+
+[Reproduction](../README.md#tune-the-spool-for-concurrent-uploads) · [HTTP waves and per-request latency](spool-latency.json) · [Memory trials and spool counters](spool-memory.json) · [Wire test](../../integration/test_chat_ingress.py)

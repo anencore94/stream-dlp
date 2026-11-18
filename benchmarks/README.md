@@ -106,3 +106,21 @@ The default records the following experiments on identical uncompressed JSON. Th
 - **HTTP latency.** Two routes share one real loopback LiteLLM worker and provider mock. The client sends HTTP/1.1 chunked data. The timer includes opening the client connection, routing, the response body and, for clean requests, the provider round trip. Both routes retain the pre-call hook, and every timed request checks the expected status and provider byte-count change. The transport may regroup the client's chunks into different ASGI receive events. A baseline denial includes LiteLLM's guardrail exception handling and logging. The ingress writes its own HTTP 400 on a match.
 
 Use `--rounds` for ASGI and batching samples, `--http-rounds` for live samples, and `--no-memory` for a quick latency-only run. OS page cache, temporary filesystem, allocator and event-loop implementation can materially affect a repeat. [Recorded measurements](results/README.md#chat-completions-request-ingestion)
+
+## Tune the spool for concurrent uploads
+
+Use the CPython 3.12 environment and development package installed in the preceding section. From the checkout, run the two benchmarks consecutively on an idle host.
+
+```sh
+.venv/bin/python -I benchmarks/spool_latency.py --output spool-latency.json
+.venv/bin/python -I benchmarks/spool_memory.py --output spool-memory.json
+.venv/bin/python -E -s integration/test_chat_ingress.py LiveChatIngressTests.test_concurrent_last_chunk_deny_at_each_spool_threshold -v
+```
+
+Both benchmarks use a 1,048,576-byte Chat Completions JSON body, 16 KiB chunks, one identifier regex and one keyword pair. The text ends in a near miss, so every timed request is allowed. They compare the parsed pre-call baseline with 64, 256 and 1,024 KiB per-request spool limits at 1, 4 and 8 concurrent uploads.
+
+The HTTP client runs in a separate process from the live LiteLLM worker and mock. Each wave starts its clients together, waits for all their responses, and checks the number of provider connections and body bytes. The runner randomizes arm order within a block, warms up each arm, and records individual client latencies and wave durations. Throughput divides completed requests by active wave time. The raw file includes per-campaign medians to show run-to-run variation.
+
+The memory benchmark supplies the same data through ASGI to LiteLLM's body reader and final pre-call hook. Each arm and concurrency level runs in three fresh processes. All uploads pause one chunk before EOF, then all parsed messages stay live at a second barrier. An external sampler records RSS at both barriers and at roughly 1 ms intervals. The file records idle RSS, sampled peak and kernel high-water marks. It counts logical spool bytes in memory, the pending write buffer and temporary files separately. Client memory, model routing and the mock provider are outside this measurement.
+
+The wire regression uses a separate mixed workload. It pauses every upload before its last chunk, lets the clean requests reach the provider and then completes the denied request. The test checks that neither upstream connections nor received body bytes increase when the denial completes. [Threshold results and raw data](results/README.md#spool-thresholds-and-concurrency)

@@ -47,4 +47,11 @@ python /path/to/stream-dlp/integration/verify_wheel.py
 
 The verifier requires the scanner, adapter and LiteLLM to resolve under the active environment's installation prefix. It launches one proxy with a temporary config, a generated master key and a loopback-only mock provider. It expects a clean request to reach the mock once, and matcher blocks and unsupported input to reach it zero times. The synthetic checks require no provider account or credentials.
 
-The local macOS arm64 wheel passed the installed integration check on CPython `3.12.11` with LiteLLM `1.109.1` and `1.110.0`. The adapter extra declares the LiteLLM proxy dependency and leaves the exact release selection to the application.
+### PyPI 0.1.3 results
+
+Both runners used LiteLLM 1.110.0. The seven streaming API tests compared rule indexes and byte offsets across chunk boundaries and exercised session behavior. In each proxy, the regex and proximity policies blocked their matching text. Multipart content, tools and a response schema exercised three unsupported inputs. All five denials returned HTTP 400.
+
+| Public wheel test | CPython | Streaming tests | Provider POSTs for clean text (HTTP 200) | Provider POSTs for each denial (HTTP 400) |
+| --- | --- | --- | --- | --- |
+| [macOS 15.8.2 arm64](https://github.com/anencore94/stream-dlp/actions/runs/44346823090/job/134951345980) | 3.12.10 | 7/7 | 1 | 0 |
+| [Ubuntu 24.04 x86_64](https://github.com/anencore94/stream-dlp/actions/runs/44346823090/job/134951345401) | 3.12.16 | 7/7 | 1 | 0 |

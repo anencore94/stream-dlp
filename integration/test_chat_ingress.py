@@ -85,13 +85,16 @@ class GatewayProbe:
 
 
 @contextmanager
-def live_gateway(*, spool_thresholds=None, track_uploads=True, test_limits=False):
+def live_gateway(*, spool_thresholds=None, track_uploads=True, admission_limits=None):
     with TemporaryDirectory(prefix="stream-dlp-wire-") as tmp, WireMock() as mock, socket.socket() as sock:
         config = Path(tmp) / "config.yaml"
         make_config(config, mock.server_port)
         fixture = Path(__file__).parent / "fixtures" / "chat_rewrite.py"
         shutil.copy(fixture, Path(tmp) / fixture.name)
         settings = yaml.safe_load(config.read_text())
+        # LiteLLM schedules a provider GET /v1/models at startup. Keep the wire
+        # mock dedicated to the requests whose connections and bytes we measure.
+        settings["general_settings"]["disable_model_info_refresh"] = True
         settings["guardrails"].insert(0, {"guardrail_name": "test-rewrite", "litellm_params": {
             "guardrail": "chat_rewrite.RewriteGuardrail", "mode": "pre_call", "default_on": True}})
         config.write_text(yaml.safe_dump(settings))
@@ -116,9 +119,8 @@ def live_gateway(*, spool_thresholds=None, track_uploads=True, test_limits=False
             target = downstream if track_uploads else litellm_app
             paths = {"baseline": target, "stream": ChatDlpIngress(target, scanner),
                      "rewrite": ChatDlpIngress(target, scanner, rewrite=rewrite)}
-            if test_limits:
-                paths["limited"] = ChatDlpIngress(target, scanner, spool_memory_bytes=64,
-                                                  max_body_bytes=MAX_BODY_BYTES, max_in_flight=1)
+            if admission_limits is not None:
+                paths["limited"] = ChatDlpIngress(target, scanner, **admission_limits)
             for name, threshold in (spool_thresholds or {}).items():
                 if name in paths:
                     raise ValueError(f"reserved test mode {name}")
@@ -204,7 +206,8 @@ class LiveChatIngressTests(unittest.TestCase):
         stack = ExitStack()
         cls.addClassCleanup(stack.close)
         cls.port, cls.mock, cls.probe = stack.enter_context(
-            live_gateway(spool_thresholds=SPOOL_THRESHOLDS, test_limits=True)
+            live_gateway(spool_thresholds=SPOOL_THRESHOLDS, admission_limits={
+                "spool_memory_bytes": 64, "max_body_bytes": MAX_BODY_BYTES, "max_in_flight": 1})
         )
 
     def assert_case(self, chunks, mode, status, reason=b""):

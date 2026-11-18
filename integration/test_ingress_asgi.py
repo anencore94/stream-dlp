@@ -211,6 +211,14 @@ class IngressLimitTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(admitted)
                 self.assertEqual(responses[0]["status"], 413)
 
+    async def test_rewrite_that_cannot_be_utf8_json_is_denied(self):
+        for wire in (br'{"messages":[{"content":"\udfff"}]}', b'{"messages":[],"metadata":NaN}'):
+            with self.subTest(wire=wire):
+                admitted, responses = await exchange([wire], rewrite=lambda obj: obj)
+                self.assertFalse(admitted)
+                self.assertEqual(responses[0]["status"], 400)
+                self.assertIn(b"Unsupported DLP input", responses[1]["body"])
+
     async def test_serialized_rewrite_obeys_byte_limit(self):
         def rewrite(data):
             data["messages"][0]["content"] = "🌱" * 20

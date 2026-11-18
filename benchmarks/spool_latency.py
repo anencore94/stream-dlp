@@ -88,7 +88,11 @@ def run(args):
     for part in _FIXTURE.chunks():
         wire_digest.update(part)
     modes = {f"spool-{n}k": n * KIB for n in args.threshold_kib}
+    limits = None
     arms = ["baseline", *modes]
+    if args.with_limits:
+        limits = {"spool_memory_bytes": MIB, "max_body_bytes": MIB, "max_in_flight": max(args.clients)}
+        arms.append("limited")
     runs = []
     output = {
         "system": platform.platform(), "machine": platform.machine(),
@@ -106,7 +110,9 @@ def run(args):
         "minimum_requests_per_campaign_arm": args.requests, "campaigns": args.campaigns,
         "seed": args.seed, "runs": runs,
     }
-    with wire.live_gateway(spool_thresholds=modes, track_uploads=False) as (port, mock, _probe), \
+    if limits is not None:
+        output["limited_arm_settings"] = limits
+    with wire.live_gateway(spool_thresholds=modes, track_uploads=False, admission_limits=limits) as (port, mock, _probe), \
          ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn"),
                              initializer=start_clients, initargs=(max(args.clients), wire.MASTER_KEY)) as driver:
         calibration = checked_wave(driver, port, mock, "baseline", 1, None)
@@ -144,6 +150,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--threshold-kib", nargs="+", type=int, default=[64, 256, 1024])
     p.add_argument("--clients", nargs="+", type=int, default=[1, 4, 8])
+    p.add_argument("--with-limits", action="store_true",
+                   help="add a 1 MiB spool with a 1 MiB body cap and slots equal to maximum clients")
     p.add_argument("--campaigns", type=int, default=2)
     p.add_argument("--requests", type=int, default=64, help="minimum measured requests per cell in each campaign")
     p.add_argument("--warmups", type=int, default=3, help="warm-up waves per arm and concurrency in each campaign")

@@ -83,7 +83,11 @@ def _inspect_parsed(held, scanner, rewrite, max_body_bytes):
             raise TypeError("rewrite must return a Chat Completions object")
         # Inspect the exact serialized snapshot we will forward, even if the
         # caller retains a reference to its mutable dictionary.
-        body = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+        try:
+            body = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+        except ValueError:
+            # Includes lone surrogates and non-finite JSON numbers.
+            return "unsupported", None
         if max_body_bytes is not None and len(body) > max_body_bytes:
             return "too_large", None
         data = json.loads(body)

@@ -1,0 +1,61 @@
+"""Check release metadata, embedded sources, license notices and build path remapping."""
+
+from email.parser import BytesParser
+from hashlib import sha256
+from pathlib import Path
+import platform
+import sys
+from tarfile import open as open_tar
+import tomllib
+from zipfile import ZipFile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+BINDING = ROOT / "bindings" / "python"
+
+
+def check_archive(path, project):
+    version = project["version"]
+    prefix = f"stream_dlp-{version}"
+    if path.suffix == ".whl":
+        platforms = {"Darwin": "macosx_11_0_arm64", "Linux": "manylinux2014_x86_64.manylinux_2_17_x86_64"}
+        expected = f"{prefix}-cp310-abi3-{platforms[platform.system()]}.whl"
+        if path.name != expected:
+            raise ValueError(f"expected {expected}, found {path.name}")
+        with ZipFile(path) as wheel:
+            entries = {name: wheel.read(name) for name in wheel.namelist()}
+        base = f"{prefix}.dist-info/"
+        metadata, licenses, sources = base + "METADATA", base + "licenses/", ""
+    else:
+        if path.name != f"{prefix}.tar.gz":
+            raise ValueError(f"unexpected source distribution {path.name}")
+        with open_tar(path) as tar:
+            entries = {info.name: tar.extractfile(info).read() for info in tar if info.isfile()}
+        metadata, licenses, sources = f"{prefix}/PKG-INFO", f"{prefix}/", f"{prefix}/python/"
+        if entries[f"{prefix}/Cargo.lock"] != (ROOT / "Cargo.lock").read_bytes():
+            raise ValueError("sdist lockfile differs from the checkout")
+
+    meta = BytesParser().parsebytes(entries[metadata])
+    if (meta["Name"], meta["Version"], meta["License-Expression"]) != (project["name"], version, "MIT"):
+        raise ValueError(f"wrong name, version or license in {metadata}")
+    if meta.get_payload(decode=True).strip() != (BINDING / project["readme"]).read_bytes().strip():
+        raise ValueError(f"embedded package guide differs in {path.name}")
+    for name in project["license-files"]:
+        if entries[licenses + name] != (BINDING / name).read_bytes():
+            raise ValueError(f"incorrect license file {name}")
+    for source in (BINDING / "python").rglob("*.py"):
+        name = source.relative_to(BINDING / "python").as_posix()
+        if entries[sources + name] != source.read_bytes():
+            raise ValueError(f"packaged module differs from source: {name}")
+    forbidden = [str(ROOT).encode(), str(Path.home()).encode(), b"/Users/", b"/home/runner/", b"/var/folders/"]
+    for name, data in entries.items():
+        if any(part in data for part in forbidden):
+            raise ValueError(f"unmapped host path found in {name}")
+    print(f"{sha256(path.read_bytes()).hexdigest()}  {path.name}")
+
+
+if __name__ == "__main__":
+    with (BINDING / "pyproject.toml").open("rb") as file:
+        project = tomllib.load(file)["project"]
+    for arg in sys.argv[1:]:
+        check_archive(Path(arg), project)

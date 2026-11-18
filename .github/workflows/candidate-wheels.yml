@@ -1,0 +1,96 @@
+name: Build and verify Python release candidates
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: '1.100.0'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        id: minimum
+        with:
+          python-version: '3.10'
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Build locked distributions
+        shell: bash
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          rustc --version
+          python -m venv "$RUNNER_TEMP/build-tools"
+          source "$RUNNER_TEMP/build-tools/bin/activate"
+          python -m pip install -q 'maturin==1.16.0' 'twine==7.0.0'
+          export RUSTFLAGS="--remap-path-prefix=$HOME=/build/home --remap-path-prefix=$GITHUB_WORKSPACE=/build/src --remap-path-prefix=$RUNNER_TEMP=/build/tmp --remap-path-prefix=/var/folders=/build/cache"
+          args=(--manifest-path bindings/python/Cargo.toml --release --locked --strip --interpreter python --out dist/candidate)
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            python -m pip install -q 'ziglang==0.17.1' 'auditwheel==6.8.2'
+            ln -s "$(python -c 'from pathlib import Path; import ziglang; print(Path(ziglang.__file__).parent / "zig")')" "$VIRTUAL_ENV/bin/zig"
+            zig version
+            maturin build "${args[@]}" --zig --target x86_64-unknown-linux-gnu --compatibility manylinux_2_17
+            auditwheel show dist/candidate/*.whl
+          else
+            export MACOSX_DEPLOYMENT_TARGET=11.0
+            maturin build "${args[@]}"
+            maturin sdist --manifest-path bindings/python/Cargo.toml --out dist/candidate
+          fi
+          twine check --strict dist/candidate/*
+          python scripts/audit-candidate.py dist/candidate/*
+      - name: Exercise the ABI floor on CPython 3.10
+        shell: bash
+        env:
+          MIN_PYTHON: ${{ steps.minimum.outputs.python-path }}
+        run: |
+          "$MIN_PYTHON" -m venv "$RUNNER_TEMP/abi"
+          py="$RUNNER_TEMP/abi/bin/python"
+          "$py" -I -m pip install --no-deps dist/candidate/*.whl
+          "$py" -I integration/test_stream.py -v
+          "$py" -I integration/test_chat_decoder.py -v
+          wheels=("$GITHUB_WORKSPACE"/dist/candidate/*.whl)
+          "$py" -I -m pip install -q "${wheels[0]}[litellm]" 'litellm[proxy]==1.110.0'
+          scripts/check-installed-scenarios.sh "$py"
+      - name: Exercise the installed wheel with LiteLLM
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/wheel"
+          py="$RUNNER_TEMP/wheel/bin/python"
+          wheels=("$GITHUB_WORKSPACE"/dist/candidate/*.whl)
+          "$py" -I -m pip install -q --report "$RUNNER_TEMP/install.json" "${wheels[0]}[litellm]" 'litellm[proxy]==1.110.0'
+          "$py" -I - "${wheels[0]}" "$RUNNER_TEMP/install.json" <<'PY'
+          import hashlib, json, pathlib, sys
+          wheel, report = map(pathlib.Path, sys.argv[1:])
+          row, = (r for r in json.loads(report.read_text())["install"] if r["metadata"]["name"] == "stream-dlp")
+          assert row["is_direct"] and row["download_info"]["url"] == wheel.as_uri()
+          assert row["download_info"]["archive_info"]["hashes"]["sha256"] == hashlib.sha256(wheel.read_bytes()).hexdigest()
+          PY
+          scripts/check-installed-scenarios.sh "$py"
+      - name: Rebuild and install the source distribution in isolation
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          source_archive=("$GITHUB_WORKSPACE"/dist/candidate/*.tar.gz)
+          python -m venv "$RUNNER_TEMP/from-source"
+          py="$RUNNER_TEMP/from-source/bin/python"
+          cd "$RUNNER_TEMP"
+          "$py" -I -m pip install --no-deps --no-cache-dir --config-settings=maturin.build-args=--locked "${source_archive[0]}"
+          "$py" -I "$GITHUB_WORKSPACE/integration/test_stream.py" -v
+          "$py" -I "$GITHUB_WORKSPACE/integration/test_chat_decoder.py" -v
+          "$py" -I "$GITHUB_WORKSPACE/integration/test_ingress_asgi.py" -v
+      - name: Retain tested distributions
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: python-candidate-${{ runner.os }}-${{ github.sha }}
+          path: dist/candidate/*
+          if-no-files-found: error
+          retention-days: 30

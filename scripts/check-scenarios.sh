@@ -20,8 +20,4 @@ cd "$stage"
 PIP_CONFIG_FILE=/dev/null "$python" -I -m pip --isolated --require-virtualenv install \
     --config-settings=maturin.build-args=--locked \
     "$root/bindings/python[litellm]" 'litellm[proxy]==1.110.0'
-"$python" -E -s "$root/integration/test_stream.py"
-"$python" -E -s "$root/integration/verify_wheel.py"
-"$python" -E -s "$root/integration/test_chat_decoder.py" -v
-"$python" -E -s "$root/integration/test_ingress_asgi.py" -v
-"$python" -E -s "$root/integration/test_chat_ingress.py" -v
+"$root/scripts/check-installed-scenarios.sh" "$python"

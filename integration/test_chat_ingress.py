@@ -85,7 +85,7 @@ class GatewayProbe:
 
 
 @contextmanager
-def live_gateway(*, spool_thresholds=None, track_uploads=True):
+def live_gateway(*, spool_thresholds=None, track_uploads=True, test_limits=False):
     with TemporaryDirectory(prefix="stream-dlp-wire-") as tmp, WireMock() as mock, socket.socket() as sock:
         config = Path(tmp) / "config.yaml"
         make_config(config, mock.server_port)
@@ -101,7 +101,7 @@ def live_gateway(*, spool_thresholds=None, track_uploads=True):
             from fixtures.chat_rewrite import rewrite
             from litellm.proxy.proxy_server import app as litellm_app
             from stream_dlp_adapter.ingress import ChatDlpIngress
-            from stream_dlp_native import Scanner
+            from stream_dlp_adapter.litellm import load_litellm_scanner
 
             probe = GatewayProbe()
 
@@ -112,10 +112,13 @@ def live_gateway(*, spool_thresholds=None, track_uploads=True):
                         probe.changed.notify_all()
                 await litellm_app(scope, receive, send)
 
-            scanner = Scanner([r"\bWHEEL-[0-9]{6}\b"], [("origin", "target", 10)])
+            scanner = load_litellm_scanner(config)
             target = downstream if track_uploads else litellm_app
             paths = {"baseline": target, "stream": ChatDlpIngress(target, scanner),
                      "rewrite": ChatDlpIngress(target, scanner, rewrite=rewrite)}
+            if test_limits:
+                paths["limited"] = ChatDlpIngress(target, scanner, spool_memory_bytes=64,
+                                                  max_body_bytes=MAX_BODY_BYTES, max_in_flight=1)
             for name, threshold in (spool_thresholds or {}).items():
                 if name in paths:
                     raise ValueError(f"reserved test mode {name}")
@@ -191,13 +194,18 @@ def body(text, *, ascii_only=False):
                       ensure_ascii=ascii_only).encode()
 
 
+MAX_BODY_BYTES = 256
 SPOOL_THRESHOLDS = {"64k": 64 * 1024, "256k": 256 * 1024, "1m": 1024 * 1024}
 
 
 class LiveChatIngressTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.port, cls.mock, cls.probe = cls.enterClassContext(live_gateway(spool_thresholds=SPOOL_THRESHOLDS))
+        stack = ExitStack()
+        cls.addClassCleanup(stack.close)
+        cls.port, cls.mock, cls.probe = stack.enter_context(
+            live_gateway(spool_thresholds=SPOOL_THRESHOLDS, test_limits=True)
+        )
 
     def assert_case(self, chunks, mode, status, reason=b""):
         accepted, count = self.mock.snapshot()
@@ -231,6 +239,64 @@ class LiveChatIngressTests(unittest.TestCase):
                     with self.subTest(name=name, mode=mode, width=width):
                         self.assert_case((raw[i:i + width] for i in range(0, len(raw), width)),
                                          mode, status, reason)
+
+    def test_body_cap_on_declared_and_streamed_uploads(self):
+        payload = body("." * (MAX_BODY_BYTES - len(body(""))))
+        self.assertEqual(len(payload), MAX_BODY_BYTES)
+        entries, before = self.probe.entered, self.mock.snapshot()
+
+        # Withhold the payload so a response proves the header check precedes reads.
+        with closing(http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)) as conn:
+            conn.putrequest("POST", "/v1/chat/completions")
+            for key, value in headers("limited").items():
+                conn.putheader(key, value)
+            conn.putheader("Content-Length", str(MAX_BODY_BYTES + 1))
+            conn.endheaders()
+            with conn.getresponse() as response:
+                self.assertEqual(response.status, 413, response.read()[:1000])
+        self.assertEqual(self.mock.snapshot(), before)
+
+        def chunks():
+            yield payload
+            self.probe.wait_for(lambda: len(payload) in self.probe.waiting_after.values())
+            self.assertEqual(self.probe.entered, entries)
+            self.assertEqual(self.mock.snapshot(), before)
+            yield b" "  # Valid trailing JSON whitespace takes the wire body over the cap.
+
+        self.assert_case(chunks(), "limited", 413)
+        self.assertEqual(self.probe.entered, entries)
+        self.assert_case([payload], "limited", 200)
+        self.assertEqual(self.mock.last_body["messages"][0]["content"], json.loads(payload)["messages"][0]["content"])
+
+    def test_upload_admission_recovers_after_allow_and_disconnect(self):
+        payload = body("a held request")
+        for finish in (True, False):
+            with self.subTest(finish=finish):
+                entries, before = self.probe.entered, self.mock.snapshot()
+                with closing(http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)) as conn:
+                    conn.putrequest("POST", "/v1/chat/completions")
+                    for key, value in headers("limited").items():
+                        conn.putheader(key, value)
+                    conn.putheader("Transfer-Encoding", "chunked")
+                    conn.endheaders()
+                    client = conn.sock.getsockname()
+                    prefix = payload[:-1]
+                    conn.send(f"{len(prefix):x}\r\n".encode() + prefix + b"\r\n")
+                    self.probe.wait_for(lambda: self.probe.waiting_after.get(client) == len(prefix))
+
+                    self.assert_case([body("another upload")], "limited", 429)
+                    self.assertEqual(self.probe.entered, entries)
+                    self.assertEqual(self.mock.snapshot(), before)
+                    if finish:
+                        conn.send(b"1\r\n" + payload[-1:] + b"\r\n0\r\n\r\n")
+                        with conn.getresponse() as response:
+                            self.assertEqual(response.status, 200, response.read()[:1000])
+
+                self.probe.wait_for(lambda: client not in self.probe.waiting_after)
+                calls, count = self.mock.snapshot()
+                self.assertEqual(calls - before[0], int(finish))
+                self.assertEqual(count > before[1], finish)
+                self.assert_case([body("slot recovered")], "limited", 200)
 
     def test_provider_observes_partial_body(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.mock.server_port, timeout=10)

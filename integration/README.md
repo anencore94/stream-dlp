@@ -58,23 +58,24 @@ Both runners used LiteLLM 1.110.0. The seven streaming API tests compared rule i
 
 ## Inspect Chat Completions during upload
 
-The development build adds `ChatDlpIngress` for ASGI gateways. It inspects the body of `POST /v1/chat/completions` and `POST /chat/completions`. Each message gets an independent scanner. The Rust decoder sends ordinary UTF-8 spans and decoded JSON escapes to the scanner while the content string is still open. A match stays provisional until the whole JSON envelope has arrived. For example, a later duplicate key can replace the value that matched.
+The 0.1.4rc1 candidate includes `ChatDlpIngress` for ASGI gateways. It inspects the body of `POST /v1/chat/completions` and `POST /chat/completions`. Each message gets an independent scanner. The Rust decoder sends ordinary UTF-8 spans and decoded JSON escapes to the scanner while the content string is still open. A match stays provisional until the whole JSON envelope has arrived. For example, a later duplicate key can replace the value that matched.
 
-Install the development build from the repository root with a Rust toolchain and a Python virtual environment.
+Install the candidate from its wheel in a fresh virtual environment (`python -m pip install --find-links ./wheels 'stream-dlp[litellm]==0.1.4rc1'`), or build it from the repository root with a Rust toolchain.
 
 ```sh
 python -m pip install './bindings/python[litellm]'
 ```
 
-For the rules in `integration/litellm.example.yaml`, save the following as `gateway.py` in your working directory. Keep the final `StreamDlp` pre-call hook configured in LiteLLM. Load both scanners from the same policy settings when using your own rules.
+Save the following as `gateway.py`. `load_litellm_scanner` selects the named `StreamDlp` guardrail, checks it is a default-on pre-call hook, and compiles the same patterns and keyword pairs that LiteLLM uses. Supply a single resolved YAML file with literal rule definitions. The loader takes a snapshot at startup. Restart the gateway and proxy to pick up edited rules.
 
 ```python
+import os
 from litellm.proxy.proxy_server import app as proxy
 from stream_dlp_adapter.ingress import ChatDlpIngress
-from stream_dlp_native import Scanner
+from stream_dlp_adapter.litellm import load_litellm_scanner
 
-policy = Scanner([r"\bDEMO-[0-9]{6}\b"], [("account", "transfer", 12)])
-app = ChatDlpIngress(proxy, policy)
+policy = load_litellm_scanner(os.environ["CONFIG_FILE_PATH"])
+app = ChatDlpIngress(proxy, policy, max_body_bytes=4 * 1024 * 1024, max_in_flight=8)
 ```
 
 Start it with the example LiteLLM config and its usual provider and master-key settings.
@@ -88,6 +89,8 @@ CONFIG_FILE_PATH="$PWD/integration/litellm.example.yaml" python -m uvicorn gatew
 **When data moves.** The middleware delays entry into the downstream ASGI app until the verdict. An allowed, unmodified request replays the original bytes. A disconnection before the end discards the upload. The source build keeps up to 1 MiB (1,048,576 bytes) of the complete JSON request body in the spool per active upload. The first byte over that limit moves the body to a temporary file. JSON syntax and escapes count toward the limit. Once on disk, small fragments are batched in up to 64 KiB of staging memory and larger chunks are written directly. The spool closes when replay finishes or the request exits. Account for temporary space up to the wire body size per in-flight upload, transport buffers, and LiteLLM's own parsed copy on allow. For a gateway with many concurrent uploads and a smaller RAM budget, set `spool_memory_bytes=64 * 1024` explicitly. Budget the in-memory spool per upload and apply upload size and concurrency limits at the ingress that accepts clients. A fallback or rewrite materializes the request in memory.
 
 For the 1 MiB allow-heavy workload, compare HTTP latency and gateway RSS at 1, 4 and 8 concurrent requests in the [spool threshold measurements](../benchmarks/results/README.md#spool-thresholds-and-concurrency).
+
+**Admission limits.** The example limits the received wire body and serialized rewrite to 4 MiB. With a reliable declared length the gate can return HTTP 413 before the first body event. It also checks the cumulative byte count on each receive. The ninth concurrent inspection on this instance returns HTTP 429 immediately. The caller may retry after capacity becomes available. Both limits are optional positive integers and default to unlimited. Slots release on final body handoff, denial, failure, cancellation, or disconnect. A long model response can continue after its upload slot has been released. If multiple worker processes run, each has its own capacity. Trusted rewrites can allocate memory before the result is serialized and size-checked.
 
 **Rewriting text.** Pass a synchronous `rewrite(data) -> dict` to `ChatDlpIngress` to run a trusted transform after upload. The gate serializes the replacement, inspects that snapshot, and forwards it only on allow. A transform that adds a match blocks. A transform that removes it can pass. Without an in-gate rewrite, a matching original request stops before downstream transforms can run. Keep the final pre-call hook after any later callback that can modify provider-bound text. The live scenario exercises both rewrite directions and a later LiteLLM rewrite.
 

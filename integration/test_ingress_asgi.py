@@ -1,8 +1,10 @@
 """Exercise exact receive boundaries, admission, spooling and replay without a socket."""
+import asyncio
 import json
 from tempfile import SpooledTemporaryFile
+import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, Mock, call, patch
 
 from stream_dlp_adapter.ingress import ChatDlpIngress
 from stream_dlp_adapter._chat_policy import inspect_messages
@@ -12,7 +14,7 @@ from stream_dlp_native import Scanner
 SCANNER = Scanner([r"\bWHEEL-[0-9]{6}\b"], [])
 
 
-async def exchange(chunks, *, method="POST", path="/v1/chat/completions", kind="http", headers=(), **options):
+async def exchange(chunks, *, method="POST", path="/v1/chat/completions", kind="http", headers=(), scanner=SCANNER, **options):
     events = iter({"type": "http.request", "body": part, "more_body": i + 1 < len(chunks)}
                   for i, part in enumerate(chunks))
     admitted, responses = [], []
@@ -38,7 +40,7 @@ async def exchange(chunks, *, method="POST", path="/v1/chat/completions", kind="
         await send({"type": "http.response.body", "body": b"ok"})
 
     scope = {"type": kind, "method": method, "path": path, "headers": list(headers)}
-    await ChatDlpIngress(downstream, SCANNER, **options)(scope, receive, send)
+    await ChatDlpIngress(downstream, scanner, **options)(scope, receive, send)
     return admitted, responses
 
 
@@ -166,6 +168,167 @@ class IngressAsgiTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(admitted)
         self.assertEqual(responses[0]["status"], 415)
 
+
+
+class IngressLimitTests(unittest.IsolatedAsyncioTestCase):
+    scope = {"type": "http", "method": "POST", "path": "/v1/chat/completions"}
+    clean = b'{"messages":[{"content":"hello"}]}'
+
+    def test_limit_configuration(self):
+        for setting in ("max_in_flight", "max_body_bytes", "spool_memory_bytes"):
+            for invalid in (-1, 0, True, False, 1.5, float("nan"), float("inf"), "1"):
+                with self.subTest(setting=setting, invalid=invalid), self.assertRaises(ValueError):
+                    ChatDlpIngress(None, SCANNER, **{setting: invalid})
+
+    async def test_known_oversize_rejected_before_opening_or_reading(self):
+        for values in ((b"257",), (b"00257", b"257"), (b"257, 00257",), (b"9" * 8000,)):
+            with self.subTest(values=values), patch(
+                "stream_dlp_adapter.ingress.SpooledTemporaryFile", side_effect=AssertionError("opened spool")
+            ):
+                admitted, responses = await exchange([], max_body_bytes=256,
+                                                     headers=[(b"content-length", v) for v in values])
+                self.assertFalse(admitted)
+                self.assertEqual(responses[0]["status"], 413)
+
+    async def test_actual_bytes_checked_when_header_absent_low_or_ambiguous(self):
+        raw = self.clean
+        limit = len(raw)
+        for headers in ([], [(b"content-length", b"1")],
+                        [(b"content-length", b"999"), (b"content-length", b"1")],
+                        [(b"content-length", b"999,x")], [(b"content-length", b"+999")],
+                        [(b"transfer-encoding", b"chunked"), (b"content-length", b"999")]):
+            with self.subTest(headers=headers):
+                allowed, responses = await exchange([raw], headers=headers, max_body_bytes=limit)
+                self.assertEqual((responses[0]["status"], allowed[0][1]), (200, raw))
+                scanner = Mock(wraps=SCANNER)
+                session = Mock(wraps=SCANNER.chat_stream())
+                scanner.chat_stream.return_value = session
+                # The extra byte would also cause a rollover if written.
+                with patch.object(SpooledTemporaryFile, "rollover", side_effect=AssertionError("spooled excess")):
+                    admitted, responses = await exchange([raw, b" "], headers=headers, scanner=scanner,
+                                                         max_body_bytes=limit, spool_memory_bytes=limit)
+                self.assertEqual(session.push.call_args_list, [call(raw)])
+                self.assertFalse(admitted)
+                self.assertEqual(responses[0]["status"], 413)
+
+    async def test_serialized_rewrite_obeys_byte_limit(self):
+        def rewrite(data):
+            data["messages"][0]["content"] = "🌱" * 20
+            return data
+        size = len(json.dumps(rewrite(json.loads(self.clean)), ensure_ascii=False,
+                              separators=(",", ":")).encode("utf-8"))
+        admitted, responses = await exchange([self.clean], max_body_bytes=size - 1, rewrite=rewrite)
+        self.assertFalse(admitted)
+        self.assertEqual(responses[0]["status"], 413)
+        admitted, responses = await exchange([self.clean], max_body_bytes=size, rewrite=rewrite)
+        self.assertEqual((responses[0]["status"], len(admitted[0][1])), (200, size))
+
+    async def test_busy_gate_skips_receive_and_recovers_after_request_exits(self):
+        for failure in ("disconnect", "cancel", "error"):
+            with self.subTest(failure=failure):
+                app = AsyncMock()
+                gate = ChatDlpIngress(app, SCANNER, max_in_flight=1)
+                started = asyncio.Event()
+                final_event = asyncio.get_running_loop().create_future()
+
+                async def receive():
+                    started.set()
+                    return await final_event
+
+                task = asyncio.create_task(gate(self.scope, receive, AsyncMock()))
+                await asyncio.wait_for(started.wait(), timeout=5)
+                reject = AsyncMock()
+                await gate(self.scope, AsyncMock(side_effect=AssertionError("read excess request")), reject)
+                self.assertEqual(reject.await_args_list[0].args[0]["status"], 429)
+                if failure == "disconnect":
+                    final_event.set_result({"type": "http.disconnect"})
+                    await task
+                elif failure == "cancel":
+                    task.cancel()
+                    with self.assertRaises(asyncio.CancelledError):
+                        await task
+                else:
+                    final_event.set_exception(OSError("upload failed"))
+                    with self.assertRaises(OSError):
+                        await task
+                app.assert_not_awaited()
+                await gate(self.scope, AsyncMock(return_value={"type": "http.request", "body": self.clean}), AsyncMock())
+                app.assert_awaited_once()
+
+    async def test_slot_released_for_deny_unread_body_and_downstream_exception(self):
+        app = AsyncMock(side_effect=[None, RuntimeError("downstream failed"), None])
+        gate = ChatDlpIngress(app, SCANNER, max_in_flight=1, max_body_bytes=64)
+        denied = [(b'{"messages":[{"content":"WHEEL-123456"}]}', 400), (b"[" * 65, 413), (b"invalid", 400)]
+        for body, status in denied:
+            send = AsyncMock()
+            await gate(self.scope, AsyncMock(return_value={"type": "http.request", "body": body}), send)
+            self.assertEqual(send.await_args_list[0].args[0]["status"], status)
+        app.assert_not_awaited()
+        receive = AsyncMock(return_value={"type": "http.request", "body": self.clean})
+        await gate(self.scope, receive, AsyncMock())  # The app returns without reading.
+        with self.assertRaisesRegex(RuntimeError, "downstream failed"):
+            await gate(self.scope, receive, AsyncMock())
+        await gate(self.scope, receive, AsyncMock())
+        self.assertEqual(app.await_count, 3)
+
+    async def test_slot_released_when_replay_finishes_during_long_response(self):
+        first_consumed = asyncio.Event()
+        finish_response = asyncio.Event()
+        async def downstream(scope, receive, send):
+            event = await receive()
+            self.assertEqual(event, {"type": "http.request", "body": self.clean, "more_body": False})
+            if not first_consumed.is_set():
+                first_consumed.set()
+                await finish_response.wait()
+            await send({"type": "http.response.start", "status": 200})
+
+        gate = ChatDlpIngress(downstream, SCANNER, max_in_flight=1)
+        receive = AsyncMock(return_value={"type": "http.request", "body": self.clean})
+        first = asyncio.create_task(gate(self.scope, receive, AsyncMock()))
+        try:
+            await asyncio.wait_for(first_consumed.wait(), timeout=5)
+            send = AsyncMock()
+            await gate(self.scope, receive, send)
+            self.assertEqual(send.await_args.args[0]["status"], 200)
+            self.assertFalse(first.done())
+        finally:
+            finish_response.set()
+            await first
+
+    async def test_cancel_keeps_slot_and_file_until_disk_worker_exits(self):
+        started = asyncio.Event()
+        finish_write = threading.Event()
+        loop = asyncio.get_running_loop()
+        files = []
+        class PausedSpool(SpooledTemporaryFile):
+            def write(self, value):
+                files.append(self)
+                loop.call_soon_threadsafe(started.set)
+                if not finish_write.wait(timeout=5):
+                    raise TimeoutError("write never resumed")
+                return super().write(value)
+
+        app = AsyncMock()
+        gate = ChatDlpIngress(app, SCANNER, spool_memory_bytes=1, max_in_flight=1)
+        receive = AsyncMock(return_value={"type": "http.request", "body": self.clean})
+        with patch("stream_dlp_adapter.ingress.SpooledTemporaryFile", PausedSpool):
+            task = asyncio.create_task(gate(self.scope, receive, AsyncMock()))
+            try:
+                await asyncio.wait_for(started.wait(), timeout=5)
+                for _ in range(2):
+                    task.cancel()
+                    await asyncio.sleep(0)
+                send = AsyncMock()
+                await gate(self.scope, AsyncMock(side_effect=AssertionError("busy slot")), send)
+                self.assertEqual(send.await_args_list[0].args[0]["status"], 429)
+                self.assertFalse(files[0].closed)
+            finally:
+                finish_write.set()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+        self.assertTrue(files[0].closed)
+        await gate(self.scope, receive, AsyncMock())
+        app.assert_awaited_once()
 
 if __name__ == "__main__":
     unittest.main()

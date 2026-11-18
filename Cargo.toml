@@ -1,12 +1,12 @@
 [package]
 name = "stream-dlp"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.85"
 description = "Scan byte streams for bounded regular expressions and nearby keywords"
 repository = "https://github.com/anencore94/stream-dlp"
 readme = "README.md"
-license-file = "LICENSE"
+license = "MIT"
 keywords = ["dlp", "streaming", "regex", "guardrail"]
 categories = ["text-processing"]
 include = ["/src/**", "/tests/*.rs", "/examples/*.rs", "/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE"]

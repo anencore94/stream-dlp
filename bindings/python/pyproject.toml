@@ -4,9 +4,10 @@ build-backend = "maturin"
 
 [project]
 name = "stream-dlp"
-version = "0.1.0"
+version = "0.1.1"
 description = "Bounded byte-stream inspection with Python and LiteLLM bindings"
 requires-python = ">=3.10"
+license = "MIT"
 license-files = ["licenses/LICENSE", "licenses/THIRD-PARTY-NOTICES.txt", "licenses/RUST-STANDARD-LIBRARY-COPYRIGHT.html"]
 
 [project.optional-dependencies]

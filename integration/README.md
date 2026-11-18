@@ -5,7 +5,7 @@ The wheel includes the native scanner and the optional LiteLLM `pre_call` adapte
 ```sh
 python -m venv .venv
 . .venv/bin/activate
-python -m pip install '/path/to/stream_dlp-0.1.0-cp310-abi3-PLATFORM.whl[litellm]' 'litellm[proxy]==1.109.1'
+python -m pip install '/path/to/stream_dlp-0.1.1-cp310-abi3-PLATFORM.whl[litellm]' 'litellm[proxy]==1.109.1'
 ```
 
 To build the wheel from this workspace, use Rust stable and run the following from its root.

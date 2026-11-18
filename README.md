@@ -4,11 +4,13 @@ Inspect byte chunks for bounded regular expressions and nearby keywords. Compile
 
 ## Install for Rust
 
+The Rust crate uses the MIT license. For registry installations of version 0.1.1, use `stream-dlp = "0.1.1"` in `[dependencies]`.
+
 With read access to the private repository, add this dependency to your application's `Cargo.toml`. Cargo can use your existing Git credential helper with `CARGO_NET_GIT_FETCH_WITH_CLI=true`.
 
 ```toml
 [dependencies]
-stream-dlp = { git = "https://github.com/anencore94/stream-dlp.git", tag = "v0.1.0" }
+stream-dlp = { git = "https://github.com/anencore94/stream-dlp.git", tag = "v0.1.1" }
 ```
 
 ```rust
@@ -45,15 +47,15 @@ The Python wheel includes the Rust scanner and a LiteLLM pre-call adapter. Insta
 Download the private wheels with an authenticated GitHub CLI. The following commands select the wheel for the current platform and install the tested proxy version in the current Python environment.
 
 ```sh
-gh release download v0.1.0 -R anencore94/stream-dlp -p '*.whl' -D ./stream-dlp-wheels
-python -m pip install --no-index --find-links ./stream-dlp-wheels 'stream-dlp==0.1.0'
+gh release download v0.1.1 -R anencore94/stream-dlp -p '*.whl' -D ./stream-dlp-wheels
+python -m pip install --no-index --find-links ./stream-dlp-wheels 'stream-dlp==0.1.1'
 python -m pip install 'litellm[proxy]==1.109.1'
 ```
 
-See the [release assets](https://github.com/anencore94/stream-dlp/releases/tag/v0.1.0) and [LiteLLM setup and policy example](https://github.com/anencore94/stream-dlp/tree/v0.1.0/integration).
+See the [release assets](https://github.com/anencore94/stream-dlp/releases/tag/v0.1.1) and [LiteLLM setup and policy example](https://github.com/anencore94/stream-dlp/tree/v0.1.1/integration).
 
 ## Performance and verification
 
 The checked-in benchmark uses a single live LiteLLM worker with randomized no-op, per-rule and combined-matcher arms. For 64 KiB of synthetic text with no keyword candidates and 64 rules, median incremental hook time was 475 µs with per-rule scans and 19 µs with a combined search. Both backends use Rust. Candidate density and proximity distance affect the result.
 
-Rust 1.85 or newer is required for the core. Run `cargo test --locked --release -p stream-dlp` for byte-boundary and rule-priority checks. From a clean checkout, `scripts/check-crate.sh` also runs Clippy, builds the API docs, dry-runs packaging, and tests the extracted release archive. The repository also contains the [benchmark commands](https://github.com/anencore94/stream-dlp/blob/v0.1.0/benchmarks/README.md) and [raw measurements](https://github.com/anencore94/stream-dlp/tree/v0.1.0/benchmarks/results).
+Rust 1.85 or newer is required for the core. Run `cargo test --locked --release -p stream-dlp` for byte-boundary and rule-priority checks. From a clean checkout, `scripts/check-crate.sh` also runs Clippy, builds the API docs, dry-runs packaging, and tests the extracted release archive. The repository also contains the [benchmark commands](https://github.com/anencore94/stream-dlp/blob/v0.1.1/benchmarks/README.md) and [raw measurements](https://github.com/anencore94/stream-dlp/tree/v0.1.1/benchmarks/results).

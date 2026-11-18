@@ -74,7 +74,7 @@ from stream_dlp_adapter.ingress import ChatDlpIngress
 from stream_dlp_native import Scanner
 
 policy = Scanner([r"\bDEMO-[0-9]{6}\b"], [("account", "transfer", 12)])
-app = ChatDlpIngress(proxy, policy, spool_memory_bytes=65536)
+app = ChatDlpIngress(proxy, policy)
 ```
 
 Start it with the example LiteLLM config and its usual provider and master-key settings.
@@ -85,7 +85,7 @@ CONFIG_FILE_PATH="$PWD/integration/litellm.example.yaml" python -m uvicorn gatew
 
 **What gets inspected.** The incremental grammar supports string message content and roles, the model name, a boolean `stream`, and numeric generation controls including `temperature`, `top_p`, `max_tokens`, `max_completion_tokens`, `seed`, `n`, `frequency_penalty` and `presence_penalty`. Split UTF-8, all JSON string escapes and surrogate pairs decode to the same field bytes. Unsupported syntax for this grammar, duplicate keys and extra fields take a second path. The middleware decodes the held UTF-8 JSON with Python and applies the same `inspect_messages` function as the pre-call adapter. A parsed-policy denial returns HTTP 400. Compressed request bodies receive HTTP 415.
 
-**When data moves.** The middleware delays entry into the downstream ASGI app until the verdict. An allowed, unmodified request replays the original bytes. A disconnection before the end discards the upload. The default spool holds up to 64 KiB of request data in memory before moving the body to a temporary file. Once on disk, small fragments are batched in up to 64 KiB of staging memory and larger chunks are written directly. The spool closes when replay finishes or the request exits. Account for temporary space up to the wire body size per in-flight upload, transport buffers, and LiteLLM's own parsed copy on allow. Apply upload size and concurrency limits at the ingress that accepts clients. A fallback or rewrite materializes the request in memory.
+**When data moves.** The middleware delays entry into the downstream ASGI app until the verdict. An allowed, unmodified request replays the original bytes. A disconnection before the end discards the upload. The source build keeps up to 1 MiB (1,048,576 bytes) of the complete JSON request body in the spool per active upload. The first byte over that limit moves the body to a temporary file. JSON syntax and escapes count toward the limit. Once on disk, small fragments are batched in up to 64 KiB of staging memory and larger chunks are written directly. The spool closes when replay finishes or the request exits. Account for temporary space up to the wire body size per in-flight upload, transport buffers, and LiteLLM's own parsed copy on allow. For a gateway with many concurrent uploads and a smaller RAM budget, set `spool_memory_bytes=64 * 1024` explicitly. Budget the in-memory spool per upload and apply upload size and concurrency limits at the ingress that accepts clients. A fallback or rewrite materializes the request in memory.
 
 **Rewriting text.** Pass a synchronous `rewrite(data) -> dict` to `ChatDlpIngress` to run a trusted transform after upload. The gate serializes the replacement, inspects that snapshot, and forwards it only on allow. A transform that adds a match blocks. A transform that removes it can pass. Without an in-gate rewrite, a matching original request stops before downstream transforms can run. Keep the final pre-call hook after any later callback that can modify provider-bound text. The live scenario exercises both rewrite directions and a later LiteLLM rewrite.
 

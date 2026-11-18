@@ -66,7 +66,7 @@ class ChatDlpIngress:
     inspection covers the replacement. Other ASGI routes pass to the app.
     """
 
-    def __init__(self, app, scanner, *, spool_memory_bytes=65536, rewrite=None):
+    def __init__(self, app, scanner, *, spool_memory_bytes=1024 * 1024, rewrite=None):
         if spool_memory_bytes <= 0:
             raise ValueError("spool_memory_bytes must be positive")
         self.app = app

@@ -1,5 +1,5 @@
 """Compare streamed HTTP requests with the real LiteLLM pre_call and count provider bytes."""
-from contextlib import contextmanager
+from contextlib import closing, contextmanager, ExitStack
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -22,6 +22,8 @@ from verify_wheel import make_config
 
 class WireMock(ThreadingHTTPServer):
     """Count accepted connections and payload reads, including partial requests."""
+    request_queue_size = 64
+
     def __init__(self):
         self.changed = threading.Condition()
         self.accepted = self.body_bytes = 0
@@ -73,7 +75,8 @@ class GatewayProbe:
     """Synchronize the sender with the gateway's next receive and downstream entry."""
     def __init__(self):
         self.changed = threading.Condition()
-        self.waiting_after = self.entered = self.completed = 0
+        self.waiting_after = {}
+        self.entered = self.completed = 0
 
     def wait_for(self, predicate):
         with self.changed:
@@ -82,7 +85,7 @@ class GatewayProbe:
 
 
 @contextmanager
-def live_gateway():
+def live_gateway(*, spool_thresholds=None, track_uploads=True):
     with TemporaryDirectory(prefix="stream-dlp-wire-") as tmp, WireMock() as mock, socket.socket() as sock:
         config = Path(tmp) / "config.yaml"
         make_config(config, mock.server_port)
@@ -110,19 +113,27 @@ def live_gateway():
                 await litellm_app(scope, receive, send)
 
             scanner = Scanner([r"\bWHEEL-[0-9]{6}\b"], [("origin", "target", 10)])
-            paths = {"baseline": downstream, "stream": ChatDlpIngress(downstream, scanner),
-                     "rewrite": ChatDlpIngress(downstream, scanner, rewrite=rewrite)}
+            target = downstream if track_uploads else litellm_app
+            paths = {"baseline": target, "stream": ChatDlpIngress(target, scanner),
+                     "rewrite": ChatDlpIngress(target, scanner, rewrite=rewrite)}
+            for name, threshold in (spool_thresholds or {}).items():
+                if name in paths:
+                    raise ValueError(f"reserved test mode {name}")
+                paths[name] = ChatDlpIngress(target, scanner, spool_memory_bytes=threshold)
 
             async def app(scope, receive, send):
                 if scope["type"] != "http":
                     return await litellm_app(scope, receive, send)
                 mode = dict(scope["headers"])[b"x-test-mode"].decode()
+                if not track_uploads:
+                    return await paths[mode](scope, receive, send)
+                client = scope["client"]
                 received = 0
 
                 async def counted_receive():
                     nonlocal received
                     with probe.changed:
-                        probe.waiting_after = received
+                        probe.waiting_after[client] = received
                         probe.changed.notify_all()
                     event = await receive()
                     received += len(event.get("body", b""))
@@ -132,6 +143,7 @@ def live_gateway():
                     await paths[mode](scope, counted_receive, send)
                 finally:
                     with probe.changed:
+                        probe.waiting_after.pop(client, None)
                         probe.completed += 1
                         probe.changed.notify_all()
 
@@ -179,10 +191,13 @@ def body(text, *, ascii_only=False):
                       ensure_ascii=ascii_only).encode()
 
 
+SPOOL_THRESHOLDS = {"64k": 64 * 1024, "256k": 256 * 1024, "1m": 1024 * 1024}
+
+
 class LiveChatIngressTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.port, cls.mock, cls.probe = cls.enterClassContext(live_gateway())
+        cls.port, cls.mock, cls.probe = cls.enterClassContext(live_gateway(spool_thresholds=SPOOL_THRESHOLDS))
 
     def assert_case(self, chunks, mode, status, reason=b""):
         accepted, count = self.mock.snapshot()
@@ -241,7 +256,7 @@ class LiveChatIngressTests(unittest.TestCase):
 
         def chunks():
             yield prefix
-            self.probe.wait_for(lambda: self.probe.waiting_after == len(prefix))
+            self.probe.wait_for(lambda: len(prefix) in self.probe.waiting_after.values())
             self.assertEqual(self.probe.entered, entries)
             self.assertEqual(self.mock.snapshot(), before)
             yield b"123456" + suffix
@@ -256,6 +271,71 @@ class LiveChatIngressTests(unittest.TestCase):
               f"0 provider connections, 0 provider body bytes. Clean control: HTTP 200, "
               f"{allow_after[1] - allow_before[1]} provider body bytes.", flush=True)
 
+    def test_concurrent_last_chunk_deny_at_each_spool_threshold(self):
+        size, width = 1024 * 1024, 16 * 1024
+        start = b'{"model":"demo","messages":[{"role":"user","content":"'
+        end = b'"}]}'
+        marker = b" WHEEL-"
+        prefix = start + b" " * (size - width - len(start) - len(marker)) + marker
+        tail_padding = b" " * (width - 6 - len(end)) + end
+        allow_tail = b"12345x" + tail_padding
+        deny_tail = b"123456" + tail_padding
+        self.assertEqual(len(prefix) + len(deny_tail), size)
+
+        def send_chunk(conn, chunk):
+            conn.send(f"{len(chunk):x}\r\n".encode() + chunk + b"\r\n")
+
+        for mode, threshold in SPOOL_THRESHOLDS.items():
+            for clients in (1, 4, 8):
+                with self.subTest(threshold=threshold, clients=clients), ExitStack() as stack:
+                    before = self.mock.snapshot()
+                    entries = self.probe.entered
+                    uploads = []
+                    for _ in range(clients):
+                        conn = stack.enter_context(closing(http.client.HTTPConnection(
+                            "127.0.0.1", self.port, timeout=20)))
+                        conn.putrequest("POST", "/v1/chat/completions")
+                        for key, value in headers(mode).items():
+                            conn.putheader(key, value)
+                        conn.putheader("Transfer-Encoding", "chunked")
+                        conn.endheaders()
+                        for offset in range(0, len(prefix), width):
+                            send_chunk(conn, prefix[offset:offset + width])
+                        uploads.append(conn)
+
+                    # Each ingress has consumed its prefix and is awaiting more bytes.
+                    self.probe.wait_for(lambda: sum(
+                        n == len(prefix) for n in self.probe.waiting_after.values()) == clients)
+                    self.assertEqual(self.probe.entered, entries)
+                    self.assertEqual(self.mock.snapshot(), before)
+
+                    # Finish the allowed subset while the denied upload stays paused.
+                    for conn in uploads[:-1]:
+                        send_chunk(conn, allow_tail)
+                        conn.send(b"0\r\n\r\n")
+                    for conn in uploads[:-1]:
+                        with conn.getresponse() as resp:
+                            self.assertEqual(resp.status, 200, resp.read()[:1000])
+                    after_allow = self.mock.snapshot()
+                    allowed = clients - 1
+                    self.assertEqual(after_allow[0] - before[0], allowed)
+                    self.assertEqual(self.probe.entered, entries + allowed)
+                    if allowed:
+                        self.assertGreater(after_allow[1] - before[1], 0)
+
+                    # Complete the identifier in the final chunk. Any additional
+                    # provider byte or connection now belongs to this denied upload.
+                    send_chunk(uploads[-1], deny_tail)
+                    uploads[-1].send(b"0\r\n\r\n")
+                    with uploads[-1].getresponse() as resp:
+                        self.assertEqual(resp.status, 400)
+                        self.assertIn(b"Request matched DLP policy", resp.read())
+                    self.assertEqual(self.probe.entered, entries + allowed)
+                    self.assertEqual(self.mock.snapshot(), after_allow)
+                    print(f"\nSpool {threshold} bytes, {clients} held uploads, "
+                          f"{allowed} allowed with {after_allow[1] - before[1]} provider bytes. "
+                          "Final denial added zero connections and zero body bytes.", flush=True)
+
     def test_disconnect_before_final_chunk(self):
         prefix = body("unfinished " * 9000)[:-3]
         before = self.mock.snapshot()
@@ -268,7 +348,7 @@ class LiveChatIngressTests(unittest.TestCase):
             conn.putheader("Transfer-Encoding", "chunked")
             conn.endheaders()
             conn.send(f"{len(prefix):x}\r\n".encode() + prefix + b"\r\n")
-            self.probe.wait_for(lambda: self.probe.waiting_after == len(prefix))
+            self.probe.wait_for(lambda: len(prefix) in self.probe.waiting_after.values())
         finally:
             conn.close()
         self.probe.wait_for(lambda: self.probe.completed > completed)

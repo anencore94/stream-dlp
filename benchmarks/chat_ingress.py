@@ -293,7 +293,7 @@ def live_latency(rounds):
     from test_chat_ingress import live_gateway, post
 
     samples = []
-    with live_gateway() as (port, mock, _probe):
+    with live_gateway(spool_thresholds={"stream-64k": SPOOL_LIMIT}) as (port, mock, _probe):
         rng = random.Random(7113)
         for size, width in (CASES[0], CASES[2]):
             for deny in (False, True):
@@ -305,7 +305,8 @@ def live_latency(rounds):
                     for name in modes:
                         before_calls, before_bytes = mock.snapshot()
                         started = time.perf_counter_ns()
-                        status, _ = post(port, fixture.chunks(), name)
+                        mode = "stream-64k" if name == "stream" else name
+                        status, _ = post(port, fixture.chunks(), mode)
                         elapsed = time.perf_counter_ns() - started
                         calls, body_bytes = mock.snapshot()
                         if (calls - before_calls, body_bytes > before_bytes) != (int(not deny), not deny):

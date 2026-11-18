@@ -102,6 +102,26 @@ class IngressAsgiTests(unittest.IsolatedAsyncioTestCase):
                     else:
                         self.assertEqual(admitted[0][1], raw)
 
+    async def test_default_spool_limit_counts_wire_bytes(self):
+        limit = 1024 * 1024
+        start, end = b'{"messages":[{"content":"', b'"}]}'
+        rollovers = []
+
+        class ObservedSpool(SpooledTemporaryFile):
+            def rollover(self):
+                rollovers.append(self.tell())
+                super().rollover()
+
+        with patch("stream_dlp_adapter.ingress.SpooledTemporaryFile", ObservedSpool):
+            for size in (limit - 1, limit, limit + 1):
+                with self.subTest(wire_bytes=size):
+                    rollovers.clear()
+                    raw = start + b"." * (size - len(start) - len(end)) + end
+                    admitted, responses = await exchange([raw[:-1], raw[-1:]])
+                    self.assertEqual(responses[0]["status"], 200)
+                    self.assertEqual(admitted[0][1], raw)
+                    self.assertEqual(rollovers, [limit] if size > limit else [])
+
     async def test_storage_is_released_before_downstream_response_finishes(self):
         raw = b'{"messages":[{"content":"' + b"x" * 70000 + b'"}]}'
         events = iter([{"type": "http.request", "body": raw}, {"type": "http.disconnect"}])

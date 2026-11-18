@@ -8,6 +8,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --locked -p stream-dlp --no-deps
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 cargo publish --dry-run --locked --registry crates-io -p stream-dlp --target-dir "$stage/target"
+cargo package --locked --no-verify -p stream-dlp --target-dir "$stage/target"
 for archive in "$stage"/target/package/*.crate; do
     tar -xzf "$archive" -C "$stage"
     package=$(basename "$archive" .crate)

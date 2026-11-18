@@ -85,3 +85,24 @@ Each chunk size has four warm-up pairs and 30 recorded pairs in alternating orde
 The calibration runs an additional paired loop using `push(b"")` on a live empty session versus a Python loop over the same empty chunks with a `pass` body. Session creation, method lookup and finalization are outside these timers. The delta includes the bound method call and PyO3 handling for an empty chunk. It does not include scanning input or producing a hit.
 
 Repeat with `--widths 65536 16384 4096 1024 256 64 8 1` for descending sizes. The [recorded results](results/README.md#python-incremental-calls) include both runs and their raw timings.
+
+## Compare Chat Completions request ingestion
+
+A gateway receives one plain-text Chat Completions request at a time. A synthetic identifier or its near miss is in the final chunk. To measure the local development build, use CPython 3.12 with Rust on PATH. Run these commands from the checkout.
+
+```sh
+python3.12 -m venv .venv
+.venv/bin/python -m pip install --config-settings=maturin.build-args=--locked \
+  './bindings/python[litellm]' 'litellm[proxy]==1.110.0' -r benchmarks/requirements.txt
+.venv/bin/python -I benchmarks/chat_ingress.py --output chat-ingress.json
+```
+
+The default records the following experiments on identical uncompressed JSON. The generator emits independent byte buffers as the receiver asks for them. The body sizes include JSON syntax. One regex and one proximity rule share a compiled scanner. Each fixture has three warm-up requests per arm. In each timed round, arm order is randomized with a fixed seed. Raw samples are wall-clock nanoseconds per request.
+
+- **ASGI latency.** `pre_call` reads the Starlette request with LiteLLM's `read_request_body`, runs the installed `StreamDlp.async_pre_call_hook`, and returns a minimal response. `ingress_pre_call` wraps that same app in `ChatDlpIngress`. A streamed allow incurs hold, replay, downstream JSON parsing and the final policy check. A streamed match is returned by the ingress. The ASGI harness omits network and model routing.
+- **Components.** `decode_scan` feeds the wire chunks to the Rust Chat decoder and scanner. `field_scan` supplies the decoded message directly to the Rust field scanner. `hold_replay` exercises the actual ingress with a fixed verdict and a draining downstream app, so the timer includes ASGI framing, storage and, on allow, replay. A separate fixture sends the same 96 KiB Unicode field as literal UTF-8 and as JSON escapes. The component timers use independent runs.
+- **Memory.** A fresh subprocess for each fixture and measured path imports the same stack and compiles the policy before its idle sample. With one active request at a time, an external process samples RSS about every millisecond for at least eight requests and 250 ms. The JSON retains idle and peak RSS, their difference, and the kernel process high-water mark before and after. RSS includes Python and native allocations and allocator retention. A short spike can fall between samples. Separate untimed requests count bytes in the ingress spool and on replay. Logical disk bytes exclude filesystem cache and do not measure physical disk I/O.
+- **Write size.** Alternating paired requests keep the same binary, 64 KiB spill threshold, replay size, one client and final pre-call hook. Changing only the internal write batch compares one disk worker call per input event with 64 KiB coalescing.
+- **HTTP latency.** Two routes share one real loopback LiteLLM worker and provider mock. The client sends HTTP/1.1 chunked data. The timer includes opening the client connection, routing, the response body and, for clean requests, the provider round trip. Both routes retain the pre-call hook, and every timed request checks the expected status and provider byte-count change. The transport may regroup the client's chunks into different ASGI receive events. A baseline denial includes LiteLLM's guardrail exception handling and logging. The ingress writes its own HTTP 400 on a match.
+
+Use `--rounds` for ASGI and batching samples, `--http-rounds` for live samples, and `--no-memory` for a quick latency-only run. OS page cache, temporary filesystem, allocator and event-loop implementation can materially affect a repeat. [Recorded measurements](results/README.md#chat-completions-request-ingestion)

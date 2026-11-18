@@ -86,3 +86,33 @@ The ranges below are the lower and higher medians from two runs, one with ascend
 A separate empty-input calibration timed a bound `push(b"")` and subtracted an empty Python loop. The median was 72.6 ns/call in the first run and 64.7 ns/call in the second. The p95 of the per-round means was 426.8 and 66.1 ns respectively. Small differences at large chunk sizes should be read at the precision of these runs.
 
 [Ascending raw pairs](python-stream.json) · [Descending raw pairs](python-stream-reverse.json) · [Reproduction commands](../README.md#compare-python-streaming-calls-with-batched-scans)
+
+## Chat Completions request ingestion
+
+Apple M2, macOS 27.2.1 arm64, 8 logical CPUs, CPython 3.12.11 and LiteLLM 1.110.0. One request at a time, one bounded identifier regex and one keyword-proximity rule. “Late match” differs from the allowed near miss in one byte of the final input chunk. Allowed requests go through the ordinary pre-call hook in both arms.
+
+**Loopback HTTP.** Each entry gives p50 / p95 wall time in milliseconds across 24 requests after three warm-ups. The mock receives the body of every allowed request and zero bytes for each denial. The client and both servers share one host.
+
+| Body / client chunk | Verdict | Existing pre-call (ms) | Ingress + pre-call (ms) |
+| --- | --- | ---: | ---: |
+| 4 KiB / 1 KiB | Allow | 6.40 / 8.19 | 6.21 / 8.10 |
+| 4 KiB / 1 KiB | Late match | 3.31 / 3.81 | 0.57 / 0.66 |
+| 1 MiB / 16 KiB | Allow | 13.35 / 14.37 | 15.80 / 16.82 |
+| 1 MiB / 16 KiB | Late match | 5.47 / 5.84 | 2.50 / 2.89 |
+
+**Request handling and process memory.** The in-process ASGI comparison supplies exact 16 KiB receive events and ends at the response. Each latency cell gives p50 / p95 over 40 requests. RSS cells give sampled peak minus idle, in MiB, with one fresh process per arm and fixture. Idle RSS after imports ranged from 221.6 to 223.4 MiB. The gateway and allocator remain warm across the memory samples.
+
+| Body / verdict | Existing pre-call (ms) | Ingress + pre-call (ms) | Existing RSS growth (MiB) | Ingress RSS growth (MiB) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 MiB / allow | 0.51 / 0.58 | 4.06 / 4.59 | 2.53 | 1.45 |
+| 1 MiB / late match | 0.52 / 0.55 | 2.51 / 2.86 | 2.56 | 0.08 |
+| 4 MiB / allow | 2.13 / 2.33 | 16.43 / 17.75 | 17.52 | 14.06 |
+| 4 MiB / late match | 2.11 / 2.33 | 8.99 / 11.86 | 17.50 | 0.08 |
+
+For the 1 MiB allow with 16 KiB input, the median decoded-field scan took 0.15 ms. Feeding wire bytes through the decoder and scanner took 0.40 ms. Holding the same request and replaying it to a draining consumer with a fixed allow took 3.11 ms. The complete ingress also pays LiteLLM’s parse and final pre-call cost on allow. Its 64 KiB spool threshold moved larger inputs to temporary files. A 4 MiB allow replayed 4 MiB from that file. A 4 MiB late match retained the request until the verdict and replayed zero bytes.
+
+Batching small writes reduced the number of disk-worker submissions. For a 1 MiB allow, holding all other settings fixed, the median complete ASGI path with 1 KiB receives took 78.84 ms with one write per event and 5.04 ms with 64 KiB batches. With 16 KiB receives it took 7.48 and 4.08 ms respectively. The 1 MiB default path made 15 disk writes after its first 64 KiB rolled over.
+
+With 8,192 snowmen in the same 96 KiB decoded field, literal UTF-8 produced 98,362 request bytes and `\u2603` escapes produced 122,938. The median decoder-plus-scan times were 0.097 and 0.209 ms respectively. These fixtures use the streaming parser’s supported fields. Fallback parsing, rewrites and concurrent clients have different allocation and latency costs.
+
+[Raw times, spool counters and RSS observations](chat-ingress.json) · [Reproduction and measurement boundaries](../README.md#compare-chat-completions-request-ingestion)

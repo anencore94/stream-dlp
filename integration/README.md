@@ -5,10 +5,10 @@ The wheel includes the native scanner and the optional LiteLLM `pre_call` adapte
 ```sh
 python -m venv .venv
 . .venv/bin/activate
-python -m pip install 'stream-dlp[litellm]==0.1.2'
+python -m pip install 'stream-dlp[litellm]==0.1.3'
 ```
 
-For a local wheel, replace `stream-dlp[litellm]==0.1.2` with `/path/to/stream_dlp-0.1.2-cp310-abi3-PLATFORM.whl[litellm]`.
+For a local wheel, replace `stream-dlp[litellm]==0.1.3` with `/path/to/stream_dlp-0.1.3-cp310-abi3-PLATFORM.whl[litellm]`.
 
 To build the wheel from this workspace, use Rust stable and run the following from its root.
 
@@ -31,18 +31,15 @@ The adapter scans UTF-8 encoded string content from plain-text Chat Completions 
 
 ## Verify a release from PyPI
 
-From a directory outside the source checkout, use a fresh virtual environment and leave `PYTHONPATH` unset. Save pip's installation report and pass it to the verification script.
+Run this from the repository root on macOS arm64 or Linux x86_64 with CPython 3.12. The script creates a fresh environment outside the checkout, installs the platform wheel by name from PyPI and checks its URL and SHA-256 against the release metadata. It runs the batch/stream parity suite, then starts a real LiteLLM proxy and checks the provider POST count for each request.
 
 ```sh
-python -m venv .venv
-. .venv/bin/activate
-unset PYTHONPATH
-python -m pip install --index-url https://pypi.org/simple \
-  --report /tmp/pip-report.json 'stream-dlp[litellm]==0.1.2'
-python /path/to/stream-dlp/integration/verify_wheel.py --pip-report /tmp/pip-report.json
+./scripts/check-pypi-release.sh 0.1.3
 ```
 
-The verifier checks that the installed version and the report's download URL and SHA-256 match a file in the PyPI release. To verify a local wheel, install it in a fresh environment outside the source checkout and omit `--pip-report`.
+The [release verification workflow](../.github/workflows/verify-pypi.yml) runs this command on both platforms. Select the release tag when running it manually.
+
+To verify a local wheel, install it in a fresh environment outside the source checkout and omit `--pip-report`.
 
 ```sh
 python /path/to/stream-dlp/integration/verify_wheel.py

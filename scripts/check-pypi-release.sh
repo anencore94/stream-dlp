@@ -1,0 +1,23 @@
+#!/bin/sh
+# Exercise the public wheel outside the checkout using synthetic traffic.
+set -eu
+
+version=${1:?provide the published stream-dlp version}
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+trap 'exit 1' HUP INT TERM
+unset PYTHONPATH
+"${STREAM_DLP_TEST_PYTHON:-python3.12}" -I -m venv "$stage/venv"
+python="$stage/venv/bin/python"
+cp "$root"/integration/test_stream.py "$root"/integration/verify_wheel.py \
+    "$root"/integration/verify.py "$root"/integration/litellm.example.yaml "$stage/"
+cd "$stage"
+PIP_CONFIG_FILE=/dev/null "$python" -I -m pip --isolated --require-virtualenv \
+    --disable-pip-version-check install --quiet --no-cache-dir --only-binary=stream-dlp \
+    --index-url https://pypi.org/simple --report pip-report.json \
+    "stream-dlp[litellm]==$version" 'litellm[proxy]==1.110.0'
+"$python" -I -m pip check
+"$python" -I -c 'import platform; print(platform.platform(), platform.machine())'
+"$python" -I test_stream.py -v
+"$python" -E -s verify_wheel.py --pip-report pip-report.json

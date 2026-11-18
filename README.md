@@ -59,7 +59,7 @@ The Python wheel includes the Rust scanner and a LiteLLM pre-call adapter. Insta
 Install the LiteLLM extra into the proxy environment.
 
 ```sh
-python -m pip install 'stream-dlp[litellm]==0.1.2'
+python -m pip install 'stream-dlp[litellm]==0.1.3'
 ```
 
 Configure `stream_dlp_adapter.litellm.StreamDlp` with `mode: pre_call` and `default_on: true`. The [Python package guide](bindings/python/README.md) includes a complete proxy configuration and a request to verify blocking.
@@ -100,7 +100,7 @@ Phases 1 and 2 distinguish public releases from work on `main`. Later phases are
 | Phase and status | Use case | Completion evidence |
 | --- | --- | --- |
 | **1. Single-field inspection · released** | A Rust service or Python callback checks a field for bounded patterns and nearby words. A LiteLLM operator enables the same rules before provider egress. | Rust `0.1.1` and Python `0.1.2` install from public registries. Split-match tests pass and the installed PyPI adapter has demonstrated one provider call on allow and zero on deny. |
-| **2. Incremental Python API · on main** | A Python producer feeds one field to `push()` as bytes arrive and calls `finish()` before allowing it. | `0.1.3.dev0` has batch/stream parity tests and chunk-size benchmarks. To ship, install the released artifacts in clean environments on the supported wheel platforms and repeat the public API scenarios. |
+| **2. Incremental Python API · release verification** | A Python producer feeds one field to `push()` as bytes arrive and calls `finish()` before allowing it. | For Python 0.1.3, install the public wheels on macOS arm64 and Linux x86_64. Verify identical batch and incremental results and count mock provider POSTs for allowed and denied requests. See the [release check](integration/README.md#verify-a-release-from-pypi). |
 | **3. Streaming request integration · proposed** | A gateway feeds decoded fields to the core while parsing a request. Start with one text endpoint. | For escaped JSON, split UTF-8 and text rewritten by callbacks, compare with a reference scan of the final provider-bound text. Assert zero outbound body bytes before allow, even with a match in the last chunk. Measure parser, buffering and scan costs separately, including how much the gateway retains while it waits. |
 | **4. Local code fingerprints · research** | An operator builds a local index to recognize excerpts of protected source after small formatting edits. | On labeled synthetic excerpts and unrelated boilerplate, compare a fingerprint prototype with exact matching. Report precision, recall, scan latency and index memory before choosing an algorithm or adding a public API. |
 | **5. Cross-turn signals · research** | Two individually allowed turns combine to match a caller-defined sensitive-data policy in one session. | Compare bounded session summaries against a full-transcript reference. Exercise different tenants, expiry, evictions and retried turns. Report missed detections, false positives and bytes of state per session. |

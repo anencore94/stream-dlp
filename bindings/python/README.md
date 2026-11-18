@@ -5,7 +5,7 @@ Stream DLP scans byte chunks for bounded regular expressions and nearby keywords
 ## Scan bytes in Python
 
 ```sh
-python -m pip install 'stream-dlp==0.1.2'
+python -m pip install 'stream-dlp==0.1.3'
 ```
 
 ```python
@@ -24,7 +24,7 @@ Compile the policy once and reuse it. Each `scan_chunks` call scans one logical 
 
 ### Scan a field as chunks arrive
 
-The development build `0.1.3.dev0` adds `Scanner.scan()`. Install its wheel, or build it from the repository root with `python -m pip install ./bindings/python` and a Rust toolchain.
+Starting with 0.1.3, call `Scanner.scan()` once per incoming field. Pass each chunk to `push()` and call `finish()` when the field ends.
 
 ```python
 def inspect_field(scanner, incoming_chunks):
@@ -45,7 +45,7 @@ Each field owns its scan state and keeps the compiled policy alive. A hit from `
 Install the adapter extra in the proxy's Python environment. The live integration was verified with LiteLLM 1.109.1.
 
 ```sh
-python -m pip install 'stream-dlp[litellm]==0.1.2'
+python -m pip install 'stream-dlp[litellm]==0.1.3'
 ```
 
 Save this as `litellm.yaml`.

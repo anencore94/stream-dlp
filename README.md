@@ -1,6 +1,18 @@
 # Stream DLP
 
-Inspect byte chunks for bounded regular expressions and nearby keywords. Compile a policy once, share it across requests, and open a new scan for each field. The Rust library has no Python or gateway dependency.
+Stream DLP helps an application decide whether it can send a field to an external service. It scans byte chunks for bounded regular expressions and nearby keywords. Compile a policy once, share it across requests, and open a new scan for each field.
+
+## Project goals
+
+- **Inspect data as it arrives.** Keep a bounded amount of input per active field. Splitting the same bytes differently must produce the same rule and byte range. A final hit lets the caller stop reading early.
+- **Run the same policy in Rust and Python.** Applications own their rules and can keep them private. The Rust core works directly on field bytes. Python callers can reuse it inside an existing callback. LiteLLM is the first integration where we test whether a blocked request reaches a provider.
+- **Make the cost of enforcement measurable.** Track throughput, latency, CPU per field and peak process memory as input length, rule complexity and concurrency change. Measure the Rust scan, Python call, gateway hook and HTTP round trip separately so an adopter can budget for the path they use.
+
+## Out of scope
+
+Applications own authentication, routing, policy authoring and the decision to release or retain a request. Migrating an organization's proprietary callbacks, operating a hosted inspection service and certifying regulatory compliance are outside this project. A clear scan means that the configured rules found no match in the inspected field.
+
+The current enforcement surface in LiteLLM is outbound, plain-text Chat Completions message content. Response/SSE filtering, redaction, images and audio are outside this roadmap. The adapter scans decoded strings after request parsing. Code fingerprints, cross-turn signals and selective escalation are research proposals below.
 
 ## Install for Rust
 
@@ -56,4 +68,38 @@ Configure `stream_dlp_adapter.litellm.StreamDlp` with `mode: pre_call` and `defa
 
 The checked-in benchmark uses a single live LiteLLM worker with randomized no-op, per-rule and combined-matcher arms. For 64 KiB of synthetic text with no keyword candidates and 64 rules, median incremental hook time was 475 µs with per-rule scans and 19 µs with a combined search. Both backends use Rust. Candidate density and proximity distance affect the result.
 
-Rust 1.85 or newer is required for the core. Run `cargo test --locked --release -p stream-dlp` for byte-boundary and rule-priority checks. From a clean checkout, `scripts/check-crate.sh` also runs Clippy, builds the API docs, dry-runs packaging, and tests the extracted release archive. The repository also contains the [benchmark commands](https://github.com/anencore94/stream-dlp/blob/v0.1.1/benchmarks/README.md) and [raw measurements](https://github.com/anencore94/stream-dlp/tree/v0.1.1/benchmarks/results).
+Rust 1.85 or newer is required for the core. Run `cargo test --locked --release -p stream-dlp` for byte-boundary and rule-priority checks. The repository includes the [benchmark commands](benchmarks/README.md) and [raw measurements](benchmarks/results/README.md), including the cost of Python `push()` at different chunk sizes.
+
+## Feature acceptance
+
+**Every new or changed feature must include a documented usage scenario and a passing automated test derived from that scenario, in the same change.** Put the scenario in this README or the relevant feature guide. Describe who calls the feature, the input and policy, and the outcome the caller can observe. Link the scenario to its test. A feature is complete when someone else can reproduce that outcome through the supported API or integration.
+
+| Usage scenario | Expected outcome | Executable test |
+| --- | --- | --- |
+| A Rust service receives a demo identifier split between two buffers, or the near miss `DEMO-123456x`. | Every split of the identifier gives the same rule and byte range. The near miss stays clear. | [`every_single_split_and_bytewise_agree`](tests/chunks.rs) |
+| A policy specifies the words `account` and `transfer` with a three-byte gap. The field contains `transfer / account` in reverse order or the near miss `accounting transfer`. | The reversed pair matches bytes `[0, 18)`. A word embedded in `accounting` stays clear. | [`every_single_split_and_bytewise_agree`](tests/chunks.rs) |
+| Several rules can match near a scanner-window boundary. | The earliest start wins, then declaration order. The combined matcher and reference matcher return the same rule and offsets. | [`combined_matcher_preserves_reference_rule_order_and_offsets`](tests/chunks.rs) |
+| An operator loads a policy containing `a+`, which has no finite maximum match width. | Policy compilation returns an error before the scanner accepts traffic. | [`invalid_streaming_rules_are_rejected`](tests/chunks.rs) |
+| A Python caller scans a field in a batch or feeds the same chunks as they arrive. One chunk contains `prefix demo-` and the next contains `123456!`. | Both paths return `(0, 7, 18)`. Independent fields start their offsets at zero. | [`test_pinned_hits_across_chunks_and_byte_offsets` and `test_interleaved_sessions_own_policy_and_offsets`](integration/test_stream.py) |
+| A LiteLLM operator enables the pre-call guardrail. A client sends clean text, a configured regex or proximity match, or an unsupported multipart message. | Clean text returns HTTP 200 and makes one mock provider POST. Each denied request returns HTTP 400 and makes zero POSTs. | [`check_requests` in the live proxy verifier](integration/verify_wheel.py) |
+
+For new detectors, include a positive example and a plausible near miss. For a streaming change, vary the chunk split. For an enforcement change, assert the downstream side effect. A performance claim also needs a reproducible workload and a comparison using the same inputs. Record the scenario, test name, command and observed result when submitting or reviewing a change.
+
+Run the current scenarios together with Rust and Python 3.12 on your PATH. Set `STREAM_DLP_TEST_PYTHON` to select a Python 3.12 executable at a different path. The runner installs the local Python package in a temporary environment and starts a loopback proxy and mock provider.
+
+```sh
+./scripts/check-scenarios.sh
+```
+
+## Roadmap
+
+Phases 1 and 2 distinguish public releases from work on `main`. Later phases are proposals. Research phases evaluate signals on labeled data. The application decides which signals warrant a block or further inspection.
+
+| Phase and status | Use case | Completion evidence |
+| --- | --- | --- |
+| **1. Single-field inspection · released** | A Rust service or Python callback checks a field for bounded patterns and nearby words. A LiteLLM operator enables the same rules before provider egress. | Rust `0.1.1` and Python `0.1.2` install from public registries. Split-match tests pass and the installed PyPI adapter has demonstrated one provider call on allow and zero on deny. |
+| **2. Incremental Python API · on main** | A Python producer feeds one field to `push()` as bytes arrive and calls `finish()` before allowing it. | `0.1.3.dev0` has batch/stream parity tests and chunk-size benchmarks. To ship, install the released artifacts in clean environments on the supported wheel platforms and repeat the public API scenarios. |
+| **3. Streaming request integration · proposed** | A gateway feeds decoded fields to the core while parsing a request. Start with one text endpoint. | For escaped JSON, split UTF-8 and text rewritten by callbacks, compare with a reference scan of the final provider-bound text. Assert zero outbound body bytes before allow, even with a match in the last chunk. Measure parser, buffering and scan costs separately, including how much the gateway retains while it waits. |
+| **4. Local code fingerprints · research** | An operator builds a local index to recognize excerpts of protected source after small formatting edits. | On labeled synthetic excerpts and unrelated boilerplate, compare a fingerprint prototype with exact matching. Report precision, recall, scan latency and index memory before choosing an algorithm or adding a public API. |
+| **5. Cross-turn signals · research** | Two individually allowed turns combine to match a caller-defined sensitive-data policy in one session. | Compare bounded session summaries against a full-transcript reference. Exercise different tenants, expiry, evictions and retried turns. Report missed detections, false positives and bytes of state per session. |
+| **6. Selective escalation · research** | A caller sends an uncertain case to its own heavier checker and holds the outbound request until a verdict arrives. | Compare with running that checker on every case. Measure missed detections, escalation rate, tail latency and cost. Exercise timeouts and verify the configured fallback through provider-call counts. |

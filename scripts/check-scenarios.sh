@@ -11,6 +11,7 @@ trap 'exit 1' HUP INT TERM
 (
     cd "$root"
     cargo test --locked --release -p stream-dlp
+    cargo test --locked --release -p stream-dlp-python --lib
 )
 
 "${STREAM_DLP_TEST_PYTHON:-python3.12}" -I -m venv "$stage/venv"
@@ -21,3 +22,6 @@ PIP_CONFIG_FILE=/dev/null "$python" -I -m pip --isolated --require-virtualenv in
     "$root/bindings/python[litellm]" 'litellm[proxy]==1.110.0'
 "$python" -E -s "$root/integration/test_stream.py"
 "$python" -E -s "$root/integration/verify_wheel.py"
+"$python" -E -s "$root/integration/test_chat_decoder.py" -v
+"$python" -E -s "$root/integration/test_ingress_asgi.py" -v
+"$python" -E -s "$root/integration/test_chat_ingress.py" -v

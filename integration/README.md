@@ -55,3 +55,38 @@ Both runners used LiteLLM 1.110.0. The seven streaming API tests compared rule i
 | --- | --- | --- | --- | --- |
 | [macOS 15.8.2 arm64](https://github.com/anencore94/stream-dlp/actions/runs/44346823090/job/134951345980) | 3.12.10 | 7/7 | 1 | 0 |
 | [Ubuntu 24.04 x86_64](https://github.com/anencore94/stream-dlp/actions/runs/44346823090/job/134951345401) | 3.12.16 | 7/7 | 1 | 0 |
+
+## Inspect Chat Completions during upload
+
+The development build adds `ChatDlpIngress` for ASGI gateways. It inspects the body of `POST /v1/chat/completions` and `POST /chat/completions`. Each message gets an independent scanner. The Rust decoder sends ordinary UTF-8 spans and decoded JSON escapes to the scanner while the content string is still open. A match stays provisional until the whole JSON envelope has arrived. For example, a later duplicate key can replace the value that matched.
+
+Install the development build from the repository root with a Rust toolchain and a Python virtual environment.
+
+```sh
+python -m pip install './bindings/python[litellm]'
+```
+
+For the rules in `integration/litellm.example.yaml`, save the following as `gateway.py` in your working directory. Keep the final `StreamDlp` pre-call hook configured in LiteLLM. Load both scanners from the same policy settings when using your own rules.
+
+```python
+from litellm.proxy.proxy_server import app as proxy
+from stream_dlp_adapter.ingress import ChatDlpIngress
+from stream_dlp_native import Scanner
+
+policy = Scanner([r"\bDEMO-[0-9]{6}\b"], [("account", "transfer", 12)])
+app = ChatDlpIngress(proxy, policy, spool_memory_bytes=65536)
+```
+
+Start it with the example LiteLLM config and its usual provider and master-key settings.
+
+```sh
+CONFIG_FILE_PATH="$PWD/integration/litellm.example.yaml" python -m uvicorn gateway:app
+```
+
+**What gets inspected.** The incremental grammar supports string message content and roles, the model name, a boolean `stream`, and numeric generation controls including `temperature`, `top_p`, `max_tokens`, `max_completion_tokens`, `seed`, `n`, `frequency_penalty` and `presence_penalty`. Split UTF-8, all JSON string escapes and surrogate pairs decode to the same field bytes. Unsupported syntax for this grammar, duplicate keys and extra fields take a second path. The middleware decodes the held UTF-8 JSON with Python and applies the same `inspect_messages` function as the pre-call adapter. A parsed-policy denial returns HTTP 400. Compressed request bodies receive HTTP 415.
+
+**When data moves.** The middleware delays entry into the downstream ASGI app until the verdict. An allowed, unmodified request replays the original bytes. A disconnection before the end discards the upload. The default spool holds up to 64 KiB of request data in memory before moving the body to a temporary file. Once on disk, small fragments are batched in up to 64 KiB of staging memory and larger chunks are written directly. The spool closes when replay finishes or the request exits. Account for temporary space up to the wire body size per in-flight upload, transport buffers, and LiteLLM's own parsed copy on allow. Apply upload size and concurrency limits at the ingress that accepts clients. A fallback or rewrite materializes the request in memory.
+
+**Rewriting text.** Pass a synchronous `rewrite(data) -> dict` to `ChatDlpIngress` to run a trusted transform after upload. The gate serializes the replacement, inspects that snapshot, and forwards it only on allow. A transform that adds a match blocks. A transform that removes it can pass. Without an in-gate rewrite, a matching original request stops before downstream transforms can run. Keep the final pre-call hook after any later callback that can modify provider-bound text. The live scenario exercises both rewrite directions and a later LiteLLM rewrite.
+
+**Reproduce the checks.** Run `./scripts/check-scenarios.sh` with Rust and CPython 3.12. The decoder suite compares generated envelopes to Python, and the wire test runs a real LiteLLM 1.110.0 proxy. Its mock counts body bytes while a request is still incomplete. The client pauses before sending the final matching digits. The test checks zero upstream connections and bytes before and after denial, plus a same-size allowed control. [Wire test](test_chat_ingress.py) · [Latency and memory measurements](../benchmarks/README.md)

@@ -40,6 +40,12 @@ assert inspect_field(scanner, [b"demo-", b"123456!"]) == (0, 0, 11)
 
 Each field owns its scan state and keeps the compiled policy alive. A hit from `push()` is final. A `None` from `push()` is provisional. A small field can yield its first hit at `finish()`. Wait for that final check before allowing the field. Calling `finish()` closes the session, and later calls on it raise `RuntimeError`. Use a separate session for each independent field. Byte offsets start at zero for each.
 
+### Inspect an incoming Chat Completions request (source build)
+
+The 0.1.4 development build adds `stream_dlp_adapter.ingress.ChatDlpIngress(app, scanner)`. Wrap an ASGI application to inspect message text while the client uploads its JSON, then replay an allowed request. The middleware handles duplicate keys, parsed-policy fallback, request spooling and disconnects. Install it from the repository with `python -m pip install './bindings/python[litellm]'`. The streaming ingress first appears after the 0.1.3 release.
+
+A caller building its own gateway can open a `scanner.chat_stream()` session and `push(bytes)` for each incoming chunk. At end of body, `finish()` returns `"allow"`, `"match"` or `"defer"`. Hold all outbound body bytes until the final decision. A `"defer"` result requires decoding the whole request and applying the parsed policy before forwarding. Use a fresh session per request.
+
 ## Block matching prompts before a LiteLLM provider call
 
 Install the adapter extra in the proxy's Python environment. The live integration was verified with LiteLLM 1.109.1.

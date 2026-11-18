@@ -158,6 +158,7 @@ dependencies = [
 name = "stream-dlp-python"
 version = "0.1.1"
 dependencies = [
+ "memchr",
  "pyo3",
  "stream-dlp",
 ]

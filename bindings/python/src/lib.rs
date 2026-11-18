@@ -1,3 +1,5 @@
+mod chat;
+
 use pyo3::{
     exceptions::{PyRuntimeError, PyValueError},
     prelude::*,
@@ -44,6 +46,11 @@ impl Scanner {
         FieldScan(Some(self.0.scan_shared()))
     }
 
+    /// Inspect a plain-text Chat Completions JSON envelope as bytes arrive.
+    fn chat_stream(&self) -> ChatStream {
+        ChatStream(Some(chat::Chat::new(Arc::clone(&self.0))))
+    }
+
     fn scan_chunks(&self, py: Python<'_>, chunks: Vec<Bound<'_, PyBytes>>) -> Option<HitTuple> {
         let chunks: Vec<_> = chunks.iter().map(|chunk| chunk.as_bytes()).collect();
         py.detach(|| {
@@ -78,6 +85,28 @@ impl FieldScan {
     }
 }
 
+/// `finish` returns `allow`, `match` or `defer`. A deferred request must be
+/// evaluated by the parsed pre-call inspector before forwarding it.
+#[pyclass(module = "stream_dlp_native")]
+struct ChatStream(Option<chat::Chat>);
+
+#[pymethods]
+impl ChatStream {
+    fn push(&mut self, py: Python<'_>, chunk: &Bound<'_, PyBytes>) -> PyResult<()> {
+        let chat = self.0.as_mut().ok_or_else(finished_scan)?;
+        let bytes = chunk.as_bytes();
+        py.detach(|| chat.push(bytes));
+        Ok(())
+    }
+
+    fn finish(&mut self) -> PyResult<&'static str> {
+        self.0
+            .take()
+            .map(chat::Chat::finish)
+            .ok_or_else(finished_scan)
+    }
+}
+
 fn finished_scan() -> PyErr {
     PyRuntimeError::new_err("scan has already finished")
 }
@@ -85,5 +114,6 @@ fn finished_scan() -> PyErr {
 #[pymodule]
 fn stream_dlp_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Scanner>()?;
-    module.add_class::<FieldScan>()
+    module.add_class::<FieldScan>()?;
+    module.add_class::<ChatStream>()
 }

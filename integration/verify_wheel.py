@@ -1,4 +1,5 @@
 """Verify the installed wheel and LiteLLM adapter against a loopback mock."""
+import argparse
 from http.server import ThreadingHTTPServer
 from importlib.metadata import version
 import json
@@ -16,6 +17,22 @@ from urllib.request import Request, urlopen
 import yaml
 
 from verify import MASTER_KEY, Mock, calls, request
+
+
+def verify_pypi_origin(report_path):
+    installed = version("stream-dlp")
+    with report_path.open() as f:
+        entries = json.load(f)["install"]
+    package, = (p for p in entries if p["metadata"]["name"] == "stream-dlp")
+    if package["metadata"]["version"] != installed or package["is_direct"]:
+        raise RuntimeError("expected a fresh installation of the release by package name")
+    with urlopen(f"https://pypi.org/pypi/stream-dlp/{installed}/json", timeout=20) as response:
+        files = json.load(response)["urls"]
+    download = package["download_info"]
+    sha256 = download["archive_info"]["hashes"]["sha256"]
+    if not any(f["url"] == download["url"] and f["digests"]["sha256"] == sha256 for f in files):
+        raise RuntimeError("pip's download URL or SHA-256 disagrees with the PyPI release")
+    print(f"Verified PyPI download {download['url']} (SHA-256 {sha256})")
 
 
 def assert_installed():
@@ -101,7 +118,7 @@ def verify():
             env = {
                 "PATH": os.environ["PATH"], "HOME": os.environ["HOME"],
                 "LITELLM_MASTER_KEY": MASTER_KEY, "LITELLM_LOCAL_MODEL_COST_MAP": "True",
-                "LITELLM_RUST_FIRST": "0", "LITELLM_TELEMETRY": "False",
+                "LITELLM_TELEMETRY": "False",
             }
             command = [sys.executable, "-m", "litellm.proxy.proxy_cli",
                        "--config", str(config), "--host", "127.0.0.1", "--port", str(port)]
@@ -137,4 +154,9 @@ def verify():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pip-report", type=Path, help="verify the PyPI source using pip install --report output")
+    args = parser.parse_args()
+    if args.pip_report:
+        verify_pypi_origin(args.pip_report)
     verify()

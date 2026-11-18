@@ -44,15 +44,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 The Python wheel includes the Rust scanner and a LiteLLM pre-call adapter. Install the wheel in the proxy's Python environment. For each plain Chat Completions message, the adapter scans the decoded content as UTF-8 before the provider call. Place it after any hook that rewrites text. Tool calls, multipart content, other API routes, response streaming, and state across turns are outside this integration's inspection scope.
 
-Download the private wheels with an authenticated GitHub CLI. The following commands select the wheel for the current platform and install the tested proxy version in the current Python environment.
+Install the LiteLLM extra into the proxy environment.
 
 ```sh
-gh release download v0.1.1 -R anencore94/stream-dlp -p '*.whl' -D ./stream-dlp-wheels
-python -m pip install --no-index --find-links ./stream-dlp-wheels 'stream-dlp==0.1.1'
-python -m pip install 'litellm[proxy]==1.109.1'
+python -m pip install 'stream-dlp[litellm]==0.1.2'
 ```
 
-See the [release assets](https://github.com/anencore94/stream-dlp/releases/tag/v0.1.1) and [LiteLLM setup and policy example](https://github.com/anencore94/stream-dlp/tree/v0.1.1/integration).
+Configure `stream_dlp_adapter.litellm.StreamDlp` with `mode: pre_call` and `default_on: true`. The [Python package guide](bindings/python/README.md) includes a complete proxy configuration and a request to verify blocking.
 
 ## Performance and verification
 

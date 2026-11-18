@@ -27,7 +27,7 @@
 use regex::bytes::{Regex, RegexBuilder};
 use regex_automata::{Input, meta::Regex as MultiRegex, util::syntax};
 use regex_syntax::{ParserBuilder, hir::Look};
-use std::{error::Error, fmt};
+use std::{error::Error, fmt, sync::Arc};
 
 const WINDOW: usize = 16 * 1024;
 const MAX_MATCH: usize = 1024;
@@ -171,13 +171,12 @@ impl Policy {
 
     /// Start an inspection with zero-based offsets for a new field.
     pub fn scan(&self) -> Scan<'_> {
-        Scan {
-            policy: self,
-            window: Vec::new(),
-            base: 0,
-            cursor: 0,
-            hit: None,
-        }
+        Scan::new(ScanPolicy::Borrowed(self))
+    }
+
+    /// Start a field scan that keeps a shared policy alive until the scan ends.
+    pub fn scan_shared(self: &Arc<Self>) -> Scan<'static> {
+        Scan::new(ScanPolicy::Shared(Arc::clone(self)))
     }
 }
 
@@ -197,14 +196,38 @@ fn proximity_pattern(a: &str, b: &str, gap: usize) -> Result<String, PolicyError
 
 /// The state of a single scan, including a bounded window of input bytes.
 pub struct Scan<'a> {
-    policy: &'a Policy,
+    policy: ScanPolicy<'a>,
     window: Vec<u8>,
     base: usize,
     cursor: usize,
     hit: Option<Hit>,
 }
 
-impl Scan<'_> {
+enum ScanPolicy<'a> {
+    Borrowed(&'a Policy),
+    Shared(Arc<Policy>),
+}
+
+impl AsRef<Policy> for ScanPolicy<'_> {
+    fn as_ref(&self) -> &Policy {
+        match self {
+            Self::Borrowed(policy) => policy,
+            Self::Shared(policy) => policy,
+        }
+    }
+}
+
+impl<'a> Scan<'a> {
+    fn new(policy: ScanPolicy<'a>) -> Self {
+        Self {
+            policy,
+            window: Vec::new(),
+            base: 0,
+            cursor: 0,
+            hit: None,
+        }
+    }
+
     /// Append bytes from the same field and return a final hit if one is known.
     ///
     /// `None` is provisional until [`Self::finish`]. A match near the end of
@@ -223,7 +246,7 @@ impl Scan<'_> {
             self.window.extend_from_slice(&bytes[..take]);
             bytes = &bytes[take..];
             if self.window.len() == WINDOW {
-                let safe = WINDOW - self.policy.overlap;
+                let safe = WINDOW - self.policy.as_ref().overlap;
                 self.hit = self.inspect(safe);
                 let discard = safe - 1;
                 self.window.drain(..discard);
@@ -240,7 +263,7 @@ impl Scan<'_> {
     }
 
     fn inspect(&self, before: usize) -> Option<Hit> {
-        let hit = match &self.policy.matcher {
+        let hit = match &self.policy.as_ref().matcher {
             Matcher::Multiple(regex) => {
                 let m = regex.find(Input::new(&self.window).range(self.cursor..))?;
                 Hit {

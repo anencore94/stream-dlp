@@ -65,3 +65,24 @@ sampled whole-process peak, including the language runtime and benchmark driver.
 | 64 rules, 1 client | PyO3 | 2,238 → 101,487 | 477.96 → 9.83 µs | 447.09 → 9.86 | 27.67 → 29.16 |
 | 2 rules, 16 clients | Rust | 283,660 → 498,116 | 51.12 → 28.00 µs | 26.49 → 14.95 | 9.27 → 9.48 |
 | 2 rules, 16 clients | PyO3 | 114,204 → 144,019 | 497.62 → 358.92 µs | 33.80 → 23.74 | 29.89 → 31.95 |
+
+## Python incremental calls
+
+On Apple M2 with CPython 3.12.11, both APIs scanned the same presliced 64 KiB field using one bounded regex and one keyword-proximity rule. The input had no matches. Each streaming field included session creation, the Python loop and `finish()`. Each batch field used one `scan_chunks()` call on the same list. This measures local scanner calls and excludes network I/O, policy compilation and chunk creation.
+
+The ranges below are the lower and higher medians from two runs, one with ascending chunk sizes and one with descending sizes. Each median summarizes 30 paired rounds. The last column is calculated within pairs and includes Python loop and session costs.
+
+| Chunk bytes | Pushes per field | Batch µs/field | Incremental µs/field | Extra ns/chunk |
+|---:|---:|---:|---:|---:|
+| 1 | 65,536 | 915.15–998.84 | 5156.11–5776.56 | 64.7–71.8 |
+| 8 | 8,192 | 136.35–143.47 | 652.53–703.45 | 63.0–68.7 |
+| 64 | 1,024 | 23.49–24.10 | 87.39–91.36 | 62.3–65.3 |
+| 256 | 256 | 12.30–13.80 | 28.13–30.62 | 61.7–65.8 |
+| 1,024 | 64 | 9.41–9.91 | 13.10–13.61 | 57.5–58.5 |
+| 4,096 | 16 | 8.25–9.09 | 9.16–10.07 | 57.5–62.1 |
+| 16,384 | 4 | 7.92–8.53 | 8.18–8.72 | 44.0–63.4 |
+| 65,536 | 1 | 7.68–8.31 | 7.74–8.56 | 62.8–63.4 |
+
+A separate empty-input calibration timed a bound `push(b"")` and subtracted an empty Python loop. The median was 72.6 ns/call in the first run and 64.7 ns/call in the second. The p95 of the per-round means was 426.8 and 66.1 ns respectively. Small differences at large chunk sizes should be read at the precision of these runs.
+
+[Ascending raw pairs](python-stream.json) · [Descending raw pairs](python-stream-reverse.json) · [Reproduction commands](../README.md#compare-python-streaming-calls-with-batched-scans)

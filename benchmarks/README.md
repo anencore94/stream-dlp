@@ -67,3 +67,21 @@ three experiments sequentially on the same machine to avoid competing for CPU.
 To vary only the rule count in the live benchmark, use
 `python benchmarks/hook_ab.py --rule-count-sweep --rounds 100 --warmup 15` with the same
 `PYTHONPATH` as above. It keeps the input at 64 KiB and grows the two rule types together.
+
+## Compare Python streaming calls with batched scans
+
+Build a release-mode wheel from this checkout with `maturin build --release --locked --manifest-path bindings/python/Cargo.toml` and install it in a fresh virtual environment. Run the benchmark outside the source checkout with `PYTHONPATH` unset.
+
+```sh
+python -I /path/to/stream-dlp/integration/test_stream.py
+python -I /path/to/stream-dlp/benchmarks/python_stream.py \
+  --wheel /path/to/stream_dlp.whl > python-stream.json
+```
+
+The benchmark reuses one precompiled two-rule policy and the same presliced chunks in both arms. It checks hit offsets against a positive fixture and times a 64 KiB nonmatching field, so both paths consume every byte. A batch field calls `scan_chunks(chunks)` once. A push field creates one session, calls `push` for each chunk and finalizes it with `finish`. Timing includes the Python loop and session lifecycle and excludes chunk slicing and policy compilation.
+
+Each chunk size has four warm-up pairs and 30 recorded pairs in alternating order by default. Each arm of a pair scans the field the same number of times. The reported p95 is the nearest-rank p95 of those per-round means. It measures variation between rounds. The measured difference per chunk subtracts the batch time from the push time within each pair and divides by fields and chunks. It includes all path differences, including the Python loop, and should be interpreted as the incremental cost relative to batching. The JSON retains every paired elapsed time and the installed binary's SHA-256. When `--wheel` is supplied, it also checks that the installed binary matches the wheel.
+
+The calibration runs an additional paired loop using `push(b"")` on a live empty session versus a Python loop over the same empty chunks with a `pass` body. Session creation, method lookup and finalization are outside these timers. The delta includes the bound method call and PyO3 handling for an empty chunk. It does not include scanning input or producing a hit.
+
+Repeat with `--widths 65536 16384 4096 1024 256 64 8 1` for descending sizes. The [recorded results](results/README.md#python-incremental-calls) include both runs and their raw timings.

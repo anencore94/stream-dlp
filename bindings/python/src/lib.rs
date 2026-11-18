@@ -1,12 +1,19 @@
 use pyo3::{
-    exceptions::PyValueError,
+    exceptions::{PyRuntimeError, PyValueError},
     prelude::*,
     types::{PyBytes, PyBytesMethods},
 };
-use stream_dlp::Policy;
+use std::sync::Arc;
+use stream_dlp::{Hit, Policy, Scan};
+
+type HitTuple = (usize, usize, usize);
+
+fn hit_tuple(hit: Hit) -> HitTuple {
+    (hit.rule, hit.start, hit.end)
+}
 
 #[pyclass(frozen)]
-struct Scanner(Policy);
+struct Scanner(Arc<Policy>);
 
 #[pymethods]
 impl Scanner {
@@ -28,15 +35,16 @@ impl Scanner {
             Policy::compile(&patterns, &proximity)
         };
         policy
-            .map(Self)
+            .map(|policy| Self(Arc::new(policy)))
             .map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
-    fn scan_chunks(
-        &self,
-        py: Python<'_>,
-        chunks: Vec<Bound<'_, PyBytes>>,
-    ) -> Option<(usize, usize, usize)> {
+    /// Start an independent, incremental scan for one field.
+    fn scan(&self) -> FieldScan {
+        FieldScan(Some(self.0.scan_shared()))
+    }
+
+    fn scan_chunks(&self, py: Python<'_>, chunks: Vec<Bound<'_, PyBytes>>) -> Option<HitTuple> {
         let chunks: Vec<_> = chunks.iter().map(|chunk| chunk.as_bytes()).collect();
         py.detach(|| {
             let mut scan = self.0.scan();
@@ -45,12 +53,37 @@ impl Scanner {
                     break;
                 }
             }
-            scan.finish().map(|hit| (hit.rule, hit.start, hit.end))
+            scan.finish().map(hit_tuple)
         })
     }
 }
 
+/// Incremental scan for a single field. Create one with Scanner.scan().
+#[pyclass(name = "Scan", module = "stream_dlp_native")]
+struct FieldScan(Option<Scan<'static>>);
+
+#[pymethods]
+impl FieldScan {
+    /// Push immutable bytes. A hit is final. None is provisional until finish().
+    fn push(&mut self, py: Python<'_>, chunk: &Bound<'_, PyBytes>) -> PyResult<Option<HitTuple>> {
+        let scan = self.0.as_mut().ok_or_else(finished_scan)?;
+        let bytes = chunk.as_bytes();
+        Ok(py.detach(|| scan.push(bytes)).map(hit_tuple))
+    }
+
+    /// Finalize this field, return its first hit or None, and close the scan.
+    fn finish(&mut self, py: Python<'_>) -> PyResult<Option<HitTuple>> {
+        let scan = self.0.take().ok_or_else(finished_scan)?;
+        Ok(py.detach(move || scan.finish()).map(hit_tuple))
+    }
+}
+
+fn finished_scan() -> PyErr {
+    PyRuntimeError::new_err("scan has already finished")
+}
+
 #[pymodule]
 fn stream_dlp_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_class::<Scanner>()
+    module.add_class::<Scanner>()?;
+    module.add_class::<FieldScan>()
 }

@@ -22,6 +22,24 @@ assert scanner.scan_chunks([b"ordinary text"]) is None
 
 Compile the policy once and reuse it. Each `scan_chunks` call scans one logical field from its complete sequence of chunks. The scanner returns the first hit as `(rule_index, start_byte, end_byte)`, with a zero-based rule index and an exclusive end. If multiple rules match at the same start byte, declaration order breaks the tie. The Python binding releases the GIL during the scan.
 
+### Scan a field as chunks arrive
+
+The development build `0.1.3.dev0` adds `Scanner.scan()`. Install its wheel, or build it from the repository root with `python -m pip install ./bindings/python` and a Rust toolchain.
+
+```python
+def inspect_field(scanner, incoming_chunks):
+    field = scanner.scan()
+    for chunk in incoming_chunks:  # immutable bytes from this field, in order
+        hit = field.push(chunk)
+        if hit is not None:
+            return hit
+    return field.finish()
+
+assert inspect_field(scanner, [b"demo-", b"123456!"]) == (0, 0, 11)
+```
+
+Each field owns its scan state and keeps the compiled policy alive. A hit from `push()` is final. A `None` from `push()` is provisional. A small field can yield its first hit at `finish()`. Wait for that final check before allowing the field. Calling `finish()` closes the session, and later calls on it raise `RuntimeError`. Use a separate session for each independent field. Byte offsets start at zero for each.
+
 ## Block matching prompts before a LiteLLM provider call
 
 Install the adapter extra in the proxy's Python environment. The live integration was verified with LiteLLM 1.109.1.

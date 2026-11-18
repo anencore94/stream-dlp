@@ -1,0 +1,5360 @@
+{
+  "system": "macOS-27.2.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "logical_cpus": 8,
+  "python": "3.12.11",
+  "checkout_commit": "d290fdae21f814eb2ef1d23422a0b8e565352029",
+  "policy": {
+    "patterns": [
+      "\\bWHEEL-[0-9]{6}\\b"
+    ],
+    "proximity": [
+      [
+        "origin",
+        "target",
+        10
+      ]
+    ]
+  },
+  "stream_dlp": "0.1.4rc1",
+  "litellm": "1.110.0",
+  "uvicorn": "0.54.0",
+  "extension_sha256": "6af17f4b91bc7b1b09e3de8feca58ae22e71cd088a9542876cd0d2451dd2d177",
+  "middleware_sha256": "6821af8292f2c963307ae629f72cc86f63df29302db17ad3243997b7b67e62dd",
+  "payload_bytes": 1048576,
+  "client_chunk_bytes": 16384,
+  "payload_sha256": "2bf8fc095b35c834ec99b30b06c1e938ac9f40dc76f2674efaf06bdc446fbfb4",
+  "traffic": "all allowed, fresh chunked HTTP connection per request, synchronized closed-loop waves",
+  "processes": "client threads in one process; one LiteLLM worker and loopback mock in another",
+  "threshold_bytes": {
+    "spool-1024k": 1048576
+  },
+  "clients": [
+    1,
+    8
+  ],
+  "warmup_waves_per_arm": 3,
+  "minimum_requests_per_campaign_arm": 64,
+  "campaigns": 2,
+  "seed": 9937,
+  "runs": [
+    {
+      "campaign": 0,
+      "clients": 8,
+      "block": 0,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            86680208,
+            100241500,
+            94552334,
+            86578125,
+            100279125,
+            96500875,
+            92044125,
+            89785334
+          ],
+          "wave_ns": 100432541,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            99871416,
+            100110583,
+            83196250,
+            95798833,
+            96182958,
+            89455375,
+            86739959,
+            92500042
+          ],
+          "wave_ns": 100329791,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            82910167,
+            97122250,
+            91101292,
+            94981208,
+            92402583,
+            98886541,
+            85999167,
+            88309541
+          ],
+          "wave_ns": 99067375,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 8,
+      "block": 1,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            99060083,
+            88496125,
+            98910583,
+            102617292,
+            94964166,
+            92039375,
+            99456875,
+            88190667
+          ],
+          "wave_ns": 102727709,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            92440209,
+            105064667,
+            105387625,
+            97996042,
+            78841333,
+            108265791,
+            88707500,
+            94950875
+          ],
+          "wave_ns": 108423125,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            82824500,
+            88764667,
+            96208875,
+            96562625,
+            91390333,
+            86136417,
+            96713167,
+            82551834
+          ],
+          "wave_ns": 96925167,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 8,
+      "block": 2,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            85319875,
+            91356833,
+            94144083,
+            91044917,
+            97772917,
+            82628500,
+            97112792,
+            90769834
+          ],
+          "wave_ns": 98044417,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            85008000,
+            96296292,
+            91903125,
+            90716459,
+            95226000,
+            98645833,
+            82391916,
+            89135666
+          ],
+          "wave_ns": 98817125,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            83536958,
+            85573125,
+            94486833,
+            97387292,
+            98513042,
+            100472958,
+            92207417,
+            89879292
+          ],
+          "wave_ns": 100701875,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 8,
+      "block": 3,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            101718750,
+            83583916,
+            102695000,
+            93763792,
+            99629208,
+            92252584,
+            86604250,
+            93214625
+          ],
+          "wave_ns": 102898500,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            100326625,
+            100285917,
+            91504250,
+            92702125,
+            92924542,
+            103133042,
+            99877292,
+            94966166
+          ],
+          "wave_ns": 103412625,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            148997791,
+            141666875,
+            156640833,
+            145550291,
+            163047625,
+            153397417,
+            160148125,
+            137597917
+          ],
+          "wave_ns": 163367917,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 8,
+      "block": 4,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            104984458,
+            101215750,
+            94592375,
+            112160125,
+            111959833,
+            104455500,
+            116119417,
+            113215458
+          ],
+          "wave_ns": 116531125,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            242594000,
+            243667459,
+            244750750,
+            243899708,
+            243110625,
+            243220625,
+            242417167,
+            245235125
+          ],
+          "wave_ns": 245250833,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            173220333,
+            177926708,
+            166480750,
+            166757208,
+            180702834,
+            171630583,
+            157823875,
+            176509291
+          ],
+          "wave_ns": 181362500,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 8,
+      "block": 5,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            107989875,
+            91867542,
+            95687750,
+            103374125,
+            105580583,
+            100267000,
+            88592583,
+            100149125
+          ],
+          "wave_ns": 108074958,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            100107125,
+            88430250,
+            100299708,
+            95517459,
+            102581458,
+            94945000,
+            95112333,
+            85683833
+          ],
+          "wave_ns": 102892750,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            94717209,
+            103431625,
+            101165375,
+            96244416,
+            94254375,
+            100861625,
+            93880667,
+            86834542
+          ],
+          "wave_ns": 103510625,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 8,
+      "block": 6,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            103859667,
+            107501500,
+            94883417,
+            111492333,
+            94737583,
+            85763791,
+            99862583,
+            114199125
+          ],
+          "wave_ns": 114213666,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            104733333,
+            98914542,
+            101950584,
+            111444166,
+            109480208,
+            93633917,
+            106654916,
+            113659541
+          ],
+          "wave_ns": 113672625,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            100197959,
+            113199667,
+            94575625,
+            120908666,
+            94058291,
+            102110250,
+            112525958,
+            87655667
+          ],
+          "wave_ns": 121015875,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 8,
+      "block": 7,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            117632958,
+            118414708,
+            115460334,
+            133377750,
+            133745709,
+            126009667,
+            128335375,
+            127645208
+          ],
+          "wave_ns": 134133875,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            107071167,
+            118620167,
+            118787916,
+            111216041,
+            119993500,
+            117640959,
+            118350458,
+            106950917
+          ],
+          "wave_ns": 120578375,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            100149792,
+            87128875,
+            92294625,
+            91669584,
+            100420708,
+            86753541,
+            94840375,
+            99908875
+          ],
+          "wave_ns": 100633083,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 0,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            12450292
+          ],
+          "wave_ns": 12452375,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12757250
+          ],
+          "wave_ns": 12759334,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            12798417
+          ],
+          "wave_ns": 12800042,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 1,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            12985584
+          ],
+          "wave_ns": 12987542,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            12743792
+          ],
+          "wave_ns": 12745542,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            13647375
+          ],
+          "wave_ns": 13649375,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 2,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            12688791
+          ],
+          "wave_ns": 12690916,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            12413750
+          ],
+          "wave_ns": 12416000,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            13828667
+          ],
+          "wave_ns": 13830917,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 3,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            12481500
+          ],
+          "wave_ns": 12484125,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            13896792
+          ],
+          "wave_ns": 13899375,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12881291
+          ],
+          "wave_ns": 12883541,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 4,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11925625
+          ],
+          "wave_ns": 11927916,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            12088166
+          ],
+          "wave_ns": 12090000,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11986625
+          ],
+          "wave_ns": 11988500,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 5,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            12078542
+          ],
+          "wave_ns": 12080375,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11991167
+          ],
+          "wave_ns": 11993208,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12384708
+          ],
+          "wave_ns": 12386750,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 6,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11353375
+          ],
+          "wave_ns": 11355125,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12212250
+          ],
+          "wave_ns": 12214166,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11238125
+          ],
+          "wave_ns": 11239709,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 7,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11503166
+          ],
+          "wave_ns": 11504666,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11982958
+          ],
+          "wave_ns": 11984875,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10841583
+          ],
+          "wave_ns": 10843375,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 8,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11282708
+          ],
+          "wave_ns": 11284292,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            12899375
+          ],
+          "wave_ns": 12900916,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12006708
+          ],
+          "wave_ns": 12008292,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 9,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11656708
+          ],
+          "wave_ns": 11658208,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11393750
+          ],
+          "wave_ns": 11395250,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            10940875
+          ],
+          "wave_ns": 10943208,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 10,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            10764375
+          ],
+          "wave_ns": 10766291,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            9816791
+          ],
+          "wave_ns": 9819041,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            10832417
+          ],
+          "wave_ns": 10834667,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 11,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            10698625
+          ],
+          "wave_ns": 10700542,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10718750
+          ],
+          "wave_ns": 10721584,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11187042
+          ],
+          "wave_ns": 11189208,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 12,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11441792
+          ],
+          "wave_ns": 11444208,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11620958
+          ],
+          "wave_ns": 11623458,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10971541
+          ],
+          "wave_ns": 10973541,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 13,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10352334
+          ],
+          "wave_ns": 10354334,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11606000
+          ],
+          "wave_ns": 11608333,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            12059625
+          ],
+          "wave_ns": 12061917,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 14,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11630500
+          ],
+          "wave_ns": 11632417,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11330333
+          ],
+          "wave_ns": 11332333,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10494250
+          ],
+          "wave_ns": 10495792,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 15,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            10676375
+          ],
+          "wave_ns": 10678667,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10411375
+          ],
+          "wave_ns": 10413125,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11284750
+          ],
+          "wave_ns": 11286708,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 16,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10873625
+          ],
+          "wave_ns": 10875417,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11038334
+          ],
+          "wave_ns": 11040250,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11813417
+          ],
+          "wave_ns": 11815417,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 17,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11378834
+          ],
+          "wave_ns": 11380834,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10855708
+          ],
+          "wave_ns": 10858042,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            10942542
+          ],
+          "wave_ns": 10944667,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 18,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            10942584
+          ],
+          "wave_ns": 10944375,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10923667
+          ],
+          "wave_ns": 10925542,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11186708
+          ],
+          "wave_ns": 11188708,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 19,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            10800125
+          ],
+          "wave_ns": 10802375,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10917708
+          ],
+          "wave_ns": 10919583,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11138792
+          ],
+          "wave_ns": 11140500,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 20,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11189083
+          ],
+          "wave_ns": 11191333,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11352916
+          ],
+          "wave_ns": 11355333,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11603208
+          ],
+          "wave_ns": 11605208,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 21,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            12773917
+          ],
+          "wave_ns": 12775792,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            17437333
+          ],
+          "wave_ns": 17439208,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            15202334
+          ],
+          "wave_ns": 15204625,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 22,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            12879250
+          ],
+          "wave_ns": 12881375,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11545250
+          ],
+          "wave_ns": 11546958,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            13122792
+          ],
+          "wave_ns": 13124792,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 23,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12273417
+          ],
+          "wave_ns": 12275667,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            12182625
+          ],
+          "wave_ns": 12184042,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11606375
+          ],
+          "wave_ns": 11608458,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 24,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11515125
+          ],
+          "wave_ns": 11517250,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11810958
+          ],
+          "wave_ns": 11813458,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11878625
+          ],
+          "wave_ns": 11880583,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 25,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11310709
+          ],
+          "wave_ns": 11312917,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12333916
+          ],
+          "wave_ns": 12335666,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11761291
+          ],
+          "wave_ns": 11763583,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 26,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11264583
+          ],
+          "wave_ns": 11266917,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11652666
+          ],
+          "wave_ns": 11654791,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11444250
+          ],
+          "wave_ns": 11446542,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 27,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11808541
+          ],
+          "wave_ns": 11810708,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            13908875
+          ],
+          "wave_ns": 13911375,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11877916
+          ],
+          "wave_ns": 11879541,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 28,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            13988708
+          ],
+          "wave_ns": 13990458,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            12070500
+          ],
+          "wave_ns": 12072625,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            14122750
+          ],
+          "wave_ns": 14124958,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 29,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            16415458
+          ],
+          "wave_ns": 16417583,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            13500167
+          ],
+          "wave_ns": 13502125,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            13426125
+          ],
+          "wave_ns": 13428625,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 30,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            12551666
+          ],
+          "wave_ns": 12553583,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            13183375
+          ],
+          "wave_ns": 13185208,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            12765958
+          ],
+          "wave_ns": 12768125,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 31,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11480917
+          ],
+          "wave_ns": 11482333,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            12193500
+          ],
+          "wave_ns": 12195500,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10612583
+          ],
+          "wave_ns": 10615083,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 32,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11470375
+          ],
+          "wave_ns": 11472292,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10876417
+          ],
+          "wave_ns": 10878417,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            15439416
+          ],
+          "wave_ns": 15441791,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 33,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            14171667
+          ],
+          "wave_ns": 14173875,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11545667
+          ],
+          "wave_ns": 11547292,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            12347625
+          ],
+          "wave_ns": 12349584,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 34,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12760916
+          ],
+          "wave_ns": 12763125,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11529166
+          ],
+          "wave_ns": 11531041,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            12878084
+          ],
+          "wave_ns": 12880209,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 35,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12493250
+          ],
+          "wave_ns": 12494916,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11606500
+          ],
+          "wave_ns": 11608375,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            12069625
+          ],
+          "wave_ns": 12071084,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 36,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11381333
+          ],
+          "wave_ns": 11383458,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11754459
+          ],
+          "wave_ns": 11756542,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            12053875
+          ],
+          "wave_ns": 12055834,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 37,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11923333
+          ],
+          "wave_ns": 11925250,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            13042000
+          ],
+          "wave_ns": 13043708,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11822416
+          ],
+          "wave_ns": 11823916,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 38,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12216042
+          ],
+          "wave_ns": 12218000,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            12806709
+          ],
+          "wave_ns": 12809084,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11766875
+          ],
+          "wave_ns": 11768958,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 39,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12122750
+          ],
+          "wave_ns": 12124708,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            12737958
+          ],
+          "wave_ns": 12739916,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11961500
+          ],
+          "wave_ns": 11963583,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 40,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11690417
+          ],
+          "wave_ns": 11692042,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12822416
+          ],
+          "wave_ns": 12823916,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            13645250
+          ],
+          "wave_ns": 13646834,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 41,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12185959
+          ],
+          "wave_ns": 12187917,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            12362375
+          ],
+          "wave_ns": 12363959,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11667875
+          ],
+          "wave_ns": 11669917,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 42,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11651792
+          ],
+          "wave_ns": 11653667,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12441459
+          ],
+          "wave_ns": 12443000,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            14961958
+          ],
+          "wave_ns": 14964375,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 43,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            13245333
+          ],
+          "wave_ns": 13247417,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            13887917
+          ],
+          "wave_ns": 13889667,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            12633791
+          ],
+          "wave_ns": 12635583,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 44,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12401459
+          ],
+          "wave_ns": 12403459,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            12855167
+          ],
+          "wave_ns": 12856833,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            16637291
+          ],
+          "wave_ns": 16639458,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 45,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            17069541
+          ],
+          "wave_ns": 17071666,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            15360917
+          ],
+          "wave_ns": 15364584,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            12110416
+          ],
+          "wave_ns": 12112708,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 46,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            13340500
+          ],
+          "wave_ns": 13342250,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            13644166
+          ],
+          "wave_ns": 13649208,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            14037208
+          ],
+          "wave_ns": 14038875,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 47,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            12814333
+          ],
+          "wave_ns": 12816958,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            13849292
+          ],
+          "wave_ns": 13852000,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            15775083
+          ],
+          "wave_ns": 15777375,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 48,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            12155542
+          ],
+          "wave_ns": 12169500,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            13863917
+          ],
+          "wave_ns": 13866167,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12505750
+          ],
+          "wave_ns": 12507708,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 49,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11794750
+          ],
+          "wave_ns": 11796792,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            12523291
+          ],
+          "wave_ns": 12525458,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            12263333
+          ],
+          "wave_ns": 12264958,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 50,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            20441875
+          ],
+          "wave_ns": 20443916,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11985250
+          ],
+          "wave_ns": 11987250,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12679000
+          ],
+          "wave_ns": 12680584,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 51,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11446875
+          ],
+          "wave_ns": 11449083,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11548875
+          ],
+          "wave_ns": 11551417,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10692416
+          ],
+          "wave_ns": 10694291,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 52,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11355042
+          ],
+          "wave_ns": 11357167,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12990417
+          ],
+          "wave_ns": 12992292,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            12186125
+          ],
+          "wave_ns": 12187917,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 53,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10684709
+          ],
+          "wave_ns": 10686709,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11648500
+          ],
+          "wave_ns": 11650209,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11474209
+          ],
+          "wave_ns": 11476375,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 54,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11657209
+          ],
+          "wave_ns": 11659292,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11557208
+          ],
+          "wave_ns": 11559291,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            12148042
+          ],
+          "wave_ns": 12150875,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 55,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11740250
+          ],
+          "wave_ns": 11741959,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            12225625
+          ],
+          "wave_ns": 12227958,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            13912625
+          ],
+          "wave_ns": 13914584,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 56,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            15941750
+          ],
+          "wave_ns": 15943917,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            29175542
+          ],
+          "wave_ns": 29178333,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            22373292
+          ],
+          "wave_ns": 22375833,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 57,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            21204333
+          ],
+          "wave_ns": 21206833,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            16490292
+          ],
+          "wave_ns": 16492375,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            13328000
+          ],
+          "wave_ns": 13330125,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 58,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            16817417
+          ],
+          "wave_ns": 16819083,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            103258417
+          ],
+          "wave_ns": 103260542,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            35433375
+          ],
+          "wave_ns": 35436083,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 59,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            14429375
+          ],
+          "wave_ns": 14431708,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            13646791
+          ],
+          "wave_ns": 13648583,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            12535875
+          ],
+          "wave_ns": 12538167,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 60,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            13387250
+          ],
+          "wave_ns": 13389000,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12902458
+          ],
+          "wave_ns": 12904875,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            13812416
+          ],
+          "wave_ns": 13814250,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 61,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            14156166
+          ],
+          "wave_ns": 14158208,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            13064500
+          ],
+          "wave_ns": 13066625,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            12349125
+          ],
+          "wave_ns": 12351041,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 62,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            13877041
+          ],
+          "wave_ns": 13879291,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            12818584
+          ],
+          "wave_ns": 12820542,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            13210084
+          ],
+          "wave_ns": 13211959,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 0,
+      "clients": 1,
+      "block": 63,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            14122625
+          ],
+          "wave_ns": 14124875,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            12595666
+          ],
+          "wave_ns": 12598000,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11423333
+          ],
+          "wave_ns": 11425250,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 8,
+      "block": 0,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            84235500,
+            90599959,
+            95555958,
+            99468417,
+            98697500,
+            92806625,
+            76341875,
+            87321583
+          ],
+          "wave_ns": 99645417,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            94955917,
+            86946917,
+            97485750,
+            95281750,
+            89323417,
+            83306083,
+            91636625,
+            99876375
+          ],
+          "wave_ns": 99889292,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            99404541,
+            108568833,
+            105681542,
+            92293291,
+            105492625,
+            97900334,
+            105078500,
+            97876709
+          ],
+          "wave_ns": 108646416,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 8,
+      "block": 1,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            97401083,
+            82222458,
+            90593916,
+            99375500,
+            90446542,
+            90187792,
+            94287292,
+            95656834
+          ],
+          "wave_ns": 99520542,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            101648958,
+            83757083,
+            91284750,
+            88615333,
+            79945000,
+            97091334,
+            99275250,
+            94420334
+          ],
+          "wave_ns": 101949500,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            99651000,
+            94147041,
+            96462000,
+            84923375,
+            104153250,
+            91202167,
+            102017750,
+            91578458
+          ],
+          "wave_ns": 104459500,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 8,
+      "block": 2,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            98618916,
+            91847166,
+            101252625,
+            98793041,
+            96431000,
+            85272791,
+            103882167,
+            89330625
+          ],
+          "wave_ns": 104013917,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            96809541,
+            91860417,
+            102240917,
+            89217333,
+            96363375,
+            100789750,
+            101967292,
+            104915458
+          ],
+          "wave_ns": 104924833,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            94766917,
+            95377750,
+            88489542,
+            98290625,
+            101327750,
+            108454042,
+            105233458,
+            108190459
+          ],
+          "wave_ns": 108603834,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 8,
+      "block": 3,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            96457458,
+            109646875,
+            101418167,
+            109619208,
+            87535041,
+            95402542,
+            102508875,
+            105621791
+          ],
+          "wave_ns": 110019333,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            94372125,
+            105834417,
+            93230125,
+            106016833,
+            99797333,
+            88950208,
+            102341000,
+            98969917
+          ],
+          "wave_ns": 106147292,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            95313417,
+            102742250,
+            104856791,
+            85818417,
+            97874208,
+            106837167,
+            90086333,
+            101526500
+          ],
+          "wave_ns": 106976833,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 8,
+      "block": 4,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            84967959,
+            88061666,
+            101164208,
+            100852166,
+            104175750,
+            101000375,
+            94701250,
+            94496750
+          ],
+          "wave_ns": 104507250,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            92916416,
+            95328833,
+            87762416,
+            101135250,
+            88465250,
+            97452250,
+            101005208,
+            88378458
+          ],
+          "wave_ns": 101353584,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            90094834,
+            99281083,
+            85736000,
+            87049125,
+            97021417,
+            92466792,
+            82478333,
+            94855667
+          ],
+          "wave_ns": 99358042,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 8,
+      "block": 5,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            89240166,
+            94737541,
+            88832417,
+            82995125,
+            94379292,
+            89403083,
+            95934125,
+            98258958
+          ],
+          "wave_ns": 98267916,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            78182208,
+            92764625,
+            81462917,
+            92654500,
+            95298833,
+            86030667,
+            83823250,
+            89456375
+          ],
+          "wave_ns": 95435083,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            95480666,
+            94129958,
+            87858042,
+            98177209,
+            87998417,
+            91556250,
+            82616000,
+            88396041
+          ],
+          "wave_ns": 98407125,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 8,
+      "block": 6,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            99352666,
+            101553459,
+            103337958,
+            87465417,
+            93372500,
+            93181292,
+            97118083,
+            93788333
+          ],
+          "wave_ns": 103556666,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            88147875,
+            93097333,
+            90290625,
+            83229333,
+            85543292,
+            94189709,
+            96215834,
+            79790916
+          ],
+          "wave_ns": 96345959,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            96079459,
+            80705417,
+            86789625,
+            91139083,
+            93812667,
+            87445750,
+            91382000,
+            98201083
+          ],
+          "wave_ns": 98214958,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 8,
+      "block": 7,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            96557500,
+            86975250,
+            84646583,
+            100562417,
+            93710708,
+            98771750,
+            89158916,
+            94141417
+          ],
+          "wave_ns": 100782750,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            94608375,
+            84056083,
+            85239917,
+            82338667,
+            89627833,
+            89950875,
+            96813584,
+            92841917
+          ],
+          "wave_ns": 96928042,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            83510125,
+            78807500,
+            90962042,
+            92792459,
+            80176292,
+            86326333,
+            94900166,
+            88747167
+          ],
+          "wave_ns": 95059583,
+          "provider_connections": 8,
+          "provider_body_bytes": 8388664
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 0,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11242291
+          ],
+          "wave_ns": 11244166,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11316000
+          ],
+          "wave_ns": 11318166,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10576916
+          ],
+          "wave_ns": 10578833,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 1,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11278000
+          ],
+          "wave_ns": 11280000,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10726792
+          ],
+          "wave_ns": 10728500,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11600583
+          ],
+          "wave_ns": 11602833,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 2,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11206250
+          ],
+          "wave_ns": 11208208,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11054459
+          ],
+          "wave_ns": 11056584,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            10927083
+          ],
+          "wave_ns": 10929416,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 3,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11469916
+          ],
+          "wave_ns": 11471750,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10404416
+          ],
+          "wave_ns": 10406250,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            10690417
+          ],
+          "wave_ns": 10692500,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 4,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11905125
+          ],
+          "wave_ns": 11907041,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11155875
+          ],
+          "wave_ns": 11157959,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11733166
+          ],
+          "wave_ns": 11735375,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 5,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10934000
+          ],
+          "wave_ns": 10936125,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            13116750
+          ],
+          "wave_ns": 13118958,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11423542
+          ],
+          "wave_ns": 11425250,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 6,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            10992541
+          ],
+          "wave_ns": 10994375,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            10647209
+          ],
+          "wave_ns": 10648959,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10580125
+          ],
+          "wave_ns": 10582041,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 7,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11066791
+          ],
+          "wave_ns": 11068541,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10674917
+          ],
+          "wave_ns": 10677042,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11138417
+          ],
+          "wave_ns": 11140667,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 8,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10380125
+          ],
+          "wave_ns": 10382459,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            10864625
+          ],
+          "wave_ns": 10866292,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11595375
+          ],
+          "wave_ns": 11597333,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 9,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11198584
+          ],
+          "wave_ns": 11200834,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11662166
+          ],
+          "wave_ns": 11664583,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11157792
+          ],
+          "wave_ns": 11159875,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 10,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11181750
+          ],
+          "wave_ns": 11183916,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11020000
+          ],
+          "wave_ns": 11021959,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10337458
+          ],
+          "wave_ns": 10339541,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 11,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            9995250
+          ],
+          "wave_ns": 9997250,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11027375
+          ],
+          "wave_ns": 11029167,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11065625
+          ],
+          "wave_ns": 11067458,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 12,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11348458
+          ],
+          "wave_ns": 11350625,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11713542
+          ],
+          "wave_ns": 11715417,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10595542
+          ],
+          "wave_ns": 10597833,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 13,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11961167
+          ],
+          "wave_ns": 11962958,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11697416
+          ],
+          "wave_ns": 11699208,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11397167
+          ],
+          "wave_ns": 11399083,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 14,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11209625
+          ],
+          "wave_ns": 11211625,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10936208
+          ],
+          "wave_ns": 10937875,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11354250
+          ],
+          "wave_ns": 11356666,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 15,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11366209
+          ],
+          "wave_ns": 11368250,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11620250
+          ],
+          "wave_ns": 11622500,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10909334
+          ],
+          "wave_ns": 10911584,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 16,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11733333
+          ],
+          "wave_ns": 11735291,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11696708
+          ],
+          "wave_ns": 11698583,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            13176875
+          ],
+          "wave_ns": 13178833,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 17,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            12986209
+          ],
+          "wave_ns": 12988292,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            15438125
+          ],
+          "wave_ns": 15440292,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            13372375
+          ],
+          "wave_ns": 13374584,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 18,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            12387959
+          ],
+          "wave_ns": 12390250,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11866875
+          ],
+          "wave_ns": 11869000,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12216250
+          ],
+          "wave_ns": 12218500,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 19,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11134458
+          ],
+          "wave_ns": 11136875,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10718042
+          ],
+          "wave_ns": 10719917,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11568000
+          ],
+          "wave_ns": 11570042,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 20,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10847708
+          ],
+          "wave_ns": 10850291,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11262750
+          ],
+          "wave_ns": 11264667,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11055500
+          ],
+          "wave_ns": 11057541,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 21,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11739708
+          ],
+          "wave_ns": 11741583,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11731584
+          ],
+          "wave_ns": 11733542,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11231916
+          ],
+          "wave_ns": 11234250,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 22,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11521458
+          ],
+          "wave_ns": 11523125,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11063041
+          ],
+          "wave_ns": 11064958,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11827875
+          ],
+          "wave_ns": 11830542,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 23,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11805709
+          ],
+          "wave_ns": 11807750,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11318959
+          ],
+          "wave_ns": 11321125,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11828625
+          ],
+          "wave_ns": 11830667,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 24,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11685000
+          ],
+          "wave_ns": 11687334,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11112333
+          ],
+          "wave_ns": 11114416,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11585667
+          ],
+          "wave_ns": 11587792,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 25,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11694125
+          ],
+          "wave_ns": 11696042,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11158125
+          ],
+          "wave_ns": 11160458,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11155917
+          ],
+          "wave_ns": 11157417,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 26,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            12042875
+          ],
+          "wave_ns": 12044792,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10968292
+          ],
+          "wave_ns": 10970583,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12242209
+          ],
+          "wave_ns": 12244167,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 27,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            14543750
+          ],
+          "wave_ns": 14545959,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            14953584
+          ],
+          "wave_ns": 14955125,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            15830333
+          ],
+          "wave_ns": 15832166,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 28,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            15122250
+          ],
+          "wave_ns": 15124541,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            15854416
+          ],
+          "wave_ns": 15856791,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            23201542
+          ],
+          "wave_ns": 23204792,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 29,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            17204917
+          ],
+          "wave_ns": 17207667,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            13552334
+          ],
+          "wave_ns": 13553917,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11854250
+          ],
+          "wave_ns": 11856167,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 30,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11939375
+          ],
+          "wave_ns": 11941250,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12085416
+          ],
+          "wave_ns": 12087291,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11869459
+          ],
+          "wave_ns": 11871917,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 31,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11663500
+          ],
+          "wave_ns": 11665666,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            12790458
+          ],
+          "wave_ns": 12792417,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11897917
+          ],
+          "wave_ns": 11899875,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 32,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12979292
+          ],
+          "wave_ns": 12981167,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            12205000
+          ],
+          "wave_ns": 12206750,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            12882459
+          ],
+          "wave_ns": 12884334,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 33,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            14213916
+          ],
+          "wave_ns": 14215833,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            14553334
+          ],
+          "wave_ns": 14555584,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            12882708
+          ],
+          "wave_ns": 12884958,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 34,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            12512542
+          ],
+          "wave_ns": 12514417,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11087333
+          ],
+          "wave_ns": 11089458,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12525166
+          ],
+          "wave_ns": 12526875,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 35,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11678208
+          ],
+          "wave_ns": 11679917,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            12599375
+          ],
+          "wave_ns": 12601209,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11607792
+          ],
+          "wave_ns": 11610000,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 36,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11600667
+          ],
+          "wave_ns": 11602625,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11953042
+          ],
+          "wave_ns": 11955042,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10618750
+          ],
+          "wave_ns": 10620917,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 37,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11618917
+          ],
+          "wave_ns": 11621250,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            12547625
+          ],
+          "wave_ns": 12549875,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11114417
+          ],
+          "wave_ns": 11116625,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 38,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11675250
+          ],
+          "wave_ns": 11677208,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11015041
+          ],
+          "wave_ns": 11017125,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            12280250
+          ],
+          "wave_ns": 12282667,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 39,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11095833
+          ],
+          "wave_ns": 11098416,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11753709
+          ],
+          "wave_ns": 11755834,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11449917
+          ],
+          "wave_ns": 11452084,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 40,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11091708
+          ],
+          "wave_ns": 11094000,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            10755542
+          ],
+          "wave_ns": 10757834,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            10724000
+          ],
+          "wave_ns": 10725875,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 41,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10687792
+          ],
+          "wave_ns": 10689500,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11118583
+          ],
+          "wave_ns": 11120583,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11028750
+          ],
+          "wave_ns": 11030875,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 42,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11419917
+          ],
+          "wave_ns": 11421542,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            10963542
+          ],
+          "wave_ns": 10965417,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            9979917
+          ],
+          "wave_ns": 9981750,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 43,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11521833
+          ],
+          "wave_ns": 11524083,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10859583
+          ],
+          "wave_ns": 10861416,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            10825083
+          ],
+          "wave_ns": 10826875,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 44,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11590208
+          ],
+          "wave_ns": 11592166,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10765708
+          ],
+          "wave_ns": 10767750,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11474833
+          ],
+          "wave_ns": 11476708,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 45,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            10836958
+          ],
+          "wave_ns": 10839083,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10536750
+          ],
+          "wave_ns": 10539042,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            10863292
+          ],
+          "wave_ns": 10865125,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 46,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10768208
+          ],
+          "wave_ns": 10770125,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            10874792
+          ],
+          "wave_ns": 10876750,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11159792
+          ],
+          "wave_ns": 11161708,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 47,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            10672917
+          ],
+          "wave_ns": 10674958,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11221125
+          ],
+          "wave_ns": 11223416,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11353750
+          ],
+          "wave_ns": 11355541,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 48,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11447625
+          ],
+          "wave_ns": 11449541,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11393708
+          ],
+          "wave_ns": 11395625,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10897667
+          ],
+          "wave_ns": 10899458,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 49,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11279292
+          ],
+          "wave_ns": 11281250,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10555250
+          ],
+          "wave_ns": 10557000,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11046166
+          ],
+          "wave_ns": 11048250,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 50,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10568541
+          ],
+          "wave_ns": 10570791,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            10944459
+          ],
+          "wave_ns": 10946209,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11210917
+          ],
+          "wave_ns": 11213167,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 51,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11346125
+          ],
+          "wave_ns": 11348250,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10704875
+          ],
+          "wave_ns": 10706583,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11447875
+          ],
+          "wave_ns": 11450625,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 52,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11922709
+          ],
+          "wave_ns": 11924459,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11017833
+          ],
+          "wave_ns": 11019583,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11013000
+          ],
+          "wave_ns": 11014875,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 53,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11271917
+          ],
+          "wave_ns": 11274042,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11536917
+          ],
+          "wave_ns": 11538875,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10719625
+          ],
+          "wave_ns": 10721750,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 54,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            10799625
+          ],
+          "wave_ns": 10802291,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10723084
+          ],
+          "wave_ns": 10725334,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            11736166
+          ],
+          "wave_ns": 11738208,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 55,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11044667
+          ],
+          "wave_ns": 11046708,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11004000
+          ],
+          "wave_ns": 11005958,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11151167
+          ],
+          "wave_ns": 11153125,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 56,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            12200750
+          ],
+          "wave_ns": 12203458,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            15678833
+          ],
+          "wave_ns": 15680666,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11962958
+          ],
+          "wave_ns": 11965333,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 57,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11700250
+          ],
+          "wave_ns": 11702292,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            12797042
+          ],
+          "wave_ns": 12799083,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12570416
+          ],
+          "wave_ns": 12572041,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 58,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            11998625
+          ],
+          "wave_ns": 12001000,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            13963125
+          ],
+          "wave_ns": 13965208,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            12273417
+          ],
+          "wave_ns": 12275834,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 59,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            14303709
+          ],
+          "wave_ns": 14306375,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            15670375
+          ],
+          "wave_ns": 15672666,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            12449209
+          ],
+          "wave_ns": 12450709,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 60,
+      "waves": [
+        {
+          "mode": "baseline",
+          "request_ns": [
+            12266292
+          ],
+          "wave_ns": 12267834,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            20524583
+          ],
+          "wave_ns": 20526708,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            18532000
+          ],
+          "wave_ns": 18548375,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 61,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            14699583
+          ],
+          "wave_ns": 14701625,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            14002292
+          ],
+          "wave_ns": 14004083,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            12731625
+          ],
+          "wave_ns": 12733708,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 62,
+      "waves": [
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            20934625
+          ],
+          "wave_ns": 20950709,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            15277792
+          ],
+          "wave_ns": 15280667,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "limited",
+          "request_ns": [
+            12269583
+          ],
+          "wave_ns": 12271125,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    },
+    {
+      "campaign": 1,
+      "clients": 1,
+      "block": 63,
+      "waves": [
+        {
+          "mode": "limited",
+          "request_ns": [
+            11288000
+          ],
+          "wave_ns": 11290250,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "baseline",
+          "request_ns": [
+            10845167
+          ],
+          "wave_ns": 10846709,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        },
+        {
+          "mode": "spool-1024k",
+          "request_ns": [
+            11003083
+          ],
+          "wave_ns": 11004875,
+          "provider_connections": 1,
+          "provider_body_bytes": 1048583
+        }
+      ]
+    }
+  ],
+  "limited_arm_settings": {
+    "spool_memory_bytes": 1048576,
+    "max_body_bytes": 1048576,
+    "max_in_flight": 8
+  },
+  "provider_body_bytes_per_allow": 1048583,
+  "summary": [
+    {
+      "clients": 1,
+      "mode": "baseline",
+      "requests": 128,
+      "waves": 128,
+      "p50_ms": 11.367354,
+      "p95_ms": 15.360917,
+      "requests_per_active_second": 79.66585184142954,
+      "campaign_p50_ms": [
+        11.8782705,
+        11.039041
+      ]
+    },
+    {
+      "clients": 1,
+      "mode": "spool-1024k",
+      "requests": 128,
+      "waves": 128,
+      "p50_ms": 11.863271,
+      "p95_ms": 15.775083,
+      "requests_per_active_second": 78.63040808213658,
+      "campaign_p50_ms": [
+        12.4673545,
+        11.5953955
+      ]
+    },
+    {
+      "clients": 1,
+      "mode": "limited",
+      "requests": 128,
+      "waves": 128,
+      "p50_ms": 11.820646,
+      "p95_ms": 16.415458,
+      "requests_per_active_second": 80.23486233565278,
+      "campaign_p50_ms": [
+        12.151958,
+        11.590521
+      ]
+    },
+    {
+      "clients": 8,
+      "mode": "baseline",
+      "requests": 128,
+      "waves": 16,
+      "p50_ms": 95.390146,
+      "p95_ms": 242.594,
+      "requests_per_active_second": 69.02318064199127,
+      "campaign_p50_ms": [
+        100.2080625,
+        92.778542
+      ]
+    },
+    {
+      "clients": 8,
+      "mode": "spool-1024k",
+      "requests": 128,
+      "waves": 16,
+      "p50_ms": 96.2552295,
+      "p95_ms": 166.48075,
+      "requests_per_active_second": 72.60656089572419,
+      "campaign_p50_ms": [
+        99.6670835,
+        94.5525625
+      ]
+    },
+    {
+      "clients": 8,
+      "mode": "limited",
+      "requests": 128,
+      "waves": 16,
+      "p50_ms": 95.2975835,
+      "p95_ms": 109.480208,
+      "requests_per_active_second": 76.98523037513228,
+      "campaign_p50_ms": [
+        96.213687,
+        94.6881255
+      ]
+    }
+  ]
+}

@@ -145,3 +145,20 @@ At the eight-upload pause, the 1 MiB limit held 7.875 MiB of request data in mem
 The wire regression exercised all nine threshold/concurrency combinations with a last-chunk denial. With eight clients, seven successful requests delivered 7,340,081 provider body bytes while the eighth stayed paused. Completing that upload returned HTTP 400 and added zero provider connections and zero body bytes at every threshold.
 
 [Reproduction](../README.md#tune-the-spool-for-concurrent-uploads) · [HTTP waves and per-request latency](spool-latency.json) · [Memory trials and spool counters](spool-memory.json) · [Wire test](../../integration/test_chat_ingress.py)
+
+## Admission limits on allowed requests
+
+The release-candidate source build ran on Apple M2 with LiteLLM 1.110.0 and CPython 3.12.11. Both ingress arms used the same scanner, 1 MiB spool, 1 MiB wire bodies and 16 KiB client chunks. The capped arm accepted up to 1 MiB and eight concurrent uploads. Each run measured 128 HTTP requests for each arm at each concurrency, in two shuffled campaigns. Each allowed request made one connection and delivered 1,048,583 body bytes to the mock provider.
+
+| Concurrent uploads | HTTP path | Run 1 p50 / p95 (ms) | Run 2 p50 / p95 (ms) |
+| ---: | --- | ---: | ---: |
+| 1 | Parsed pre-call | 11.37 / 15.36 | 10.78 / 13.21 |
+| 1 | Ingress and final pre-call | 11.86 / 15.78 | 11.39 / 12.98 |
+| 1 | Ingress with both limits and final pre-call | 11.82 / 16.42 | 11.35 / 12.66 |
+| 8 | Parsed pre-call | 95.39 / 242.59 | 90.81 / 100.51 |
+| 8 | Ingress and final pre-call | 96.26 / 166.48 | 93.90 / 102.03 |
+| 8 | Ingress with both limits and final pre-call | 95.30 / 109.48 | 95.46 / 112.69 |
+
+Each value includes the full loopback exchange, JSON decoding, inspection and provider response. The workload uses one local gateway worker and one mock provider. The configured concurrency limit equals the highest tested client count. The wire tests separately exercise HTTP 413 and 429 and assert zero provider bytes.
+
+[Run 1](ingress-limits-rc1.json) · [Run 2](ingress-limits-rc1-repeat.json) · [Reproduce](../README.md#measure-admission-checks-on-allowed-uploads)

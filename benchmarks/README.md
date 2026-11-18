@@ -124,3 +124,14 @@ The HTTP client runs in a separate process from the live LiteLLM worker and mock
 The memory benchmark supplies the same data through ASGI to LiteLLM's body reader and final pre-call hook. Each arm and concurrency level runs in three fresh processes. All uploads pause one chunk before EOF, then all parsed messages stay live at a second barrier. An external sampler records RSS at both barriers and at roughly 1 ms intervals. The file records idle RSS, sampled peak and kernel high-water marks. It counts logical spool bytes in memory, the pending write buffer and temporary files separately. Client memory, model routing and the mock provider are outside this measurement.
 
 The wire regression uses a separate mixed workload. It pauses every upload before its last chunk, lets the clean requests reach the provider and then completes the denied request. The test checks that neither upstream connections nor received body bytes increase when the denial completes. [Threshold results and raw data](results/README.md#spool-thresholds-and-concurrency)
+
+## Measure admission checks on allowed uploads
+
+The optional `--with-limits` arm enables a 1 MiB request-body cap and one upload slot per maximum concurrent client. The wire body is exactly 1 MiB and all requests should be accepted. Compare this arm to the same 1 MiB spool with limits disabled. The baseline uses LiteLLM's parsed pre-call guard alone. The driver checks the provider connection count and delivered bytes for every wave. Run with a second seed to see how much the timing varies.
+
+```sh
+.venv/bin/python -I benchmarks/spool_latency.py --threshold-kib 1024 --clients 1 8 --with-limits --output ingress-limits.json
+.venv/bin/python -I benchmarks/spool_latency.py --threshold-kib 1024 --clients 1 8 --with-limits --seed 9939 --output ingress-limits-repeat.json
+```
+
+[Release-candidate measurements](results/README.md#admission-limits-on-allowed-requests)

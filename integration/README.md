@@ -95,3 +95,20 @@ For the 1 MiB allow-heavy workload, compare HTTP latency and gateway RSS at 1, 4
 **Rewriting text.** Pass a synchronous `rewrite(data) -> dict` to `ChatDlpIngress` to run a trusted transform after upload. The gate serializes the replacement, inspects that snapshot, and forwards it only on allow. A transform that adds a match blocks. A transform that removes it can pass. If the replacement contains a lone Unicode surrogate or a non-finite number, serialization fails and the gate returns HTTP 400 before handoff. Without an in-gate rewrite, a matching original request stops before downstream transforms can run. Keep the final pre-call hook after any later callback that can modify provider-bound text. The live scenario exercises both rewrite directions and a later LiteLLM rewrite.
 
 **Reproduce the checks.** Run `./scripts/check-scenarios.sh` with Rust and CPython 3.12. The decoder suite compares generated envelopes to Python, and the wire test runs a real LiteLLM 1.110.0 proxy. Its mock counts body bytes while a request is still incomplete. The client pauses before sending the final matching digits. The test checks zero upstream connections and bytes before and after denial, plus a same-size allowed control. [Wire test](test_chat_ingress.py) · [Latency and memory measurements](../benchmarks/results/README.md#chat-completions-request-ingestion)
+
+## Verify a candidate without a checkout
+
+The Python candidate includes a wheel for macOS arm64, a manylinux wheel for Linux x86_64, a source archive and a ZIP with the same synthetic scenarios as CI. Download those four assets and the SHA256SUMS manifest from the [0.1.4rc1 private draft release](https://github.com/anencore94/stream-dlp/releases/tag/untagged-20ebaba1cb4bf0f9c18f). In the download directory, verify all four checksums with `shasum -a 256 -c SHA256SUMS` on macOS or `sha256sum -c SHA256SUMS` on Linux.
+
+Run the check in a fresh environment. Pip fetches public dependencies. The proxy and the mock provider run on loopback, and the checks supply their own test configuration.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install --find-links . --only-binary=stream-dlp 'stream-dlp[litellm]==0.1.4rc1' 'litellm[proxy]==1.110.0'
+unzip stream-dlp-checks-0.1.4rc1.zip
+./stream-dlp-checks-0.1.4rc1/scripts/check-installed-scenarios.sh "$PWD/.venv/bin/python"
+```
+
+The [candidate build](https://github.com/anencore94/stream-dlp/actions/runs/44415243394) targets source commit `d290fda`. It exercises the installed wheels on CPython 3.10 and 3.12 with LiteLLM 1.110.0 and rebuilds the source archive on macOS.
+
+Each of the four platform and interpreter combinations passed 35 tests and six additional live pre-call requests. In the last-chunk test, the mock recorded zero connections and zero body bytes for the blocked upload. The allowed control delivered 90,077 bytes. In the eight-upload case, the seven allowed requests delivered 7,340,081 bytes and the final denial added zero. The fixture disables LiteLLM's startup model-list refresh so those connection counts cover client traffic. Size and concurrency denials also left the upstream counters unchanged. The [allowed-traffic benchmarks](../benchmarks/results/README.md#admission-limits-on-allowed-requests) include paired runs with the admission limits enabled and disabled.

@@ -64,7 +64,7 @@ python -m pip install 'stream-dlp[litellm]==0.1.3'
 
 Configure `stream_dlp_adapter.litellm.StreamDlp` with `mode: pre_call` and `default_on: true`. The [Python package guide](bindings/python/README.md) includes a complete proxy configuration and a request to verify blocking.
 
-The [streaming ingress prototype](integration/README.md#inspect-chat-completions-during-upload) decodes JSON message text inside the Rust binding as ASGI receives each chunk. It holds the request until the final verdict. The released Python version is 0.1.3. The Python 0.1.4rc1 candidate includes the ingress. Its [package guide](bindings/python/README.md) walks through installing a wheel and starting a gateway with one policy file.
+The [streaming ingress](integration/README.md#inspect-chat-completions-during-upload) decodes JSON message text inside the Rust binding as ASGI receives each chunk. It holds the request until the final verdict. The public PyPI version is 0.1.3. The 0.1.4rc1 candidate adds the ingress, optional limits for upload size and concurrency, and a shared policy file for the ingress and pre-call hook. See the [package guide](bindings/python/README.md) to start a gateway or [install and verify the candidate without a checkout](integration/README.md#verify-a-candidate-without-a-checkout).
 
 ## Performance and verification
 

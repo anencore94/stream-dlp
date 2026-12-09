@@ -1,0 +1,51 @@
+# Requires existing guarded HTTPS Services, scoped credentials and kagent-default.
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata:
+  name: guarded-chat
+  namespace: kagent
+spec:
+  provider: OpenAI
+  model: demo
+  apiKeySecret: stream-dlp-client
+  apiKeySecretKey: model-key
+  openAI:
+    apiFormat: chatCompletions
+    baseUrl: https://stream-dlp-model.dlp.svc.cluster.local/v1
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: RemoteMCPServer
+metadata:
+  name: guarded-tools
+  namespace: kagent
+spec:
+  description: Read selected project files through the guarded tool server.
+  protocol: STREAMABLE_HTTP
+  url: https://stream-dlp-tools.dlp.svc.cluster.local/mcp
+  headersFrom:
+    - name: X-Tool-Key
+      valueFrom:
+        type: Secret
+        name: stream-dlp-client
+        key: tool-key
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: guarded-reader
+  namespace: kagent
+spec:
+  harnessRef:
+    name: kagent-default
+  template:
+    inline:
+      description: Summarize an approved repository file.
+      systemPrompt: Use read_file to read the requested file and summarize it.
+      modelConfig:
+        name: guarded-chat
+      tools:
+        - mcp:
+            server:
+              kind: RemoteMCPServer
+              name: guarded-tools
+            tools: [read_file]

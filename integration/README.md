@@ -1,5 +1,7 @@
 # Install Stream DLP in LiteLLM
 
+For a kagent Actor, see [guarded model and MCP services with Agent Substrate](agent-egress.md). These adapters require a build from this checkout.
+
 The wheel includes the native scanner and the optional LiteLLM `pre_call` adapter. For the scanner alone, install the matching wheel without extras. An ABI3 wheel supports CPython 3.10+ on its tagged platform.
 
 ```sh

@@ -13,6 +13,7 @@ license-files = ["licenses/LICENSE", "licenses/THIRD-PARTY-NOTICES.txt", "licens
 
 [project.optional-dependencies]
 litellm = ["litellm[proxy]>=1.109.1,<2"]
+substrate = ["grpcio>=1.74,<2", "xds-protos>=1.74,<2"]
 
 [tool.maturin]
 python-source = "python"

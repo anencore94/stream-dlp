@@ -2,6 +2,12 @@
 
 Stream DLP checks AI agent tool arguments and results locally before they leave your runtime. It scans bytes for bounded regular expressions, nearby keywords and excerpts of protected source code. The optional LiteLLM adapter checks the assembled Chat Completions request. It requires CPython 3.10 or later. Wheels are available for macOS arm64 and Linux x86_64 with glibc. Building from source requires a compatible Rust toolchain. The macOS wheel targets Apple Silicon on macOS 11 or later. The Linux wheel targets x86_64 with glibc 2.17 or later.
 
+## Integrate with agent platforms
+
+The development wheel includes `stream_dlp_adapter.kagent.KagentChatGuard` for a single Chat Completions model and `stream_dlp_adapter.mcp.McpGuard` for a trusted stateless MCP JSON service. Both take an ASGI app and an `AgentPolicy`. Use a dedicated origin for each service. A denied tool argument prevents dispatch. A denied tool result returns a fixed MCP error after execution.
+
+The optional `[substrate]` extra installs the gRPC and Envoy protobuf dependencies for `stream_dlp_adapter.substrate.SubstrateEgressProcessor`. The experimental Agent Substrate egress callback receives HTTP headers and Actor identity only. Model and tool bodies require the corresponding application guards.
+
 ## Scan bytes in Python
 
 For the development build, place the wheel for your platform in a directory named `wheels`. Install it in a Python virtual environment. The public 0.1.3 release supports regex and proximity scanning. Agent and code APIs require the development build.

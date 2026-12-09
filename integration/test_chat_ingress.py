@@ -1,21 +1,20 @@
 """Compare streamed HTTP requests with the real LiteLLM pre_call and count provider bytes."""
-from contextlib import closing, contextmanager, ExitStack
 import http.client
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
-from pathlib import Path
 import shutil
 import socket
-from tempfile import TemporaryDirectory
 import threading
 import time
 import unittest
+from contextlib import ExitStack, closing, contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import uvicorn
 import yaml
-
 from verify import MASTER_KEY
 from verify_wheel import make_config
 
@@ -64,8 +63,16 @@ class ProviderRequest(BaseHTTPRequestHandler):
             remaining -= len(chunk)
         self.server.last_body = json.loads(captured) if captured is not None else None
         response = b'{"id":"cmpl-x","object":"chat.completion","created":1,"model":"demo","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}'
+        streaming = (self.server.last_body or {}).get("stream")
+        if streaming:
+            response = (
+                b'data: {"id":"cmpl-x","object":"chat.completion.chunk","created":1,"model":"demo",'
+                b'"choices":[{"index":0,"delta":{"role":"assistant","content":"ok"},"finish_reason":null}]}\n\n'
+                b'data: {"id":"cmpl-x","object":"chat.completion.chunk","created":1,"model":"demo",'
+                b'"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'
+            )
         self.send_response(200)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", "text/event-stream" if streaming else "application/json")
         self.send_header("Content-Length", str(len(response)))
         self.end_headers()
         self.wfile.write(response)
@@ -121,6 +128,9 @@ def live_gateway(*, spool_thresholds=None, track_uploads=True, admission_limits=
             target = downstream if track_uploads else litellm_app
             paths = {"baseline": target, "stream": ChatDlpIngress(target, scanner),
                      "rewrite": ChatDlpIngress(target, scanner, rewrite=rewrite)}
+            if policy_settings and policy_settings.get("dlp_agent_mode"):
+                from stream_dlp_adapter.kagent import KagentChatGuard
+                paths["kagent"] = KagentChatGuard(target, scanner, model="demo")
             if admission_limits is not None:
                 paths["limited"] = ChatDlpIngress(target, scanner, **admission_limits)
             for name, threshold in (spool_thresholds or {}).items():
@@ -131,7 +141,7 @@ def live_gateway(*, spool_thresholds=None, track_uploads=True, admission_limits=
             async def app(scope, receive, send):
                 if scope["type"] != "http":
                     return await litellm_app(scope, receive, send)
-                mode = dict(scope["headers"])[b"x-test-mode"].decode()
+                mode = dict(scope["headers"]).get(b"x-test-mode", b"kagent").decode()
                 if not track_uploads:
                     return await paths[mode](scope, receive, send)
                 client = scope["client"]
@@ -287,7 +297,7 @@ class LiveChatIngressTests(unittest.TestCase):
                     client = conn.sock.getsockname()
                     prefix = payload[:-1]
                     conn.send(f"{len(prefix):x}\r\n".encode() + prefix + b"\r\n")
-                    self.probe.wait_for(lambda: self.probe.waiting_after.get(client) == len(prefix))
+                    self.probe.wait_for(lambda client=client, prefix=prefix: self.probe.waiting_after.get(client) == len(prefix))
 
                     self.assert_case([body("another upload")], "limited", 429)
                     self.assertEqual(self.probe.entered, entries)
@@ -297,7 +307,7 @@ class LiveChatIngressTests(unittest.TestCase):
                         with conn.getresponse() as response:
                             self.assertEqual(response.status, 200, response.read()[:1000])
 
-                self.probe.wait_for(lambda: client not in self.probe.waiting_after)
+                self.probe.wait_for(lambda client=client: client not in self.probe.waiting_after)
                 calls, count = self.mock.snapshot()
                 self.assertEqual(calls - before[0], int(finish))
                 self.assertEqual(count > before[1], finish)
@@ -375,7 +385,7 @@ class LiveChatIngressTests(unittest.TestCase):
                         uploads.append(conn)
 
                     # Each ingress has consumed its prefix and is awaiting more bytes.
-                    self.probe.wait_for(lambda: sum(
+                    self.probe.wait_for(lambda clients=clients: sum(
                         n == len(prefix) for n in self.probe.waiting_after.values()) == clients)
                     self.assertEqual(self.probe.entered, entries)
                     self.assertEqual(self.mock.snapshot(), before)

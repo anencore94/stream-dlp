@@ -19,5 +19,9 @@ python="$stage/venv/bin/python"
 cd "$stage"
 PIP_CONFIG_FILE=/dev/null "$python" -I -m pip --isolated --require-virtualenv install \
     --config-settings=maturin.build-args=--locked \
-    "$root/bindings/python[litellm]" 'litellm[proxy]==1.113.0'
+    "$root/bindings/python[litellm,substrate]" 'litellm[proxy]==1.113.0'
 "$root/scripts/check-installed-scenarios.sh" "$python"
+"$python" -I "$root/integration/optional/test_substrate.py" -v
+if [ "${STREAM_DLP_TEST_KAGENT:-0}" = 1 ]; then
+    "$root/scripts/check-kagent-runtime.sh" "$python"
+fi

@@ -1,0 +1,6 @@
+# Input to kubectl ate for a standalone Actor. kagent manages its own grants.
+rules:
+  - https:
+      hostnames:
+        - stream-dlp-model.dlp.svc.cluster.local
+        - stream-dlp-tools.dlp.svc.cluster.local

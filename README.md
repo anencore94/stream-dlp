@@ -4,6 +4,8 @@ Stream DLP is a local data loss prevention engine for AI agents. Its first users
 
 For example, an agent reads a file to debug a build. A public example can go into the next model request. If the tool returns a protected implementation with different indentation, the runtime can stop the upload and report the matching source number and byte range without logging the excerpt.
 
+For agents running on Kubernetes, see [kagent and Agent Substrate](integration/agent-egress.md). Use the platform to restrict destinations. Apply the Rust rules to HTTP headers at the egress gateway, tool arguments and results at the MCP service, and the final Chat Completions transcript at the model service.
+
 ## Project goals
 
 - **Protect both sides of a tool call.** Check which arguments an agent is about to send to a tool and which results it is about to send to a model. Put the check before each outbound action. A gateway sees the transcript when the agent submits it. The runtime controls whether a tool actually runs.
@@ -133,6 +135,10 @@ Rust 1.85 or newer is required for the core. Run `cargo test --locked --release 
 
 | Usage scenario | Expected outcome | Executable test |
 | --- | --- | --- |
+| A kagent Actor can reach its whole model origin. It sends a clean transcript, a last-chunk secret or a routing override. | Clean Chat Completions reach the configured model. The last-chunk denial adds zero provider bytes. Alternate paths, models and routing hints never select another backend. | [Model guard](integration/test_kagent.py) · [Go client replay](integration/optional/check_kagent.py) |
+| A coding agent calls an MCP file reader with a prohibited argument, requests a restricted file, then retries a safe read. | The first call never executes. The second returns a fixed tool error without the excerpt. The third succeeds in the same session. | [Guard scenarios](integration/test_mcp_guard.py) · [Live tools](integration/test_mcp_wire.py) · [Go client](integration/optional/kagent_client.go) |
+| A Substrate egress gateway sends a path and headers with an authenticated Actor identity. | Clean traffic continues unchanged. A header match, encoded secret, forged identity or scanner failure gets a fixed 403. | [mTLS gRPC tests](integration/optional/test_substrate.py) |
+| A platform operator selects the two guarded services in kagent or on a standalone Actor. | The sample references resolve to the intended services and the standalone policy includes only their exact HTTPS names. | [Pinned upstream schema checks](scripts/check_agent_contracts.py) |
 | A coding agent passes escaped JSON arguments to a remote tool, then considers the returned file for the next model request. | Matching or malformed arguments prevent dispatch. A matching result stays out of model context. Clean calls and results pass. | [Runtime checks](integration/test_agent.py) |
 | A developer indexes a protected function locally and a tool returns an excerpt with different indentation. | Every split reports the same source and original byte range. Different source files and separate tool results never join. | [Rust](tests/code.rs) · [Python](integration/test_code.py) |
 | A Chat Completions agent submits a tool definition, previous arguments and a file result. The last byte completes a protected excerpt. | Clean transcripts arrive intact. A match in a schema, argument or result adds zero provider bytes. A later rewrite is checked again. | [Live agent proxy](integration/test_agent_wire.py) · [YAML](integration/test_litellm_config.py) · [Ambiguous bodies](integration/test_ingress_asgi.py) |
@@ -152,7 +158,7 @@ For new detectors, include a positive example and a plausible near miss. For a s
 
 Add new cases to a suite run by the command below, or extend the command to include the new suite. The [GitHub Actions workflow](.github/workflows/scenarios.yml) runs it on pull requests and on pushes to `main`. Reviewers check that each test actually exercises the documented scenario.
 
-To run it locally, put Rust and Python 3.12 on your PATH. Set `STREAM_DLP_TEST_PYTHON` to select a Python 3.12 executable at a different path. The runner installs the local Python package in a temporary environment and starts a loopback proxy and mock provider.
+To run it locally, put Rust and Python 3.12 on your PATH. Set `STREAM_DLP_TEST_PYTHON` to select a Python 3.12 executable at a different path. The runner installs the local Python package in a temporary environment and starts loopback MCP, LiteLLM, mock provider and mTLS gRPC services. OpenSSL generates ephemeral test certificates. Set `STREAM_DLP_TEST_KAGENT=1` for the optional Go client replay. See the [verification guide](integration/agent-egress.md#reproduce-the-checks) for the separate schema check.
 
 ```sh
 ./scripts/check-scenarios.sh
@@ -160,7 +166,7 @@ To run it locally, put Rust and Python 3.12 on your PATH. Set `STREAM_DLP_TEST_P
 
 ## Roadmap
 
-Phases 1 and 2 are released. Phase 3 is in Python release candidate 0.1.4rc1. Phase 4 is a development preview for coding agents. Its first release gate is a reproducible agent run with clean, blocked and unsupported tool inputs on both supported platforms. Later phases are proposals.
+Phases 1 and 2 are released. Phase 3 is in Python release candidate 0.1.4rc1. Phase 4 is a development preview for coding agents. Its first release gate is a reproducible agent run with clean, blocked and unsupported tool inputs on both supported platforms. Phase 5 has a local protocol preview. Cluster rollout remains unverified. Later phases are proposals.
 
 | Phase and status | Use case | Completion evidence |
 | --- | --- | --- |
@@ -168,6 +174,6 @@ Phases 1 and 2 are released. Phase 3 is in Python release candidate 0.1.4rc1. Ph
 | **2. Incremental Python API · released** | A Python producer feeds one field to `push()` as bytes arrive and calls `finish()` before allowing it. | [PyPI 0.1.3](https://pypi.org/project/stream-dlp/0.1.3/) passed seven streaming API tests on both macOS arm64 and Linux x86_64. Each live LiteLLM proxy forwarded the allowed request once and made zero provider POSTs for all five denied requests. [Verification run](https://github.com/anencore94/stream-dlp/actions/runs/44346823090) |
 | **3. Streaming Chat Completions · release candidate** | An ASGI gateway scans decoded message content during upload and releases allowed bytes to LiteLLM. | Chunk and escape parity, final-text rewrites, last-chunk denial and the clean control run against a live proxy. [Use and verification](integration/README.md#inspect-chat-completions-during-upload) · [Latency and memory results](benchmarks/results/README.md#chat-completions-request-ingestion) |
 | **4. Coding agent tools and protected code · development** | A runtime checks a tool dispatch and a file result. A gateway inspects a complete Chat Completions tool transcript. | [Executable scenarios](#feature-acceptance) cover direct checks and provider egress. [Labeled evaluation](benchmarks/results/README.md#coding-agent-file-reads) measures copied snippets, reformatting, boilerplate and renames. Before release, replay varied multi-file agent sessions, quantify false alarms and verify packaged builds. |
-| **5. More agent protocols · planned** | The same file and tool arguments travel through Responses, Anthropic Messages and MCP clients. | Use one corpus across adapters. Verify field extraction and duplicate keys, incremental JSON decoding, cancellation and zero downstream bytes on denial. Track p95/p99 and memory per active tool call. |
+| **5. Agent platforms and protocols · development** | A kagent file reader uses guarded model and MCP origins. An optional Substrate processor checks HTTP headers. | [Loopback and schema tests](integration/agent-egress.md) cover the Go model client, stateless MCP and the header hook. Next verify cluster admission, network isolation, credential rotation, p95/p99 and memory under concurrent tool calls. Responses and Anthropic Messages remain planned. |
 | **6. Cross-turn signals · research** | A tool returns several short fragments that become sensitive together within one session. | Compare bounded summaries to a full transcript. Test tenant isolation, expiry, retries and eviction. Measure misses, false positives and bytes per session. |
 | **7. Selective escalation · research** | A local rule marks an ambiguous excerpt for the application's own heavier checker. | Compare against checking every field, include timeouts and verify the fallback with provider counts. Measure recall, escalation rate, tail latency and cost. |

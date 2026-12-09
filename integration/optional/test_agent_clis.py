@@ -151,7 +151,8 @@ class AgentCliTests(unittest.TestCase):
                         if read:
                             self.assertEqual("synthetic-file-contents" in json.dumps(followups[0]), allowed)
                         else:
-                            self.assertEqual((work / filename).exists(), allowed, result.stderr[-800:])
+                            self.assertEqual((work / filename).exists(), allowed,
+                                             result.stderr[-800:] + str(followups[0].get("input", [])[-1:])[:400])
                         self.assertEqual("Blocked by Stream DLP" in json.dumps(followups[0]), not allowed)
             finally:
                 server.shutdown()

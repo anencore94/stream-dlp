@@ -41,6 +41,8 @@ The command accepts one UTF-8 JSON event up to 1 MiB. Missing fields, malformed 
 
 ## Reproduce the dispatch tests without accounts
 
+On Linux, install [the Codex sandbox prerequisites](https://developers.openai.com/codex/concepts/sandboxing/), including bubblewrap and the distribution-specific AppArmor profile where needed.
+
 The [CLI tests](optional/test_agent_clis.py) use temporary homes and a local HTTP server with fixed replies. A safe `touch` must create a marker. A blocked one must return a denial to the fixture and leave the file absent. Pi also runs a read control and a restricted read. No user profile or model token is needed. Only the isolated Codex test trusts its own generated hook for one invocation. It keeps the workspace-write sandbox. Never reuse that test flag in a user profile.
 
 ```sh

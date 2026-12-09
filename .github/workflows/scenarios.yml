@@ -114,6 +114,16 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/pi" --no-save --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@1.4.0
           PATH="$RUNNER_TEMP/pi/node_modules/.bin:$PATH" python -E -s integration/optional/test_pi.py -v
+      - name: Install the Codex workspace sandbox on Ubuntu 24.04
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap apparmor-profiles
+          profile=/usr/share/apparmor/extra-profiles/bwrap-userns-restrict
+          if [[ -f "$profile" && ! -f /etc/apparmor.d/bwrap-userns-restrict ]]; then
+            sudo install -m 0644 "$profile" /etc/apparmor.d/bwrap-userns-restrict
+            sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+          fi
+          bwrap --version
       - name: Verify real Pi, Claude Code and Codex pre-execution decisions
         run: |
           npm install --prefix "$RUNNER_TEMP/tools" --no-save --ignore-scripts --no-audit --no-fund \

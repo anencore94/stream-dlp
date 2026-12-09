@@ -1,0 +1,259 @@
+{
+  "stream_dlp": "0.2.0.dev4",
+  "private_policy": "0.1.0",
+  "python": "3.12.11",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "httpx": "0.29.0",
+  "samples_per_arm": 128,
+  "seed": 19,
+  "warmup": 8,
+  "policy_sha256": "6b6f265aefc0c974f96f12a33769b0e25d0da343ce7067e4316d4c6f60f63ded",
+  "cases": [
+    {
+      "bytes": 4096,
+      "denials": {
+        "baseline": {
+          "calls": 0,
+          "bytes": 0,
+          "statuses": [
+            400
+          ]
+        },
+        "python": {
+          "calls": 0,
+          "bytes": 0,
+          "statuses": [
+            400,
+            400,
+            403
+          ]
+        },
+        "native": {
+          "calls": 0,
+          "bytes": 0,
+          "statuses": [
+            400,
+            400,
+            403
+          ]
+        }
+      },
+      "clean": {
+        "admission": {
+          "baseline": {
+            "p50_us": 66.1875,
+            "p95_us": 92.167,
+            "cpu_us_per_exchange": 93.1875,
+            "exchanges_s": 6213.529796084088
+          },
+          "python": {
+            "p50_us": 91.2915,
+            "p95_us": 133.25,
+            "cpu_us_per_exchange": 123.2421875,
+            "exchanges_s": 5211.400671822832
+          },
+          "native": {
+            "p50_us": 69.25,
+            "p95_us": 88.25,
+            "cpu_us_per_exchange": 95.9140625,
+            "exchanges_s": 6119.800351075734
+          }
+        },
+        "custom_pair_p50_us": {
+          "python": 3.875,
+          "native": 2.042
+        }
+      },
+      "mask": {
+        "admission": {
+          "baseline": {
+            "p50_us": 56.75,
+            "p95_us": 74.5,
+            "cpu_us_per_exchange": 81.375,
+            "exchanges_s": 6805.419240408878
+          },
+          "python": {
+            "p50_us": 81.7915,
+            "p95_us": 104.958,
+            "cpu_us_per_exchange": 108.4296875,
+            "exchanges_s": 5725.787645834805
+          },
+          "native": {
+            "p50_us": 68.2705,
+            "p95_us": 87.084,
+            "cpu_us_per_exchange": 91.984375,
+            "exchanges_s": 6344.459648567493
+          }
+        },
+        "custom_pair_p50_us": {
+          "python": 5.375,
+          "native": 2.375
+        }
+      }
+    },
+    {
+      "bytes": 65536,
+      "denials": {
+        "baseline": {
+          "calls": 0,
+          "bytes": 0,
+          "statuses": [
+            400
+          ]
+        },
+        "python": {
+          "calls": 0,
+          "bytes": 0,
+          "statuses": [
+            400,
+            400,
+            403
+          ]
+        },
+        "native": {
+          "calls": 0,
+          "bytes": 0,
+          "statuses": [
+            400,
+            400,
+            403
+          ]
+        }
+      },
+      "clean": {
+        "admission": {
+          "baseline": {
+            "p50_us": 125.979,
+            "p95_us": 231.542,
+            "cpu_us_per_exchange": 163.3359375,
+            "exchanges_s": 4139.906189078895
+          },
+          "python": {
+            "p50_us": 425.271,
+            "p95_us": 503.708,
+            "cpu_us_per_exchange": 463.515625,
+            "exchanges_s": 1856.364978061972
+          },
+          "native": {
+            "p50_us": 159.0,
+            "p95_us": 202.083,
+            "cpu_us_per_exchange": 194.375,
+            "exchanges_s": 3759.605314284353
+          }
+        },
+        "custom_pair_p50_us": {
+          "python": 62.5,
+          "native": 32.083
+        }
+      },
+      "mask": {
+        "admission": {
+          "baseline": {
+            "p50_us": 125.0835,
+            "p95_us": 182.167,
+            "cpu_us_per_exchange": 158.3125,
+            "exchanges_s": 4417.550001230356
+          },
+          "python": {
+            "p50_us": 458.8545,
+            "p95_us": 596.542,
+            "cpu_us_per_exchange": 502.6015625,
+            "exchanges_s": 1737.3325552436124
+          },
+          "native": {
+            "p50_us": 224.3745,
+            "p95_us": 298.542,
+            "cpu_us_per_exchange": 260.7734375,
+            "exchanges_s": 3045.634091857228
+          }
+        },
+        "custom_pair_p50_us": {
+          "python": 81.7505,
+          "native": 36.0205
+        }
+      }
+    },
+    {
+      "bytes": 1048576,
+      "denials": {
+        "baseline": {
+          "calls": 0,
+          "bytes": 0,
+          "statuses": [
+            400
+          ]
+        },
+        "python": {
+          "calls": 0,
+          "bytes": 0,
+          "statuses": [
+            400,
+            400,
+            403
+          ]
+        },
+        "native": {
+          "calls": 0,
+          "bytes": 0,
+          "statuses": [
+            400,
+            400,
+            403
+          ]
+        }
+      },
+      "clean": {
+        "admission": {
+          "baseline": {
+            "p50_us": 1113.479,
+            "p95_us": 1457.667,
+            "cpu_us_per_exchange": 1196.015625,
+            "exchanges_s": 773.899840915214
+          },
+          "python": {
+            "p50_us": 5633.354,
+            "p95_us": 7383.375,
+            "cpu_us_per_exchange": 5766.6484375,
+            "exchanges_s": 169.1196639332256
+          },
+          "native": {
+            "p50_us": 1642.8335,
+            "p95_us": 2300.333,
+            "cpu_us_per_exchange": 1739.5,
+            "exchanges_s": 544.2721605725335
+          }
+        },
+        "custom_pair_p50_us": {
+          "python": 940.8335,
+          "native": 481.0
+        }
+      },
+      "mask": {
+        "admission": {
+          "baseline": {
+            "p50_us": 1060.6045,
+            "p95_us": 1150.917,
+            "cpu_us_per_exchange": 1104.171875,
+            "exchanges_s": 854.3008404257935
+          },
+          "python": {
+            "p50_us": 5739.5,
+            "p95_us": 6076.375,
+            "cpu_us_per_exchange": 5800.140625,
+            "exchanges_s": 169.73261833662343
+          },
+          "native": {
+            "p50_us": 2473.208,
+            "p95_us": 2667.792,
+            "cpu_us_per_exchange": 2523.515625,
+            "exchanges_s": 385.87346428918045
+          }
+        },
+        "custom_pair_p50_us": {
+          "python": 1235.062,
+          "native": 525.6875
+        }
+      }
+    }
+  ]
+}

@@ -56,6 +56,14 @@ class ReviewTests(unittest.TestCase):
         self.assertIn("scenario", out)
         self.assertIn("test", out)
 
+    def test_private_sdk_needs_installed_extension_coverage(self):
+        path = "bindings/hook-sdk/src/lib.rs"
+        self.commit({path: "pub struct NativeHook;\n", "docs/native-hooks.md": SCENARIO,
+                     "integration/test_gateway.py": TEST})
+        self.assertIn("integration/optional/test_native_hook.py", self.review(fails=True))
+        self.commit({"integration/optional/test_native_hook.py": TEST})
+        self.assertNotIn("::error", self.review())
+
     def test_python_only_test_cannot_cover_rust_change(self):
         self.commit({"src/lib.rs": "pub fn run() {}\n", "docs/reader.md": SCENARIO,
                      "integration/test_gateway.py": TEST})

@@ -76,6 +76,8 @@ def findings(base, head, *, initial=False):
             continue
         if path.endswith((".py", ".pyi")) and stripped.startswith("#"):
             continue
+        if path.startswith(("bindings/hook-sdk/src/", "examples/private-policy/src/")) and path.endswith(".rs"):
+            runtime.setdefault("Native hook", (path, number))
         if path.startswith("src/") and path.endswith(".rs"):
             runtime.setdefault("Rust", (path, number))
         if (path.startswith("bindings/python/src/") and path.endswith(".rs")
@@ -88,6 +90,8 @@ def findings(base, head, *, initial=False):
         if (path.startswith("integration/") and TEST.search(path)
                 and not stripped.startswith(("import ", "from "))):
             tested.add("Python")
+            if path == "integration/optional/test_native_hook.py":
+                tested.add("Native hook")
         if path in {"README.md", "bindings/python/README.md"} or (
             path.startswith(("integration/", "docs/")) and path.endswith(".md") and path != "docs/review.md"
         ):
@@ -95,7 +99,8 @@ def findings(base, head, *, initial=False):
 
     for component, (path, line) in runtime.items():
         if component not in tested:
-            target = "tests/*.rs" if component == "Rust" else "integration/test_*.py or the relevant integration suite"
+            target = {"Rust": "tests/*.rs", "Native hook": "integration/optional/test_native_hook.py",
+                      "Python": "integration/test_*.py or the relevant integration suite"}[component]
             yield path, line, f"Include a {component} scenario test in {target} with the observable outcome."
         if not docs:
             yield path, line, "Document the caller, input and expected outcome of this scenario in a user guide."

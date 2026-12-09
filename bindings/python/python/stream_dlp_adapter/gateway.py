@@ -52,9 +52,9 @@ def _decode(body):
     return data
 
 
-async def _hook(callback, data, hook_timeout):
+async def _hook(callback, hook_timeout, *args):
     try:
-        result = callback(data)
+        result = callback(*args)
         if inspect.isawaitable(result):
             result = await asyncio.wait_for(result, hook_timeout)
         return result
@@ -64,10 +64,17 @@ async def _hook(callback, data, hook_timeout):
         raise _Rejected("Policy hook failed", 500) from None
 
 
-async def _verified(body, policy, limit, rewrite, allow_if, hook_timeout):
+def _require_allow(allowed):
+    if type(allowed) is not bool:
+        raise _Rejected("Policy hook failed", 500)
+    if not allowed:
+        raise _Rejected("Request denied by policy", 403)
+
+
+async def _verified(body, policy, limit, rewrite, allow_if, native_hook, hook_timeout):
     data = _decode(body)
     if rewrite is not None:
-        replacement = await _hook(rewrite, data, hook_timeout)
+        replacement = await _hook(rewrite, hook_timeout, data)
         if not isinstance(replacement, dict):
             raise _Rejected("Policy hook failed", 500)
         try:
@@ -79,18 +86,27 @@ async def _verified(body, policy, limit, rewrite, allow_if, hook_timeout):
         # Validate the serialized snapshot. No subsequent mutation of either
         # dictionary (including one by allow_if) can change the forwarded bytes.
         data = _decode(body)
+    if native_hook is not None:
+        # Unchanged input stays byte-for-byte identical. An edited body must
+        # pass the same size, JSON, model, schema and field checks as the input.
+        edited = await _hook(native_hook.rewrite, hook_timeout, policy.protocol, body)
+        if edited is not None:
+            if type(edited) is not bytes:
+                raise _Rejected("Policy hook failed", 500)
+            if len(edited) > limit:
+                raise _Rejected("DLP request body too large", 413)
+            body = edited
+            data = _decode(body)
     try:
         matched = policy.inspect(data)
     except (ValueError, RecursionError):
         raise _Rejected("Unsupported DLP input") from None
     if matched:
         raise _Rejected("Request matched DLP policy")
+    if native_hook is not None:
+        _require_allow(await _hook(native_hook.allow, hook_timeout, policy.protocol, body))
     if allow_if is not None:
-        allowed = await _hook(allow_if, data, hook_timeout)
-        if type(allowed) is not bool:
-            raise _Rejected("Policy hook failed", 500)
-        if not allowed:
-            raise _Rejected("Request denied by policy", 403)
+        _require_allow(await _hook(allow_if, hook_timeout, data))
     return body
 
 
@@ -115,12 +131,13 @@ def _valid_token(value):
 
 def create_gateway(policy, *, gateway, base_url, model, token, client_token,
                    max_body_bytes=4 * 1024 * 1024, max_in_flight=8, upload_timeout=30.0,
-                   protocol="chat", rewrite=None, allow_if=None, hook_timeout=5.0):
+                   protocol="chat", rewrite=None, allow_if=None, native_hook=None, hook_timeout=5.0):
     """Build an ASGI service for a single protocol, model and gateway credential.
 
-    A trusted rewrite(dict) returns the final dict before schema and DLP checks.
-    Then allow_if(dict) may veto that snapshot by returning False. Both hooks
-    may be async. hook_timeout applies to each awaitable, never to blocking code.
+    Python rewrite(dict) precedes native_hook.rewrite(protocol, bytes).
+    After schema and DLP checks, native_hook.allow(protocol, bytes) and
+    allow_if(dict) may each veto the final snapshot. hook_timeout applies to
+    each awaitable, never to blocking code or synchronous Rust execution.
     """
     import httpx
 
@@ -139,6 +156,9 @@ def create_gateway(policy, *, gateway, base_url, model, token, client_token,
         raise ValueError("hook_timeout must be positive and finite")
     if any(fn is not None and not callable(fn) for fn in (rewrite, allow_if)):
         raise TypeError("expected callable hooks")
+    if native_hook is not None and not all(callable(getattr(native_hook, name, None))
+                                           for name in ("rewrite", "allow")):
+        raise TypeError("native_hook must provide rewrite and allow methods")
     guard = _ModelPolicy(policy, model, protocol)
     path = _PATHS[protocol]
     anthropic = protocol == "anthropic"
@@ -151,7 +171,7 @@ def create_gateway(policy, *, gateway, base_url, model, token, client_token,
         auth["anthropic-version"] = _VERSION.decode()
 
     async def forward(body, send):
-        body = await _verified(body, guard, max_body_bytes, rewrite, allow_if, hook_timeout)
+        body = await _verified(body, guard, max_body_bytes, rewrite, allow_if, native_hook, hook_timeout)
         # A transport has no cookie jar, redirect handling or environment proxy.
         request = httpx.Request(
             "POST", url, content=body, headers={**auth, "content-type": "application/json",

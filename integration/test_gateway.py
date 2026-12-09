@@ -87,6 +87,27 @@ class GatewayWireTests(unittest.TestCase):
         self.assertGreater(self.mock.snapshot()[1], size)
         self.assertEqual(self.mock.last_body["messages"][-1], data["messages"][-1])
 
+    @unittest.skipUnless(os.getenv("STREAM_DLP_TEST_NATIVE_HOOK") == "1", "requires private example wheel")
+    def test_private_extension_before_litellm(self):
+        from optional.bifrost_runtime import running_gateway
+        from private_policy import create_hook
+
+        app = create_gateway(load_agent_policy(POLICY), gateway="litellm", model="demo",
+                             base_url=f"http://127.0.0.1:{self.upstream}", token=MASTER_KEY,
+                             client_token=CLIENT, native_hook=create_hook())
+        with running_gateway(app) as (port, _):
+            before = self.mock.snapshot()
+            status, reply = send(port, [transcript(result="PRIVATE_LABEL")])
+            self.assertEqual(status, 200, reply[:240])
+            self.assertEqual(self.mock.snapshot()[0], before[0] + 1)
+            self.assertEqual(self.mock.last_body["messages"][-1]["content"], "[removed]")
+            checkpoint = self.probe.entered, self.mock.snapshot()
+            for marker, expected in (("INJECT_DLP", 400), ("DENY_NATIVE", 403)):
+                raw = transcript(result=marker)
+                cut = raw.index(marker.encode()) + len(marker) - 1
+                self.assertEqual(send(port, [raw[:cut], raw[cut:]])[0], expected)
+                self.assertEqual((self.probe.entered, self.mock.snapshot()), checkpoint)
+
     def test_deny_before_litellm_and_recheck_after_rewrite(self):
         before = self.mock.snapshot()
         entries = self.probe.entered

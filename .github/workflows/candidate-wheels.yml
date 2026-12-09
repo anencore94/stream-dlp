@@ -6,6 +6,8 @@ on:
     paths:
       - 'src/**'
       - 'bindings/python/**'
+      - 'bindings/hook-sdk/**'
+      - 'examples/private-policy/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'scripts/check-installed-scenarios.sh'
@@ -86,6 +88,12 @@ jobs:
           assert row["download_info"]["archive_info"]["hashes"]["sha256"] == hashlib.sha256(wheel.read_bytes()).hexdigest()
           PY
           scripts/check-installed-scenarios.sh "$py"
+      - name: Load a separately built private extension into the installed wheel
+        shell: bash
+        run: |
+          py="$RUNNER_TEMP/wheel/bin/python"
+          "$py" -I -m pip install --no-deps --config-settings=maturin.build-args=--locked ./examples/private-policy
+          "$py" -E -s integration/optional/test_native_hook.py -v
       - name: Rebuild and install the source distribution in isolation
         if: runner.os == 'macOS'
         shell: bash

@@ -10,13 +10,14 @@ For agents running on Kubernetes, see [kagent and Agent Substrate](integration/a
 
 | Where you can enforce policy | Start here |
 | --- | --- |
+| Private Rust checks and transforms | [Build a separate Rust hook](docs/native-hooks.md) · [Python vs Rust callback measurements](benchmarks/native-hooks.md) |
 | Python or Rust agent runtime | [Local tool checks](#try-a-coding-agent-locally) and [incremental Rust scans](#protect-an-excerpt-in-rust) |
 | LiteLLM proxy | [Install the pre-call hook](integration/gateways.md#litellm-in-process) or run the front proxy |
 | Bifrost HTTP gateway | [Run the front proxy](integration/gateways.md#start-the-front-proxy) with a scoped virtual key |
 | MCP tool service, kagent or Agent Substrate | [Service wrappers, network policy examples and Envoy processor](integration/agent-egress.md) |
 | Teams evaluating adoption | [Coverage, alternatives and gaps](docs/scope.md) · [Benchmark scorecard](benchmarks/SCORECARD.md) · [Automatic review](docs/review.md) |
 
-**Development preview.** The gateway CLI and shared JSON policy require Python `0.2.0.dev3`. The published Python `0.1.3` and Rust `0.1.1` releases cover earlier scanner APIs. Build the current checkout or use a tested private wheel. The CI builds do not publish to a registry.
+**Development preview.** This checkout builds Python `0.2.0.dev4` with support for separately installed Rust hooks. The published Python `0.1.3` and Rust `0.1.1` releases cover earlier scanner APIs. Build the current checkout or use a tested private wheel. The CI builds do not publish to a registry.
 
 For an existing gateway, set distinct `STREAM_DLP_CLIENT_TOKEN` and `STREAM_DLP_UPSTREAM_TOKEN` secrets. Run one command below after installing the extra. Clients use the exact configured model, the client token and base URL `http://127.0.0.1:8787/v1`. The example policy contains synthetic patterns.
 
@@ -47,7 +48,7 @@ The host controls tool permissions, sandboxing, destination policy and network a
 
 ## Try a coding agent locally
 
-The agent APIs are in the development checkout (Python `0.2.0.dev3`, Rust `0.2.0-dev.1`). Build the extension from this repository with Rust and Python 3.10+ in a virtual environment.
+The agent APIs are in the development checkout (Python `0.2.0.dev4`, Rust `0.2.0-dev.2`). Build the extension from this repository with Rust and Python 3.10+ in a virtual environment.
 
 ```sh
 python -m pip install ./bindings/python
@@ -162,6 +163,8 @@ Rust 1.85 or newer is required for the core. Run `cargo test --locked --release 
 
 | Usage scenario | Expected outcome | Executable test |
 | --- | --- | --- |
+| A Rust tool rewrites a label before returning a field. | An unchanged field stays borrowed. A replacement that matches the policy or protected index, exceeds limits or fails a private check cannot be released. | [Rust hook scenarios](tests/hooks.rs) |
+| A team installs a separate PyO3 policy and enables it before LiteLLM or Bifrost. | The mock receives the masked result. A newly introduced match or native veto adds zero provider bytes. A clean retry succeeds. | [Installed extension](integration/optional/test_native_hook.py) · [LiteLLM](integration/test_gateway.py) · [Bifrost](integration/optional/bifrost_runtime.py) |
 | A team uses a private rewrite to rename or mask a field, then checks permissions asynchronously. | Only the inspected snapshot is sent. Invalid rewrites, vetoes, failing checks and pending checks on disconnect add no upstream requests. | [Private hook cases](integration/test_gateway_protocols.py) · [Cancellation](integration/test_gateway_transport.py) |
 | An agent sends Responses or Messages tool history as JSON or SSE requests. | Clean requests reach a mock provider. Escaped arguments and final-chunk matches add zero provider connections and bytes through both gateways. | [LiteLLM](integration/test_gateway_litellm_protocols.py) · [Bifrost](integration/optional/bifrost_runtime.py) · [Formats](integration/test_protocols.py) |
 | An agent reviews files, a diff and test output in one session. | Measure protected turns missed and clean turns blocked. Keep counts of repeated exposure, denied dispatches and downstream bytes. | [Session tests](benchmarks/test_agent_sessions.py) · [Results](benchmarks/agent-sessions.md) |
@@ -214,6 +217,6 @@ Phases 1 and 2 are released. Phase 3 is in Python release candidate 0.1.4rc1. Ph
 | **2. Incremental Python API · released** | A Python producer feeds one field to `push()` as bytes arrive and calls `finish()` before allowing it. | [PyPI 0.1.3](https://pypi.org/project/stream-dlp/0.1.3/) passed seven streaming API tests on both macOS arm64 and Linux x86_64. Each live LiteLLM proxy forwarded the allowed request once and made zero provider POSTs for all five denied requests. [Verification run](https://github.com/anencore94/stream-dlp/actions/runs/44346823090) |
 | **3. Streaming Chat Completions · release candidate** | An ASGI gateway scans decoded message content during upload and releases allowed bytes to LiteLLM. | Chunk and escape parity, final-text rewrites, last-chunk denial and the clean control run against a live proxy. [Use and verification](integration/README.md#inspect-chat-completions-during-upload) · [Latency and memory results](benchmarks/results/README.md#chat-completions-request-ingestion) |
 | **4. Coding agent tools and protected code · development** | A runtime checks a tool dispatch and a file result. A gateway inspects a complete Chat Completions tool transcript. | [Executable scenarios](#feature-acceptance) cover direct checks and provider egress. [Labeled evaluation](benchmarks/results/README.md#coding-agent-file-reads) measures copied snippets, reformatting, boilerplate and renames. The [scripted session replay](benchmarks/agent-sessions.md) records false alarms and misses across file reads, diffs and tests. Evaluate representative private traces before rollout. |
-| **5. Agent platforms and protocols · development** | A kagent file reader uses guarded model and MCP origins. An optional Substrate processor checks HTTP headers. A shared policy guards [LiteLLM and Bifrost](integration/gateways.md). | [Loopback and schema tests](integration/agent-egress.md) cover the Go model client, stateless MCP and the header hook. Next verify cluster admission, network isolation, credential rotation, p95/p99 and memory under concurrent tool calls. The [protocol preview](docs/protocols.md) covers text and tool histories in Responses and Anthropic Messages. |
+| **5. Agent platforms and protocols · development** | A kagent file reader uses guarded model and MCP origins. An optional Substrate processor checks HTTP headers. A shared policy guards [LiteLLM and Bifrost](integration/gateways.md). | [Loopback and schema tests](integration/agent-egress.md) cover the Go model client, stateless MCP and the header hook. Next verify cluster admission, network isolation, credential rotation, p95/p99 and memory under concurrent tool calls. The [protocol preview](docs/protocols.md) covers text and tool histories in Responses and Anthropic Messages. [Private Rust hooks](docs/native-hooks.md) can rewrite and veto the complete body on all three routes. |
 | **6. Cross-turn signals · research** | A tool returns several short fragments that become sensitive together within one session. | Compare bounded summaries to a full transcript. Test tenant isolation, expiry, retries and eviction. Measure misses, false positives and bytes per session. |
 | **7. Selective escalation · research** | A local rule marks an ambiguous excerpt for the application's own heavier checker. | Compare against checking every field, include timeouts and verify the fallback with provider counts. Measure recall, escalation rate, tail latency and cost. |

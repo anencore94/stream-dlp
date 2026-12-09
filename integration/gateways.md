@@ -8,7 +8,7 @@ A coding agent reads a file, receives a tool result and sends a transcript to th
 | [LiteLLM front proxy](#start-the-front-proxy) | You need a restricted client route and want to reject ambiguous JSON before LiteLLM parses it. | Before LiteLLM. Keep the hook for any later edits. |
 | [Bifrost front proxy](#start-the-front-proxy) | You run the standard Bifrost HTTP binary and want to keep it unchanged. | Before Bifrost. Review any later plugins, context injection and routing separately. |
 
-The examples use development build `0.2.0.dev3`. Run commands from the repository root in an activated Python 3.10+ virtual environment with Rust installed, or replace the source path with a matching development wheel and extra. The public 0.1.3 package only supports the [earlier plain-text hook](README.md).
+The examples use development build `0.2.0.dev4`. Run commands from the repository root in an activated Python 3.10+ virtual environment with Rust installed, or replace the source path with a matching development wheel and extra. The public 0.1.3 package only supports the [earlier plain-text hook](README.md).
 
 ## One local policy
 
@@ -101,6 +101,8 @@ curl -sS http://127.0.0.1:8789/v1/messages -H 'Content-Type: application/json' \
 ```
 
 Replace `Read README` with `DEMO-123456` to verify a 400 and no additional upstream bytes. A team that needs private field mapping, redaction or an async approval check can use [Python hooks](../docs/private-hooks.md) on any of the three routes.
+
+Use [a private Rust extension](../docs/native-hooks.md) for synchronous byte transforms and final vetoes. Install it separately and pass `native_hook` to the Python factory. Existing Python hooks can run alongside it.
 
 ## Configure and verify a Chat client
 

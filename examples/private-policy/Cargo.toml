@@ -1,0 +1,15 @@
+[package]
+name = "private-policy"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[lib]
+name = "private_policy"
+crate-type = ["cdylib"]
+
+[dependencies]
+memchr = "2.8.3"
+pyo3 = { version = "=0.29.2", features = ["extension-module", "abi3-py310"] }
+stream-dlp-hook-sdk = { path = "../../bindings/hook-sdk" }

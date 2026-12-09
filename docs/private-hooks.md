@@ -9,6 +9,8 @@ A team has an existing alias for a prompt field, needs to remove an internal mar
 | Require an organization-specific decision | `create_gateway(allow_if=...)` | Return exactly `True` to allow or `False` to veto. A decision cannot override a built-in denial. |
 | Change headers, route tenants, inspect responses or enforce tool permissions | Your gateway, application or [tool wrapper](../integration/agent-egress.md) | The two hooks receive only the request body. One proxy instance serves one fixed route and credential pair. |
 
+To migrate one CPU-intensive rule while retaining Python, install a [separate Rust hook](native-hooks.md). The Python rewrite runs first. The Rust rewrite runs before final validation and the Rust veto runs before the Python veto. [Measurements](../benchmarks/native-hooks.md) include both clean and masked requests.
+
 ## Run a private Responses adapter
 
 Install the [gateway extra and credentials](../integration/gateways.md#start-the-front-proxy). Save as `private_gateway.py` in your deployment directory and copy the example policy there as `policy.json`. Run `python -m uvicorn private_gateway:app --host 127.0.0.1 --port 8787 --no-access-log`.

@@ -3,7 +3,7 @@ import asyncio
 import json
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import httpx
 from stream_dlp_adapter.gateway import create_gateway
@@ -109,6 +109,89 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await self.call(proto, payload(proto, "safe"),
                                                   rewrite=lambda _: replacement))[0], 400)
             self.assertEqual((await self.call(proto, payload(proto, "safe"), allow_if=lambda _: False))[0], 403)
+
+    async def test_native_hooks_receive_exact_bytes_and_cannot_override_denials(self):
+        for proto in PATHS:
+            data = payload(proto, "clean")
+            raw = json.dumps(data, indent=1).encode()
+            hook = Mock()
+            hook.rewrite.return_value = None
+            hook.allow.return_value = True
+            status, seen = await self.call(proto, raw, native_hook=hook)
+            self.assertEqual(status, 200)
+            self.assertEqual(seen[0].content, raw)
+            hook.rewrite.assert_called_once_with(proto, raw)
+            hook.allow.assert_called_once_with(proto, raw)
+
+            # A private transform can create a match, including via JSON escapes.
+            hook.reset_mock()
+            hook.rewrite.return_value = json.dumps(payload(proto, "DEMO-123456")).encode().replace(
+                b"DEMO", br"D\u0045MO")
+            check = Mock(return_value=True)
+            status, _ = await self.call(proto, raw, native_hook=hook, allow_if=check)
+            self.assertEqual(status, 400)
+            hook.allow.assert_not_called()
+            check.assert_not_called()
+
+    async def test_migrate_one_hook_at_a_time(self):
+        operations = []
+        snapshot = b'{ "model": "demo", "input": "[redacted]" }'
+
+        def normalize(data):
+            operations.append("normalize")
+            return {"model": "demo", "input": data["prompt"]}
+
+        def redact(protocol, raw):
+            operations.append("redact")
+            self.assertEqual(protocol, "responses")
+            self.assertEqual(json.loads(raw), {"model": "demo", "input": "private"})
+            return snapshot
+
+        def veto(_, raw):
+            operations.append("native_check")
+            self.assertEqual(raw, snapshot)
+            return True
+
+        async def check(data):
+            operations.append("python_check")
+            self.assertEqual(data, json.loads(snapshot))
+            data["input"] = "DEMO-123456"
+            return True
+
+        hook = Mock(rewrite=redact, allow=veto)
+        status, seen = await self.call("responses", {"prompt": "private"}, native_hook=hook,
+                                       rewrite=normalize, allow_if=check)
+        self.assertEqual(status, 200)
+        self.assertEqual(operations, ["normalize", "redact", "native_check", "python_check"])
+        self.assertEqual(seen[0].content, snapshot)
+        self.assertEqual(int(seen[0].headers["content-length"]), len(snapshot))
+
+    async def test_native_failures_never_reach_transport(self):
+        data = payload("responses", "safe")
+        hook = Mock()
+        for raw in (b'{"input":"ok","input":"shadow"}', b'[]', b'{"bad":NaN}', b'\xff'):
+            self.assertEqual((await self.call("responses", raw, native_hook=hook))[0], 400)
+        hook.rewrite.assert_not_called()
+        for value, expected in (
+            (b'{"model":"demo","model":"demo","input":"ok"}', 400),
+            (b'{"model":"wrong","input":"ok"}', 400), (b"{}", 400), (b"\xff", 400),
+            (b" " * 129, 413), (bytearray(b"{}"), 500), (True, 500),
+        ):
+            hook.rewrite.return_value = value
+            self.assertEqual((await self.call("responses", data, native_hook=hook,
+                                              max_body_bytes=128))[0], expected)
+        hook.allow.assert_not_called()
+        hook.rewrite.return_value = None
+        for decision, expected in ((False, 403), (1, 500), (None, 500)):
+            hook.allow.return_value = decision
+            check = Mock(return_value=True)
+            self.assertEqual((await self.call("responses", data, native_hook=hook, allow_if=check))[0], expected)
+            check.assert_not_called()
+        for stage in ("allow", "rewrite"):
+            getattr(hook, stage).side_effect = RuntimeError("DEMO-123456")
+            self.assertEqual((await self.call("responses", data, native_hook=hook))[0], 500)
+        with self.assertRaises(TypeError):
+            await self.call("responses", data, native_hook=object())
 
     async def test_invalid_private_hooks_fail_closed(self):
         def fail(_):

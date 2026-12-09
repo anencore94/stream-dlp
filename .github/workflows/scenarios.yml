@@ -41,6 +41,11 @@ jobs:
         with:
           python-version: '3.12'
       - run: cargo fmt --all -- --check
+      - name: Check the separate Rust hook SDK and sample extension
+        run: |
+          rustfmt --edition 2024 --check bindings/hook-sdk/src/lib.rs
+          cargo fmt --manifest-path examples/private-policy/Cargo.toml -- --check
+          cargo clippy --manifest-path examples/private-policy/Cargo.toml --locked --release -- -D warnings
       - run: cargo clippy --workspace --all-targets --release --locked -- -D warnings
       - name: Check Python code and replay benchmark tables
         run: |
@@ -67,7 +72,11 @@ jobs:
           python -I integration/test_gateway_transport.py -v
           python -I integration/test_gateway_protocols.py -v
           python -I integration/test_protocols.py -v
-          ./scripts/check-bifrost.sh python
+          python -m pip install --config-settings=maturin.build-args=--locked ./examples/private-policy
+          python -E -s integration/optional/test_native_hook.py -v
+          STREAM_DLP_TEST_NATIVE_HOOK=1 ./scripts/check-bifrost.sh python
+          python -I benchmarks/test_native_hooks.py
+          python -I benchmarks/native_hooks.py --requests 8
       - name: Replay labeled agent sessions and check admission
         run: |
           python -I benchmarks/test_agent_sessions.py

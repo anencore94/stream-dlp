@@ -27,6 +27,7 @@
 #![warn(missing_docs)]
 
 mod code;
+pub mod hooks;
 pub use code::{CodeIndex, CodeScan};
 
 use regex::bytes::{Regex, RegexBuilder};
@@ -70,6 +71,33 @@ pub struct Policy {
 enum Matcher {
     Multiple(Box<MultiRegex>),
     Separate(Vec<Regex>),
+}
+
+impl Matcher {
+    fn find(&self, bytes: &[u8], cursor: usize) -> Option<Hit> {
+        match self {
+            Matcher::Multiple(regex) => {
+                let m = regex.find(Input::new(bytes).range(cursor..))?;
+                Some(Hit {
+                    rule: m.pattern().as_usize(),
+                    start: m.start(),
+                    end: m.end(),
+                })
+            }
+            Matcher::Separate(rules) => rules
+                .iter()
+                .enumerate()
+                .filter_map(|(rule, regex)| {
+                    let m = regex.find_at(bytes, cursor)?;
+                    Some(Hit {
+                        rule,
+                        start: m.start(),
+                        end: m.end(),
+                    })
+                })
+                .min_by_key(|hit| (hit.start, hit.rule)),
+        }
+    }
 }
 
 impl Policy {
@@ -268,28 +296,11 @@ impl<'a> Scan<'a> {
     }
 
     fn inspect(&self, before: usize) -> Option<Hit> {
-        let hit = match &self.policy.as_ref().matcher {
-            Matcher::Multiple(regex) => {
-                let m = regex.find(Input::new(&self.window).range(self.cursor..))?;
-                Hit {
-                    rule: m.pattern().as_usize(),
-                    start: m.start(),
-                    end: m.end(),
-                }
-            }
-            Matcher::Separate(rules) => rules
-                .iter()
-                .enumerate()
-                .filter_map(|(rule, regex)| {
-                    let m = regex.find_at(&self.window, self.cursor)?;
-                    Some(Hit {
-                        rule,
-                        start: m.start(),
-                        end: m.end(),
-                    })
-                })
-                .min_by_key(|hit| (hit.start, hit.rule))?,
-        };
+        let hit = self
+            .policy
+            .as_ref()
+            .matcher
+            .find(&self.window, self.cursor)?;
         (hit.start < before).then(|| Hit {
             rule: hit.rule,
             start: self.base + hit.start,

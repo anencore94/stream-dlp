@@ -1,6 +1,6 @@
 [package]
 name = "stream-dlp"
-version = "0.2.0-dev.1"
+version = "0.2.0-dev.2"
 edition = "2024"
 rust-version = "1.85"
 description = "Inspect AI agent byte streams for protected code, bounded regexes and nearby keywords"
@@ -13,6 +13,7 @@ include = ["/src/**", "/tests/*.rs", "/examples/*.rs", "/Cargo.toml", "/Cargo.lo
 
 [workspace]
 members = ["bindings/python"]
+exclude = ["bindings/hook-sdk", "examples/private-policy"]
 default-members = ["."]
 
 [dependencies]

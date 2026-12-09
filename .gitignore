@@ -1,4 +1,6 @@
 /target/
+/examples/private-policy/target/
+/bindings/hook-sdk/target/
 /dist/
 *.so
 *.dylib

@@ -1,0 +1,10 @@
+[build-system]
+requires = ["maturin==1.16.0"]
+build-backend = "maturin"
+
+[project]
+name = "private-policy"
+version = "0.1.0"
+requires-python = ">=3.10"
+description = "Local example only. Build your own private Stream DLP hook."
+classifiers = ["Private :: Do Not Upload"]

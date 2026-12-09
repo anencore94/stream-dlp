@@ -7,6 +7,7 @@ provider connection and body-byte counts unchanged.
 """
 import http.client
 import json
+import os
 import secrets
 import socket
 import subprocess
@@ -269,11 +270,16 @@ def bifrost(binary, provider_port):
                     process.wait()
 
 
-@contextmanager
-def gateway(port, token, protocol):
+def gateway(port, token, protocol, *, native_hook=None):
     policy = AgentPolicy(Scanner([r"\bDEMO-[0-9]{6}\b"], []))
     app = create_gateway(policy, gateway="bifrost", base_url=f"http://{HOST}:{port}",
-                         model=PROTOCOLS[protocol][1], token=token, client_token=CLIENT_KEY, protocol=protocol)
+                         model=PROTOCOLS[protocol][1], token=token, client_token=CLIENT_KEY, protocol=protocol,
+                         native_hook=native_hook)
+    return running_gateway(app)
+
+
+@contextmanager
+def running_gateway(app):
     waiting = threading.Event()
 
     async def observed(scope, receive, send):
@@ -325,8 +331,31 @@ class BifrostTests(unittest.TestCase):
                             self.assertEqual(len(provider.bodies), start)
                             with gateway(port, token, protocol) as (front, waiting):
                                 self.exercise(provider, front, waiting, protocol)
+                            if os.getenv("STREAM_DLP_TEST_NATIVE_HOOK") == "1":
+                                from private_policy import create_hook
+
+                                with gateway(port, token, protocol, native_hook=create_hook()) as (front, _):
+                                    self.exercise_native(provider, front, protocol)
             finally:
                 provider.shutdown()
+
+    def exercise_native(self, provider, front, protocol):
+        path = PROTOCOLS[protocol][0]
+        start = len(provider.bodies)
+        status, _, reply = request(front, CLIENT_KEY, [transcript(protocol, "PRIVATE_LABEL")], path=path)
+        self.assertEqual(status, 200, reply[:240])
+        self.assertEqual(len(provider.bodies), start + 1)
+        delivered = json.dumps(provider.bodies[-1][1])
+        self.assertIn("[removed]", delivered)
+        self.assertNotIn("PRIVATE_LABEL", delivered)
+        before = provider.snapshot()
+        for marker, expected in (("INJECT_DLP", 400), ("DENY_NATIVE", 403)):
+            data = transcript(protocol, marker)
+            cut = data.index(marker.encode()) + len(marker) - 1
+            status, _, reply = request(front, CLIENT_KEY, [data[:cut], data[cut:]], path=path)
+            self.assertEqual(status, expected, reply[:240])
+            self.assertEqual(provider.snapshot(), before)
+        print(f"Bifrost {protocol} delivered the masked body. Both native denials added 0 provider bytes.")
 
     def exercise(self, provider, front, waiting, protocol):
         path, model = PROTOCOLS[protocol]

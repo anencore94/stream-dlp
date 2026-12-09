@@ -1,10 +1,11 @@
 """Gateway startup from a named policy in a trusted, local LiteLLM YAML file."""
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 
-from stream_dlp_adapter.litellm import StreamDlp, load_litellm_scanner
 import yaml
+from stream_dlp_adapter.agent import AgentPolicy
+from stream_dlp_adapter.litellm import StreamDlp, load_litellm_scanner
 
 
 class SharedConfigTests(unittest.TestCase):
@@ -43,6 +44,38 @@ class SharedConfigTests(unittest.TestCase):
         self.params["dlp_patterns"] = []
         with self.assertRaises(ValueError):
             self.load()
+
+    def test_local_references_are_snapshotted_at_startup_for_both_guards(self):
+        reference = self.path.with_name("protected.py")
+        reference.write_bytes(b"def quote(units):\n    return units * 135 + fixed_base_rate")
+        options = {"dlp_agent_mode": True, "dlp_code_files": [str(reference)], "dlp_code_width": 40,
+                   "dlp_patterns": [], "dlp_proximity": []}
+        self.params.update(options)
+        policy = self.load()
+        self.assertIsInstance(policy, AgentPolicy)
+        hook = StreamDlp(guardrail_name="outbound", **options)
+        reference.unlink()
+        for content, hit in (("def quote(units): return units*135+fixed_base_rate", True),
+                             ("def quote(units): return units*235+fixed_base_rate", False)):
+            data = {"messages": [{"role": "user", "content": content}]}
+            self.assertEqual(policy.inspect(data), hit)
+            self.assertEqual(hook.inspect(data), hit)
+        with self.assertRaises(ValueError):
+            self.load()
+
+    def test_bad_agent_settings_never_silently_disable_inspection(self):
+        for options in ({"dlp_agent_mode": "false"}, {"dlp_code_files": ["relative.py"]},
+                        {"dlp_agent_mode": True, "dlp_code_files": []},
+                        {"dlp_agent_mode": True, "dlp_code_width": 64},
+                        {"dlp_agent_mode": True, "dlp_code_files": ["relative.py"]},
+                        {"dlp_agent_mode": True, "dlp_code_files": [str(self.path)], "dlp_code_width": True},
+                        {"dlp_agent_mdoe": True}):
+            with self.subTest(options=options):
+                self.entry["litellm_params"] = {**self.params, **options}
+                with self.assertRaises(ValueError):
+                    self.load()
+                with self.assertRaises(ValueError):
+                    StreamDlp(guardrail_name="outbound", **options)
 
     def test_inconsistent_deployments_fail_at_startup(self):
         for changes in ({"guardrail": "other.Callback"}, {"mode": "during_call"}, {"default_on": False},

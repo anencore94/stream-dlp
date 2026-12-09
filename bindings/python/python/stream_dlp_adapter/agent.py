@@ -1,0 +1,206 @@
+"""Inspect a coding agent's function calls, tool results and Chat Completions history."""
+
+import json
+import math
+
+from ._chat_policy import UNSUPPORTED_FIELDS
+
+_UNSUPPORTED = (set(UNSUPPORTED_FIELDS) - {"tools", "tool_choice"}) | {
+    "attachments", "files", "images", "image_url", "audio", "input_audio",
+}
+_TEXT_FIELDS = {"role", "content", "name"}
+_MESSAGE_FIELDS = {
+    "system": _TEXT_FIELDS,
+    "developer": _TEXT_FIELDS,
+    "user": _TEXT_FIELDS,
+    "assistant": _TEXT_FIELDS | {"tool_calls"},
+    "tool": _TEXT_FIELDS | {"tool_call_id"},
+}
+_MAX_DEPTH = 32
+
+
+class _UnsupportedInput(ValueError):
+    """The caller must reject this payload at either agent boundary."""
+
+
+class _InvalidSyntax(_UnsupportedInput):
+    """Distinguish ordinary tool output from JSON with ambiguous contents."""
+
+
+def _unique_object(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise _UnsupportedInput("duplicate JSON key")
+    return obj
+
+
+def _finite_float(token):
+    number = float(token)
+    if not math.isfinite(number):
+        raise _UnsupportedInput("non-finite JSON number")
+    return number
+
+
+def _load_json(text):
+    try:
+        return json.loads(text, object_pairs_hook=_unique_object, parse_float=_finite_float,
+                          parse_constant=_finite_float)
+    except json.JSONDecodeError:
+        raise _InvalidSyntax("malformed JSON") from None
+    except (ValueError, RecursionError):
+        raise _UnsupportedInput("unsupported JSON value") from None
+
+
+def _json_strings(value, depth=0):
+    """Yield each decoded key and string value as a separate field."""
+    if depth > _MAX_DEPTH:
+        raise _UnsupportedInput("JSON nesting limit exceeded")
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, child in value.items():
+            if not isinstance(key, str):
+                raise _UnsupportedInput("expected string JSON keys")
+            yield key
+            yield from _json_strings(child, depth + 1)
+    elif isinstance(value, list):
+        for child in value:
+            yield from _json_strings(child, depth + 1)
+    elif isinstance(value, float):
+        if not math.isfinite(value):
+            raise _UnsupportedInput("non-finite JSON number")
+    elif value is not None and not isinstance(value, int):
+        raise _UnsupportedInput("unsupported JSON value")
+
+
+def _identifier(value):
+    if not isinstance(value, str) or not value.strip():
+        raise _UnsupportedInput("expected a name or call identifier")
+    return value
+
+
+def _call_fields(name, arguments):
+    yield _identifier(name)
+    if not isinstance(arguments, str):
+        raise _UnsupportedInput("expected JSON text for function arguments")
+    decoded = _load_json(arguments)
+    if not isinstance(decoded, dict):
+        raise _UnsupportedInput("expected a JSON object for function arguments")
+    yield arguments
+    yield from _json_strings(decoded)
+
+
+def _result_fields(content):
+    if not isinstance(content, str):
+        raise _UnsupportedInput("expected text tool output")
+    yield content
+    # Source files and compiler output can also begin with brackets or quotes.
+    if content.lstrip().startswith(("{", "[", '"')):
+        try:
+            decoded = _load_json(content)
+        except _InvalidSyntax:
+            return
+        yield from _json_strings(decoded)
+
+
+def _function(entry, *, call=False):
+    fields = {"type", "function", "id"} if call else {"type", "function"}
+    if not isinstance(entry, dict) or set(entry) != fields or entry["type"] != "function":
+        raise _UnsupportedInput("expected a function tool")
+    function = entry["function"]
+    if not isinstance(function, dict):
+        raise _UnsupportedInput("expected a function object")
+    _identifier(function.get("name"))
+    return function
+
+
+def _tool_fields(data):
+    tools = data.get("tools")
+    if tools is not None:
+        if not isinstance(tools, list):
+            raise _UnsupportedInput("expected a list of tools")
+        for tool in tools:
+            function = _function(tool)
+            if set(function) - {"name", "description", "parameters", "strict"}:
+                raise _UnsupportedInput("unsupported function definition")
+            if "description" in function and not isinstance(function["description"], str):
+                raise _UnsupportedInput("expected a text function description")
+            if "parameters" in function and not isinstance(function["parameters"], dict):
+                raise _UnsupportedInput("expected an object for function parameters")
+            if "strict" in function and not isinstance(function["strict"], bool):
+                raise _UnsupportedInput("expected a boolean strict setting")
+            yield from _json_strings(tool)
+    choice = data.get("tool_choice")
+    if choice is not None:
+        if choice not in ("none", "auto", "required") and set(_function(choice)) != {"name"}:
+            raise _UnsupportedInput("unsupported tool choice")
+        yield from _json_strings(choice)
+
+
+def _message_fields(message):
+    if not isinstance(message, dict):
+        raise _UnsupportedInput("expected a message object")
+    role = message.get("role")
+    if not isinstance(role, str) or role not in _MESSAGE_FIELDS or set(message) - _MESSAGE_FIELDS[role]:
+        raise _UnsupportedInput("unsupported message shape")
+    if "name" in message:
+        yield _identifier(message["name"])
+    content = message.get("content")
+    if role == "tool":
+        yield _identifier(message.get("tool_call_id"))
+        yield from _result_fields(content)
+        return
+    if "tool_calls" in message:
+        calls = message["tool_calls"]
+        if not isinstance(calls, list) or not calls:
+            raise _UnsupportedInput("expected a non-empty list of tool calls")
+        for call in calls:
+            function = _function(call, call=True)
+            if set(function) != {"name", "arguments"}:
+                raise _UnsupportedInput("unsupported function call")
+            yield _identifier(call["id"])
+            yield from _call_fields(function["name"], function["arguments"])
+        if content is None:
+            return
+    if not isinstance(content, str):
+        raise _UnsupportedInput("expected message text")
+    yield content
+
+
+class AgentPolicy:
+    """Check outbound agent fields locally. True blocks, False allows, ValueError rejects unsupported input."""
+
+    def __init__(self, scanner, *, code_index=None):
+        self.scanner = scanner
+        self.code_index = code_index
+
+    def _matches(self, fields):
+        for text in fields:
+            try:
+                chunks = [text.encode("utf-8")]
+            except UnicodeEncodeError:
+                raise _UnsupportedInput("invalid Unicode text") from None
+            if self.scanner.scan_chunks(chunks) is not None:
+                return True
+            if self.code_index is not None and self.code_index.scan_chunks(chunks) is not None:
+                return True
+        return False
+
+    def inspect_tool_call(self, name: str, arguments: str) -> bool:
+        """Inspect the function name and raw and decoded JSON arguments before dispatch."""
+        return self._matches(_call_fields(name, arguments))
+
+    def inspect_tool_result(self, content: str) -> bool:
+        """Inspect a tool's text output before adding it to model context."""
+        return self._matches(_result_fields(content))
+
+    def inspect(self, data: dict) -> bool:
+        """Inspect Chat Completions messages, function definitions and tool selection."""
+        if not isinstance(data, dict) or any(data.get(key) is not None for key in _UNSUPPORTED):
+            raise _UnsupportedInput("unsupported request field")
+        messages = data.get("messages")
+        if not isinstance(messages, list) or not messages:
+            raise _UnsupportedInput("expected chat messages")
+        if self._matches(_tool_fields(data)):
+            return True
+        return any(self._matches(_message_fields(message)) for message in messages)

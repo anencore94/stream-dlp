@@ -1,9 +1,13 @@
 # Stream DLP
 
-Stream DLP helps an application decide whether it can send a field to an external service. It scans byte chunks for bounded regular expressions and nearby keywords. Compile a policy once, share it across requests, and open a new scan for each field.
+Stream DLP is a local data loss prevention engine for AI agents. Its first users are teams running coding agents that read repositories, call tools and send selected context to external models. The Rust core and Python bindings let a runtime check bytes at the tool boundary. A gateway can enforce the same rules on the assembled request before the provider sees it.
+
+For example, an agent reads a file to debug a build. A public example can go into the next model request. If the tool returns a protected implementation with different indentation, the runtime can stop the upload and report the matching source number and byte range without logging the excerpt.
 
 ## Project goals
 
+- **Protect both sides of a tool call.** Check which arguments an agent is about to send to a tool and which results it is about to send to a model. Put the check before each outbound action. A gateway sees the transcript when the agent submits it. The runtime controls whether a tool actually runs.
+- **Keep source code local.** Build an index from operator-selected references. Check file reads, diffs and tool output locally, and return minimal evidence. Measure detection on copied excerpts, common boilerplate and modified code.
 - **Inspect data as it arrives.** Keep a bounded amount of input per active field. Splitting the same bytes differently must produce the same rule and byte range. A final hit lets the caller stop reading early.
 - **Run the same policy in Rust and Python.** Applications own their rules and can keep them private. The Rust core works directly on field bytes. Python callers can reuse it inside an existing callback. LiteLLM is the first integration where we test whether a blocked request reaches a provider.
 - **Make the cost of enforcement measurable.** Track throughput, latency, CPU per field and peak process memory as input length, rule complexity and concurrency change. Measure the Rust scan, Python call, gateway hook and HTTP round trip separately so an adopter can budget for the path they use.
@@ -12,9 +16,56 @@ Stream DLP helps an application decide whether it can send a field to an externa
 
 Applications own authentication, routing, policy authoring and the decision to release or retain a request. Migrating an organization's proprietary callbacks, operating a hosted inspection service and certifying regulatory compliance are outside this project. A clear scan means that the configured rules found no match in the inspected field.
 
-The current enforcement surface in LiteLLM is outbound, plain-text Chat Completions message content. Response/SSE filtering, redaction, images and audio are outside this roadmap. The released pre-call adapter scans decoded strings after request parsing. The source build also supports inspection while a Chat Completions body arrives. Code fingerprints, cross-turn signals and selective escalation are research proposals below.
+The host controls tool permissions, sandboxing, destination policy and network access. Stream DLP only sees data passed to it. General prompt-injection detection, semantic code equivalence, response/SSE filtering, redaction, images and audio are outside the current scope.
 
-## Install for Rust
+## Try a coding agent locally
+
+The agent APIs are in the development checkout (Python `0.2.0.dev1`, Rust `0.2.0-dev.1`). Build the extension from this repository with Rust and Python 3.10+ in a virtual environment.
+
+```sh
+python -m pip install ./bindings/python
+```
+
+An agent can run these checks without a proxy, provider credentials or a network service.
+
+```python
+from stream_dlp_native import CodeIndex, Scanner
+from stream_dlp_adapter.agent import AgentPolicy
+
+reference = b"def estimate_quota(units):\n    return units * 137 + 1234567"
+policy = AgentPolicy(
+    Scanner([r"\bDEMO-[0-9]{6}\b"], []),
+    code_index=CodeIndex([reference], width=48),
+)
+assert not policy.inspect_tool_call("read_file", '{"path":"README.md"}')
+assert policy.inspect_tool_call("upload", r'{"key":"DEMO-\u003123456"}')
+assert not policy.inspect_tool_result("All tests passed.")
+assert policy.inspect_tool_result("def estimate_quota(units):\n\treturn units*137+1234567")
+```
+
+A match returns `True`. Stop before invoking the tool or appending the result. Reject unsupported input on `ValueError`. Check the final serialized arguments after any rewrite. For a long file, feed bytes through `CodeIndex.scan().push()` on a single session and call `finish()` before forwarding. See the [Python examples](bindings/python/README.md#guard-a-tool-call-and-its-result) and [gateway configuration](integration/README.md#coding-agent-transcripts).
+
+### Protect an excerpt in Rust
+
+Use the checkout as a path dependency for this example.
+
+```rust
+use stream_dlp::CodeIndex;
+
+fn main() -> Result<(), stream_dlp::PolicyError> {
+    let file = b"def estimate_quota(units):\n    return units * 137 + 1234567";
+    let index = CodeIndex::compile(&[file], 48)?;
+    let mut result = index.scan();
+    result.push(b"def estimate_quota(units):\n\treturn ");
+    result.push(b"units*137+1234567");
+    assert_eq!(result.finish().unwrap().rule, 0);
+    Ok(())
+}
+```
+
+The index compares contiguous windows after removing ASCII whitespace, including whitespace inside comments and string literals. It verifies candidate fingerprints against the normalized source held in memory. A match reports the source index and original byte range. Common imports can match multiple projects. Renames, other edits and excerpts shorter than the chosen width can evade detection. Select distinctive references and evaluate the width against your own allowed and restricted samples.
+
+## Install the released Rust scanner
 
 The Rust crate uses the MIT license. For registry installations of version 0.1.1, use `stream-dlp = "0.1.1"` in `[dependencies]`.
 
@@ -52,9 +103,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 | Keyword pair | Two whole ASCII words in either order. The gap counts intervening bytes, including punctuation and newlines. |
 | Policy | Up to 128 rules. Each regex source can contain at most 4,096 bytes. Unsupported expressions fail at policy construction. |
 
+The development `CodeIndex` accepts 32–1,024 non-whitespace bytes per window (Python default 64) and at most 1 MiB of raw reference files in total. Each file must supply at least one window. The table uses up to 16 MiB plus normalized source storage and slice descriptors. Each scan stores one window and its offsets.
+
 ## Use with LiteLLM
 
-The Python wheel includes the Rust scanner and a LiteLLM pre-call adapter. Install the wheel in the proxy's Python environment. For each plain Chat Completions message, the adapter scans the decoded content as UTF-8 before the provider call. Place it after any hook that rewrites text. Tool calls, multipart content, other API routes, response streaming, and state across turns are outside this integration's inspection scope.
+The Python wheel includes the Rust scanner and a LiteLLM pre-call adapter. Install the wheel in the proxy's Python environment. For each plain Chat Completions message, the adapter scans the decoded content as UTF-8 before the provider call. Place it after any hook that rewrites text. The public adapter rejects tool calls and multipart content. For function tools, build from source and enable [agent mode](integration/README.md#coding-agent-transcripts). Other API routes, output streams and cross-turn state remain outside this integration's coverage.
 
 Install the LiteLLM extra into the proxy environment.
 
@@ -68,7 +121,9 @@ The [streaming ingress](integration/README.md#inspect-chat-completions-during-up
 
 ## Performance and verification
 
-The checked-in benchmark uses a single live LiteLLM worker with randomized no-op, per-rule and combined-matcher arms. For 64 KiB of synthetic text with no keyword candidates and 64 rules, median incremental hook time was 475 µs with per-rule scans and 19 µs with a combined search. Both backends use Rust. Candidate density and proximity distance affect the result.
+The [agent benchmark](benchmarks/results/README.md#coding-agent-file-reads) compares code detection with exact matching and measures the incremental cost of checking clean tool results.
+
+The original hook benchmark uses a single live LiteLLM worker with randomized no-op, per-rule and combined-matcher arms. For 64 KiB of synthetic text with no keyword candidates and 64 rules, median incremental hook time was 475 µs with per-rule scans and 19 µs with a combined search. Both backends use Rust. Candidate density and proximity distance affect the result.
 
 Rust 1.85 or newer is required for the core. Run `cargo test --locked --release -p stream-dlp` for byte-boundary and rule-priority checks. The repository includes the [benchmark commands](benchmarks/README.md) and [raw measurements](benchmarks/results/README.md), including the cost of Python `push()` at different chunk sizes.
 
@@ -78,6 +133,9 @@ Rust 1.85 or newer is required for the core. Run `cargo test --locked --release 
 
 | Usage scenario | Expected outcome | Executable test |
 | --- | --- | --- |
+| A coding agent passes escaped JSON arguments to a remote tool, then considers the returned file for the next model request. | Matching or malformed arguments prevent dispatch. A matching result stays out of model context. Clean calls and results pass. | [Runtime checks](integration/test_agent.py) |
+| A developer indexes a protected function locally and a tool returns an excerpt with different indentation. | Every split reports the same source and original byte range. Different source files and separate tool results never join. | [Rust](tests/code.rs) · [Python](integration/test_code.py) |
+| A Chat Completions agent submits a tool definition, previous arguments and a file result. The last byte completes a protected excerpt. | Clean transcripts arrive intact. A match in a schema, argument or result adds zero provider bytes. A later rewrite is checked again. | [Live agent proxy](integration/test_agent_wire.py) · [YAML](integration/test_litellm_config.py) · [Ambiguous bodies](integration/test_ingress_asgi.py) |
 | A Rust service receives a demo identifier split between two buffers, or the near miss `DEMO-123456x`. | Every split of the identifier gives the same rule and byte range. The near miss stays clear. | [`every_single_split_and_bytewise_agree`](tests/chunks.rs) |
 | A policy specifies the words `account` and `transfer` with a three-byte gap. The field contains `transfer / account` in reverse order or the near miss `accounting transfer`. | The reversed pair matches bytes `[0, 18)`. A word embedded in `accounting` stays clear. | [`every_single_split_and_bytewise_agree`](tests/chunks.rs) |
 | Several rules can match near a scanner-window boundary. | The earliest start wins, then declaration order. The combined matcher and reference matcher return the same rule and offsets. | [`combined_matcher_preserves_reference_rule_order_and_offsets`](tests/chunks.rs) |
@@ -102,13 +160,14 @@ To run it locally, put Rust and Python 3.12 on your PATH. Set `STREAM_DLP_TEST_P
 
 ## Roadmap
 
-Phases 1 and 2 are released. Phase 3 is in Python release candidate 0.1.4rc1. Phases 4–6 are research proposals. Research phases evaluate signals on labeled data. The application decides which signals warrant a block or further inspection.
+Phases 1 and 2 are released. Phase 3 is in Python release candidate 0.1.4rc1. Phase 4 is a development preview for coding agents. Its first release gate is a reproducible agent run with clean, blocked and unsupported tool inputs on both supported platforms. Later phases are proposals.
 
 | Phase and status | Use case | Completion evidence |
 | --- | --- | --- |
 | **1. Single-field inspection · released** | A Rust service or Python callback checks a field for bounded patterns and nearby words. A LiteLLM operator enables the same rules before provider egress. | Rust `0.1.1` and Python `0.1.2` install from public registries. Split-match tests pass and the installed PyPI adapter has demonstrated one provider call on allow and zero on deny. |
 | **2. Incremental Python API · released** | A Python producer feeds one field to `push()` as bytes arrive and calls `finish()` before allowing it. | [PyPI 0.1.3](https://pypi.org/project/stream-dlp/0.1.3/) passed seven streaming API tests on both macOS arm64 and Linux x86_64. Each live LiteLLM proxy forwarded the allowed request once and made zero provider POSTs for all five denied requests. [Verification run](https://github.com/anencore94/stream-dlp/actions/runs/44346823090) |
 | **3. Streaming Chat Completions · release candidate** | An ASGI gateway scans decoded message content during upload and releases allowed bytes to LiteLLM. | Chunk and escape parity, final-text rewrites, last-chunk denial and the clean control run against a live proxy. [Use and verification](integration/README.md#inspect-chat-completions-during-upload) · [Latency and memory results](benchmarks/results/README.md#chat-completions-request-ingestion) |
-| **4. Local code fingerprints · research** | An operator builds a local index to recognize excerpts of protected source after small formatting edits. | On labeled synthetic excerpts and unrelated boilerplate, compare a fingerprint prototype with exact matching. Report precision, recall, scan latency and index memory before choosing an algorithm or adding a public API. |
-| **5. Cross-turn signals · research** | Two individually allowed turns combine to match a caller-defined sensitive-data policy in one session. | Compare bounded session summaries against a full-transcript reference. Exercise different tenants, expiry, evictions and retried turns. Report missed detections, false positives and bytes of state per session. |
-| **6. Selective escalation · research** | A caller sends an uncertain case to its own heavier checker and holds the outbound request until a verdict arrives. | Compare with running that checker on every case. Measure missed detections, escalation rate, tail latency and cost. Exercise timeouts and verify the configured fallback through provider-call counts. |
+| **4. Coding agent tools and protected code · development** | A runtime checks a tool dispatch and a file result. A gateway inspects a complete Chat Completions tool transcript. | [Executable scenarios](#feature-acceptance) cover direct checks and provider egress. [Labeled evaluation](benchmarks/results/README.md#coding-agent-file-reads) measures copied snippets, reformatting, boilerplate and renames. Before release, replay varied multi-file agent sessions, quantify false alarms and verify packaged builds. |
+| **5. More agent protocols · planned** | The same file and tool arguments travel through Responses, Anthropic Messages and MCP clients. | Use one corpus across adapters. Verify field extraction and duplicate keys, incremental JSON decoding, cancellation and zero downstream bytes on denial. Track p95/p99 and memory per active tool call. |
+| **6. Cross-turn signals · research** | A tool returns several short fragments that become sensitive together within one session. | Compare bounded summaries to a full transcript. Test tenant isolation, expiry, retries and eviction. Measure misses, false positives and bytes per session. |
+| **7. Selective escalation · research** | A local rule marks an ambiguous excerpt for the application's own heavier checker. | Compare against checking every field, include timeouts and verify the fallback with provider counts. Measure recall, escalation rate, tail latency and cost. |

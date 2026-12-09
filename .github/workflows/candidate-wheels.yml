@@ -57,8 +57,10 @@ jobs:
           "$py" -I -m pip install --no-deps dist/candidate/*.whl
           "$py" -I integration/test_stream.py -v
           "$py" -I integration/test_chat_decoder.py -v
+          "$py" -I integration/test_code.py -v
+          "$py" -I integration/test_agent.py -v
           wheels=("$GITHUB_WORKSPACE"/dist/candidate/*.whl)
-          "$py" -I -m pip install -q "${wheels[0]}[litellm]" 'litellm[proxy]==1.110.0'
+          "$py" -I -m pip install -q "${wheels[0]}[litellm]" 'litellm[proxy]==1.113.0'
           scripts/check-installed-scenarios.sh "$py"
       - name: Exercise the installed wheel with LiteLLM
         shell: bash
@@ -66,7 +68,7 @@ jobs:
           python -m venv "$RUNNER_TEMP/wheel"
           py="$RUNNER_TEMP/wheel/bin/python"
           wheels=("$GITHUB_WORKSPACE"/dist/candidate/*.whl)
-          "$py" -I -m pip install -q --report "$RUNNER_TEMP/install.json" "${wheels[0]}[litellm]" 'litellm[proxy]==1.110.0'
+          "$py" -I -m pip install -q --report "$RUNNER_TEMP/install.json" "${wheels[0]}[litellm]" 'litellm[proxy]==1.113.0'
           "$py" -I - "${wheels[0]}" "$RUNNER_TEMP/install.json" <<'PY'
           import hashlib, json, pathlib, sys
           wheel, report = map(pathlib.Path, sys.argv[1:])
@@ -86,6 +88,8 @@ jobs:
           "$py" -I -m pip install --no-deps --no-cache-dir --config-settings=maturin.build-args=--locked "${source_archive[0]}"
           "$py" -I "$GITHUB_WORKSPACE/integration/test_stream.py" -v
           "$py" -I "$GITHUB_WORKSPACE/integration/test_chat_decoder.py" -v
+          "$py" -I "$GITHUB_WORKSPACE/integration/test_code.py" -v
+          "$py" -I "$GITHUB_WORKSPACE/integration/test_agent.py" -v
           "$py" -I "$GITHUB_WORKSPACE/integration/test_ingress_asgi.py" -v
       - name: Retain tested distributions
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

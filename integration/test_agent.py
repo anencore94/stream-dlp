@@ -1,0 +1,165 @@
+"""A coding agent returns file contents to a model after a function call."""
+
+import copy
+import unittest
+
+from stream_dlp_adapter._chat_policy import inspect_messages
+from stream_dlp_adapter.agent import AgentPolicy, _load_json
+from stream_dlp_native import CodeIndex, Scanner
+
+
+def transcript():
+    return {
+        "model": "demo",
+        "tools": [{"type": "function", "function": {
+            "name": "read_file", "description": "Read a workspace file",
+            "parameters": {"type": "object", "properties": {"path": {"type": "string"}},
+                           "required": ["path"], "additionalProperties": False},
+            "strict": True,
+        }}],
+        "tool_choice": {"type": "function", "function": {"name": "read_file"}},
+        "messages": [
+            {"role": "developer", "content": "Review the project."},
+            {"role": "user", "content": "Read the module."},
+            {"role": "assistant", "content": None, "tool_calls": [{
+                "type": "function", "id": "call_1",
+                "function": {"name": "read_file", "arguments": '{"path":"src/main.rs"}'},
+            }]},
+            {"role": "tool", "tool_call_id": "call_1", "content": "fn main() {} // DEMO-123456x"},
+        ],
+    }
+
+
+class AgentPolicyTests(unittest.TestCase):
+    def setUp(self):
+        self.scanner = Scanner([r"\bDEMO-[0-9]{6}\b"], [("account", "transfer", 4)])
+        self.policy = AgentPolicy(self.scanner)
+        self.data = transcript()
+        self.call = self.data["messages"][2]["tool_calls"][0]
+        self.result = self.data["messages"][-1]
+
+    def test_round_trip_is_opt_in_and_preserves_input(self):
+        original = copy.deepcopy(self.data)
+        self.assertFalse(self.policy.inspect(self.data))
+        self.assertEqual(self.data, original)
+        with self.assertRaises(ValueError):
+            inspect_messages(self.data, self.scanner)
+        self.result["content"] = "fn main() {} // DEMO-123456"
+        self.assertTrue(self.policy.inspect(self.data))
+
+    def test_check_arguments_before_invoking_a_remote_tool(self):
+        self.assertFalse(self.policy.inspect_tool_call("read_file", '{"path":"src/main.rs"}'))
+        self.assertTrue(self.policy.inspect_tool_call("read_file", r'{"path":"DEMO-\u003123456"}'))
+        self.assertTrue(self.policy.inspect_tool_call("DEMO-123456", "{}"))
+        for args in ({"path": "file"}, '{"path":', '{"path":1,"path":2}'):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                self.policy.inspect_tool_call("read_file", args)
+
+    def test_runtime_guards_both_external_actions(self):
+        calls, model_context = [], []
+
+        def step(arguments, tool_output):
+            if self.policy.inspect_tool_call("read_file", arguments):
+                return
+            calls.append(arguments)
+            if self.policy.inspect_tool_result(tool_output):
+                return
+            model_context.append(tool_output)
+
+        step(r'{"path":"DEMO-\u003123456"}', "unreachable")
+        with self.assertRaises(ValueError):
+            step('{"path":', "unreachable")
+        self.assertEqual(calls, [])
+        step('{"path":"build.log"}', "DEMO-123456")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(model_context, [])
+        step('{"path":"public.log"}', "All tests passed.")
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(model_context, ["All tests passed."])
+
+    def test_check_output_before_appending_it_to_model_context(self):
+        self.assertFalse(self.policy.inspect_tool_result("fn main() {} // DEMO-123456x"))
+        self.assertTrue(self.policy.inspect_tool_result("fn main() {} // DEMO-123456"))
+        self.assertTrue(self.policy.inspect_tool_result(r'[{"line":"D\u0045MO-123456"}]'))
+        with self.assertRaises(ValueError):
+            self.policy.inspect_tool_result('{"line":"a","line":"b"}')
+        with self.assertRaises(ValueError):
+            self.policy.inspect_tool_result(b"unparsed file")
+
+    def test_scans_raw_and_decoded_arguments_and_tool_output(self):
+        for field, key in ((self.call["function"], "arguments"), (self.result, "content")):
+            clean = field[key]
+            for text in (r'{"path":[{"file":"D\u0045MO-123456"}]}',
+                         r'{"params":{"D\u0045MO-123456":1}}',
+                         r'{"note":"account\ntransfer"}'):
+                with self.subTest(key=key, text=text):
+                    field[key] = text
+                    self.assertTrue(self.policy.inspect(self.data))
+            raw_only = AgentPolicy(Scanner([r'"cwd":"release/cache"'], []))
+            self.assertFalse(raw_only.inspect(self.data))
+            field[key] = '{"cwd":"release/cache"}'
+            self.assertTrue(raw_only.inspect(self.data))
+            field[key] = clean
+        self.result["content"] = r'["ok",{"nested":"DEMO-\u003123456"}]'
+        self.assertTrue(self.policy.inspect(self.data))
+
+    def test_tool_definitions_keys_choices_and_identifiers(self):
+        secret = "DEMO-123456"
+        function = self.data["tools"][0]["function"]
+        for obj, key in ((function, "description"), (function, "name"),
+                         (self.data["tool_choice"]["function"], "name"),
+                         (self.result, "tool_call_id"), (self.call, "id"),
+                         (self.call["function"], "name"), (self.data["messages"][1], "content")):
+            clean = obj[key]
+            obj[key] = secret
+            with self.subTest(key=key):
+                self.assertTrue(self.policy.inspect(self.data))
+            obj[key] = clean
+        function["parameters"]["properties"][secret] = {"type": "string"}
+        self.assertTrue(self.policy.inspect(self.data))
+
+    def test_code_policy_checks_each_decoded_field_independently(self):
+        source = b"return unit_price * count - private_discount"
+        index = CodeIndex([source], width=len(source.replace(b" ", b"")))
+        policy = AgentPolicy(self.scanner, code_index=index)
+        self.data["messages"][1]["content"] = "return unit_price * count"
+        self.result["content"] = "- private_discount"
+        self.assertFalse(policy.inspect(self.data))
+        self.result["content"] = r'{"code":"return unit_price\u002acount-private_discount"}'
+        self.assertTrue(policy.inspect_tool_call("upload", self.result["content"]))
+        self.assertTrue(policy.inspect_tool_result(self.result["content"]))
+        self.assertTrue(policy.inspect(self.data))
+        self.result["content"] = "DEMO-123456"
+        self.assertTrue(policy.inspect(self.data))
+
+    def test_invalid_arguments_or_ambiguous_json_are_rejected_without_content(self):
+        for text in ('{"private":', '["private"]', '{"private":0,"private":1}',
+                     r'{"private":0,"priv\u0061te":1}', '{"private":"\ud800"}',
+                     '{"private":NaN}', '{"private":1e400}', '{"private":' + '[' * 40 + ']' * 40 + '}'):
+            self.call["function"]["arguments"] = text
+            with self.subTest(text=text), self.assertRaises(ValueError) as error:
+                self.policy.inspect(self.data)
+            self.assertNotIn("private", str(error.exception))
+        for text in ('{"messages":[],"messages":[]}', '{"x":Infinity}', '{"x":1e400}', '[' * 2000):
+            with self.subTest(text=text[:40]), self.assertRaises(ValueError):
+                _load_json(text)
+
+    def test_unsupported_shapes_fail_closed(self):
+        for changes in ({"messages": []}, {"tools": [{"type": "web_search"}]},
+                        {"tool_choice": {"type": "custom"}}, {"functions": [{}]},
+                        {"files": [{"file_id": "abc"}]}, {"images": ["image-data"]},
+                        {"response_format": {"type": "json_object"}}, {"tools": "bad"}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                self.policy.inspect({**self.data, **changes})
+        for message in ({"content": "no role"}, {"role": "unknown", "content": "text"},
+                        {"role": "user", "content": [{"type": "image_url"}]},
+                        {"role": "user", "content": "ok", "file": "secret"},
+                        {"role": "tool", "content": "unidentified"},
+                        {"role": "assistant", "content": None, "tool_calls": []},
+                        {"role": "assistant", "tool_calls": [{"type": "custom"}]}):
+            with self.subTest(message=message), self.assertRaises(ValueError):
+                self.policy.inspect({"messages": [message]})
+
+
+if __name__ == "__main__":
+    unittest.main()

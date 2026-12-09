@@ -1,24 +1,70 @@
-"""Pre-call policy enforcement for plain-text LiteLLM Chat Completions."""
+"""Pre-call policy enforcement for text and opt-in agent transcripts."""
 
 from pathlib import Path
 
 import yaml
 from litellm.exceptions import GuardrailRaisedException
 from litellm.integrations.custom_guardrail import CustomGuardrail
-from stream_dlp_native import Scanner
+from stream_dlp_native import CodeIndex, Scanner
 
-from ._chat_policy import DEFAULT_PATTERNS, DEFAULT_PROXIMITY, SCANNER, UNSUPPORTED_FIELDS, inspect_messages
+from ._chat_policy import (
+    DEFAULT_PATTERNS,
+    DEFAULT_PROXIMITY,
+    SCANNER as SCANNER,
+    UNSUPPORTED_FIELDS as UNSUPPORTED_FIELDS,
+    inspect_messages,
+)
+from .agent import AgentPolicy
 
 
-def _compile_rules(patterns, proximity):
+def _load_code_index(files, width):
+    if not isinstance(files, list) or not files:
+        raise ValueError("dlp_code_files must be a non-empty list of absolute paths")
+    if type(width) is not int or not 32 <= width <= 1024:
+        raise ValueError("dlp_code_width must be an integer from 32 to 1024")
+    remaining = 1024 * 1024
+    sources = []
+    for name in files:
+        if not isinstance(name, str) or not Path(name).is_absolute():
+            raise ValueError("expected an absolute reference file path")
+        try:
+            path = Path(name)
+            if not path.is_file():
+                raise ValueError("expected a regular reference file")
+            with path.open("rb") as file:
+                source = file.read(remaining + 1)
+        except OSError:
+            raise ValueError("could not read a reference file") from None
+        remaining -= len(source)
+        if remaining < 0:
+            raise ValueError("code references exceed 1 MiB")
+        sources.append(source)
+    return CodeIndex(sources, width=width)
+
+
+def _compile_rules(params):
+    allowed = {"dlp_patterns", "dlp_proximity", "dlp_agent_mode", "dlp_code_files", "dlp_code_width"}
+    if any(key.startswith("dlp_") and key not in allowed for key in params if isinstance(key, str)):
+        raise ValueError("unknown StreamDlp rule setting")
+    agent = params.get("dlp_agent_mode", False)
+    if not isinstance(agent, bool):
+        raise ValueError("dlp_agent_mode must be a boolean")
+    code_index = None
+    if "dlp_code_files" in params or "dlp_code_width" in params:
+        if not agent:
+            raise ValueError("code references require dlp_agent_mode")
+        code_index = _load_code_index(params.get("dlp_code_files"), params.get("dlp_code_width", 64))
+    patterns = params.get("dlp_patterns")
+    proximity = params.get("dlp_proximity")
     patterns = DEFAULT_PATTERNS if patterns is None else patterns
     proximity = DEFAULT_PROXIMITY if proximity is None else proximity
-    if not patterns and not proximity:
+    if not patterns and not proximity and code_index is None:
         raise ValueError("at least one DLP rule is required")
-    return Scanner(patterns, [tuple(rule) for rule in proximity])
+    scanner = Scanner(patterns, [tuple(rule) for rule in proximity])
+    return AgentPolicy(scanner, code_index=code_index) if agent else scanner
 
 
-def load_litellm_scanner(path, *, guardrail_name="stream-dlp") -> Scanner:
+def load_litellm_scanner(path, *, guardrail_name="stream-dlp") -> Scanner | AgentPolicy:
     """Compile a named, default-on pre-call policy from a single LiteLLM YAML file.
 
     Each load takes a snapshot. Use literal rules in the selected guardrail and
@@ -47,9 +93,6 @@ def load_litellm_scanner(path, *, guardrail_name="stream-dlp") -> Scanner:
         raise ValueError("the selected guardrail must enable pre_call and set default_on to true")
     patterns = params.get("dlp_patterns")
     proximity = params.get("dlp_proximity")
-    if any(key.startswith("dlp_") and key not in {"dlp_patterns", "dlp_proximity"}
-           for key in params if isinstance(key, str)):
-        raise ValueError("unknown StreamDlp rule setting")
     # LiteLLM can resolve settings through a secret manager at startup. An
     # independently started ingress can share the exact policy only from literals.
     if patterns is not None and (
@@ -64,15 +107,18 @@ def load_litellm_scanner(path, *, guardrail_name="stream-dlp") -> Scanner:
                or type(row[2]) is not int for row in proximity)
     ):
         raise ValueError("dlp_proximity must be a list of [literal word, literal word, integer gap]")
-    return _compile_rules(patterns, proximity)
+    return _compile_rules(params)
 
 
 class StreamDlp(CustomGuardrail):
-    def __init__(self, *, dlp_patterns=None, dlp_proximity=None, **kwargs):
+    def __init__(self, **kwargs):
+        policy = {name: kwargs.pop(name) for name in list(kwargs) if name.startswith("dlp_")}
         super().__init__(**kwargs)
-        self.scanner = _compile_rules(dlp_patterns, dlp_proximity)
+        self.scanner = _compile_rules(policy)
 
     def inspect(self, data):
+        if isinstance(self.scanner, AgentPolicy):
+            return self.scanner.inspect(data)
         return inspect_messages(data, self.scanner)
 
     async def async_pre_call_hook(self, user_api_key_dict, cache, data, call_type):

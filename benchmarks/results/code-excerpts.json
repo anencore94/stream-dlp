@@ -1,0 +1,371 @@
+{
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "python": "3.12.11",
+  "version": "0.2.0.dev1",
+  "extension_sha256": "7a00d6b7308aa82e421191d844aed32ff8a97e393c6bf55c7f1da348fc81fc4b",
+  "source_bytes": 51664,
+  "files": 256,
+  "chunk_bytes": 4096,
+  "results": [
+    {
+      "width": 48,
+      "index_bytes": 570832,
+      "scores": {
+        "raw": {
+          "precision": 0.6667,
+          "recall": 0.5
+        },
+        "normalized": {
+          "precision": 0.75,
+          "recall": 0.75
+        }
+      },
+      "by_category": {
+        "verbatim": {
+          "protected": true,
+          "cases": 16,
+          "raw": 16,
+          "normalized": 16
+        },
+        "reformatted": {
+          "protected": true,
+          "cases": 16,
+          "raw": 0,
+          "normalized": 16
+        },
+        "partial": {
+          "protected": true,
+          "cases": 16,
+          "raw": 16,
+          "normalized": 16
+        },
+        "renamed": {
+          "protected": true,
+          "cases": 16,
+          "raw": 0,
+          "normalized": 0
+        },
+        "unrelated": {
+          "protected": false,
+          "cases": 16,
+          "raw": 0,
+          "normalized": 0
+        },
+        "shared_imports": {
+          "protected": false,
+          "cases": 16,
+          "raw": 16,
+          "normalized": 16
+        }
+      },
+      "clean_output": [
+        {
+          "bytes": 1024,
+          "scans_per_arm": 100,
+          "streamed_code": {
+            "p50_us": 4.46,
+            "p95_us": 4.62,
+            "cpu_us_per_scan": 4.74,
+            "mib_per_second": 218.69
+          },
+          "rules": {
+            "p50_us": 0.83,
+            "p95_us": 0.92,
+            "cpu_us_per_scan": 1.09,
+            "mib_per_second": 1174.2
+          },
+          "rules_and_code": {
+            "p50_us": 5.17,
+            "p95_us": 5.42,
+            "cpu_us_per_scan": 5.71,
+            "mib_per_second": 187.11
+          }
+        },
+        {
+          "bytes": 65536,
+          "scans_per_arm": 100,
+          "streamed_code": {
+            "p50_us": 269.75,
+            "p95_us": 328.92,
+            "cpu_us_per_scan": 272.87,
+            "mib_per_second": 222.0
+          },
+          "rules": {
+            "p50_us": 13.65,
+            "p95_us": 17.12,
+            "cpu_us_per_scan": 13.97,
+            "mib_per_second": 4581.68
+          },
+          "rules_and_code": {
+            "p50_us": 281.48,
+            "p95_us": 313.75,
+            "cpu_us_per_scan": 283.09,
+            "mib_per_second": 218.71
+          }
+        },
+        {
+          "bytes": 1048576,
+          "scans_per_arm": 100,
+          "streamed_code": {
+            "p50_us": 4449.56,
+            "p95_us": 5248.54,
+            "cpu_us_per_scan": 4466.53,
+            "mib_per_second": 220.27
+          },
+          "rules": {
+            "p50_us": 168.73,
+            "p95_us": 211.58,
+            "cpu_us_per_scan": 173.62,
+            "mib_per_second": 5604.65
+          },
+          "rules_and_code": {
+            "p50_us": 4629.56,
+            "p95_us": 5208.71,
+            "cpu_us_per_scan": 4624.65,
+            "mib_per_second": 212.84
+          }
+        }
+      ]
+    },
+    {
+      "width": 64,
+      "index_bytes": 570832,
+      "scores": {
+        "raw": {
+          "precision": 1.0,
+          "recall": 0.5
+        },
+        "normalized": {
+          "precision": 1.0,
+          "recall": 0.75
+        }
+      },
+      "by_category": {
+        "verbatim": {
+          "protected": true,
+          "cases": 16,
+          "raw": 16,
+          "normalized": 16
+        },
+        "reformatted": {
+          "protected": true,
+          "cases": 16,
+          "raw": 0,
+          "normalized": 16
+        },
+        "partial": {
+          "protected": true,
+          "cases": 16,
+          "raw": 16,
+          "normalized": 16
+        },
+        "renamed": {
+          "protected": true,
+          "cases": 16,
+          "raw": 0,
+          "normalized": 0
+        },
+        "unrelated": {
+          "protected": false,
+          "cases": 16,
+          "raw": 0,
+          "normalized": 0
+        },
+        "shared_imports": {
+          "protected": false,
+          "cases": 16,
+          "raw": 0,
+          "normalized": 0
+        }
+      },
+      "clean_output": [
+        {
+          "bytes": 1024,
+          "scans_per_arm": 100,
+          "streamed_code": {
+            "p50_us": 4.25,
+            "p95_us": 5.62,
+            "cpu_us_per_scan": 4.7,
+            "mib_per_second": 223.15
+          },
+          "rules": {
+            "p50_us": 0.79,
+            "p95_us": 1.0,
+            "cpu_us_per_scan": 1.27,
+            "mib_per_second": 1205.1
+          },
+          "rules_and_code": {
+            "p50_us": 4.94,
+            "p95_us": 6.54,
+            "cpu_us_per_scan": 5.38,
+            "mib_per_second": 189.73
+          }
+        },
+        {
+          "bytes": 65536,
+          "scans_per_arm": 100,
+          "streamed_code": {
+            "p50_us": 262.08,
+            "p95_us": 276.92,
+            "cpu_us_per_scan": 264.48,
+            "mib_per_second": 236.41
+          },
+          "rules": {
+            "p50_us": 12.06,
+            "p95_us": 14.71,
+            "cpu_us_per_scan": 13.02,
+            "mib_per_second": 4899.55
+          },
+          "rules_and_code": {
+            "p50_us": 274.23,
+            "p95_us": 294.04,
+            "cpu_us_per_scan": 276.44,
+            "mib_per_second": 226.5
+          }
+        },
+        {
+          "bytes": 1048576,
+          "scans_per_arm": 100,
+          "streamed_code": {
+            "p50_us": 4290.5,
+            "p95_us": 4412.92,
+            "cpu_us_per_scan": 4273.66,
+            "mib_per_second": 233.19
+          },
+          "rules": {
+            "p50_us": 156.75,
+            "p95_us": 177.25,
+            "cpu_us_per_scan": 159.87,
+            "mib_per_second": 6239.15
+          },
+          "rules_and_code": {
+            "p50_us": 4415.1,
+            "p95_us": 4656.58,
+            "cpu_us_per_scan": 4406.71,
+            "mib_per_second": 226.27
+          }
+        }
+      ]
+    },
+    {
+      "width": 96,
+      "index_bytes": 570832,
+      "scores": {
+        "raw": {
+          "precision": 1.0,
+          "recall": 0.25
+        },
+        "normalized": {
+          "precision": 1.0,
+          "recall": 0.5
+        }
+      },
+      "by_category": {
+        "verbatim": {
+          "protected": true,
+          "cases": 16,
+          "raw": 16,
+          "normalized": 16
+        },
+        "reformatted": {
+          "protected": true,
+          "cases": 16,
+          "raw": 0,
+          "normalized": 16
+        },
+        "partial": {
+          "protected": true,
+          "cases": 16,
+          "raw": 0,
+          "normalized": 0
+        },
+        "renamed": {
+          "protected": true,
+          "cases": 16,
+          "raw": 0,
+          "normalized": 0
+        },
+        "unrelated": {
+          "protected": false,
+          "cases": 16,
+          "raw": 0,
+          "normalized": 0
+        },
+        "shared_imports": {
+          "protected": false,
+          "cases": 16,
+          "raw": 0,
+          "normalized": 0
+        }
+      },
+      "clean_output": [
+        {
+          "bytes": 1024,
+          "scans_per_arm": 100,
+          "streamed_code": {
+            "p50_us": 3.75,
+            "p95_us": 3.92,
+            "cpu_us_per_scan": 4.14,
+            "mib_per_second": 257.5
+          },
+          "rules": {
+            "p50_us": 0.79,
+            "p95_us": 0.83,
+            "cpu_us_per_scan": 1.06,
+            "mib_per_second": 1228.41
+          },
+          "rules_and_code": {
+            "p50_us": 4.38,
+            "p95_us": 4.58,
+            "cpu_us_per_scan": 4.87,
+            "mib_per_second": 219.84
+          }
+        },
+        {
+          "bytes": 65536,
+          "scans_per_arm": 100,
+          "streamed_code": {
+            "p50_us": 229.42,
+            "p95_us": 242.25,
+            "cpu_us_per_scan": 230.9,
+            "mib_per_second": 270.97
+          },
+          "rules": {
+            "p50_us": 11.65,
+            "p95_us": 14.79,
+            "cpu_us_per_scan": 12.75,
+            "mib_per_second": 5035.4
+          },
+          "rules_and_code": {
+            "p50_us": 240.35,
+            "p95_us": 254.08,
+            "cpu_us_per_scan": 242.3,
+            "mib_per_second": 258.3
+          }
+        },
+        {
+          "bytes": 1048576,
+          "scans_per_arm": 100,
+          "streamed_code": {
+            "p50_us": 3755.06,
+            "p95_us": 3980.62,
+            "cpu_us_per_scan": 3764.09,
+            "mib_per_second": 265.16
+          },
+          "rules": {
+            "p50_us": 153.98,
+            "p95_us": 182.08,
+            "cpu_us_per_scan": 158.2,
+            "mib_per_second": 6335.96
+          },
+          "rules_and_code": {
+            "p50_us": 3866.23,
+            "p95_us": 4116.96,
+            "cpu_us_per_scan": 3890.4,
+            "mib_per_second": 254.91
+          }
+        }
+      ]
+    }
+  ]
+}

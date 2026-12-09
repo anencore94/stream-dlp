@@ -85,13 +85,15 @@ class GatewayProbe:
 
 
 @contextmanager
-def live_gateway(*, spool_thresholds=None, track_uploads=True, admission_limits=None):
+def live_gateway(*, spool_thresholds=None, track_uploads=True, admission_limits=None, policy_settings=None):
     with TemporaryDirectory(prefix="stream-dlp-wire-") as tmp, WireMock() as mock, socket.socket() as sock:
         config = Path(tmp) / "config.yaml"
         make_config(config, mock.server_port)
         fixture = Path(__file__).parent / "fixtures" / "chat_rewrite.py"
         shutil.copy(fixture, Path(tmp) / fixture.name)
         settings = yaml.safe_load(config.read_text())
+        if policy_settings:
+            settings["guardrails"][0]["litellm_params"].update(policy_settings)
         # LiteLLM schedules a provider GET /v1/models at startup. Keep the wire
         # mock dedicated to the requests whose connections and bytes we measure.
         settings["general_settings"]["disable_model_info_refresh"] = True

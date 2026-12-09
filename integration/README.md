@@ -27,7 +27,31 @@ python bindings/python/generate_licenses.py
 
 Use [litellm.example.yaml](litellm.example.yaml) as a starting configuration. Set `LITELLM_MASTER_KEY` and `OPENAI_API_KEY` in the proxy environment or configure your own provider. Start the proxy with `litellm --config /path/to/litellm.example.yaml`. Configure your rule set through `dlp_patterns` and `dlp_proximity`. Each proximity row is `[first keyword, second keyword, maximum gap in bytes]`. The example patterns are for demonstrating configuration.
 
-The adapter scans UTF-8 encoded string content from plain-text Chat Completions messages. It rejects unsupported message shapes and known extra payload fields such as tools, structured response schemas and prediction data. Input extraction is limited to the listed surface. Verify that your proxy loads the guardrail and that blocked requests never reach the provider in your deployment configuration. LiteLLM can skip a guardrail that fails to initialize, so include a deny case in your deployment check. Changes made by later callbacks require an egress check after those modifications.
+By default the adapter scans UTF-8 encoded string content from plain-text Chat Completions messages. It rejects unsupported message shapes and known extra payload fields such as tools, structured response schemas and prediction data. Input extraction is limited to the listed surface. Verify that your proxy loads the guardrail and that blocked requests never reach the provider in your deployment configuration. LiteLLM can skip a guardrail that fails to initialize, so include a deny case in your deployment check. Changes made by later callbacks require an egress check after those modifications.
+
+## Coding agent transcripts
+
+The development build adds an opt-in policy for coding agents that send function calls and tool outputs to a model. From the repository root, install `python -m pip install './bindings/python[litellm]' 'litellm[proxy]==1.113.0'` in a virtual environment. Replace the guardrail section of the example config with the following block. Set the absolute file path to a local source file with at least 64 non-whitespace bytes, or omit both code options for regex and proximity checks alone.
+
+```yaml
+guardrails:
+  - guardrail_name: stream-dlp
+    litellm_params:
+      guardrail: stream_dlp_adapter.litellm.StreamDlp
+      mode: pre_call
+      default_on: true
+      dlp_agent_mode: true
+      dlp_patterns: ['\bDEMO-[0-9]{6}\b']
+      dlp_proximity: [[account, transfer, 12]]
+      dlp_code_files: [/srv/policy/protected.py]
+      dlp_code_width: 64
+```
+
+Use the [ASGI launcher below](#inspect-chat-completions-during-upload) with this configuration. The loader returns an `AgentPolicy` for agent mode. Both guards snapshot the local files and rules at startup. Restart both after changes. Set `dlp_patterns: []` and `dlp_proximity: []` to use just the code index. Keep the hook after any callback that edits provider-bound text.
+
+The agent mode holds and parses the full UTF-8 request before the downstream app runs. The incremental Rust decoder below covers the default plain-text mode. Agent mode validates the message roles, text content, function definitions and schemas, selected tool, call IDs, names, raw arguments and decoded argument strings, and text results. JSON containers in tool results receive a second check of decoded string values and keys. The policy rejects duplicate keys in the held envelope, malformed arguments, non-finite JSON numbers and unsupported shapes. Nested tool data has a 32-level traversal limit. Separate fields never form one match. Routing metadata, tool execution itself and unsubmitted local files are outside this gateway check. To prevent a remote tool call, [check the arguments in the runtime first](../bindings/python/README.md#guard-a-tool-call-and-its-result).
+
+The [live agent scenario](test_agent_wire.py) submits a synthetic `read_file` transcript through LiteLLM. A clean file reaches the provider. A rule hit in a definition, escaped argument or result returns HTTP 400. A protected excerpt completed in the last chunk adds zero provider connections and bytes with memory and disk spooling. A later callback that introduces a match is blocked by the final pre-call guard. [Settings tests](test_litellm_config.py) · [Agent API tests](test_agent.py)
 
 ## Verify a release from PyPI
 
@@ -94,7 +118,7 @@ For the 1 MiB allow-heavy workload, compare HTTP latency and gateway RSS at 1, 4
 
 **Rewriting text.** Pass a synchronous `rewrite(data) -> dict` to `ChatDlpIngress` to run a trusted transform after upload. The gate serializes the replacement, inspects that snapshot, and forwards it only on allow. A transform that adds a match blocks. A transform that removes it can pass. If the replacement contains a lone Unicode surrogate or a non-finite number, serialization fails and the gate returns HTTP 400 before handoff. Without an in-gate rewrite, a matching original request stops before downstream transforms can run. Keep the final pre-call hook after any later callback that can modify provider-bound text. The live scenario exercises both rewrite directions and a later LiteLLM rewrite.
 
-**Reproduce the checks.** Run `./scripts/check-scenarios.sh` with Rust and CPython 3.12. The decoder suite compares generated envelopes to Python, and the wire test runs a real LiteLLM 1.110.0 proxy. Its mock counts body bytes while a request is still incomplete. The client pauses before sending the final matching digits. The test checks zero upstream connections and bytes before and after denial, plus a same-size allowed control. [Wire test](test_chat_ingress.py) · [Latency and memory measurements](../benchmarks/results/README.md#chat-completions-request-ingestion)
+**Reproduce the checks.** Run `./scripts/check-scenarios.sh` with Rust and CPython 3.12. The decoder suite compares generated envelopes to Python, and the development wire tests run a real LiteLLM 1.113.0 proxy. Its mock counts body bytes while a request is still incomplete. The client pauses before sending the final matching digits. The test checks zero upstream connections and bytes before and after denial, plus a same-size allowed control. [Wire test](test_chat_ingress.py) · [Latency and memory measurements](../benchmarks/results/README.md#chat-completions-request-ingestion)
 
 ## Verify a candidate without a checkout
 

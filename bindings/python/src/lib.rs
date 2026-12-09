@@ -6,7 +6,7 @@ use pyo3::{
     types::{PyBytes, PyBytesMethods},
 };
 use std::sync::Arc;
-use stream_dlp::{Hit, Policy, Scan};
+use stream_dlp::{CodeIndex as NativeIndex, CodeScan, Hit, Policy, Scan};
 
 type HitTuple = (usize, usize, usize);
 
@@ -43,7 +43,7 @@ impl Scanner {
 
     /// Start an independent, incremental scan for one field.
     fn scan(&self) -> FieldScan {
-        FieldScan(Some(self.0.scan_shared()))
+        FieldScan(Some(ActiveScan::Rules(self.0.scan_shared())))
     }
 
     /// Inspect a plain-text Chat Completions JSON envelope as bytes arrive.
@@ -52,22 +52,82 @@ impl Scanner {
     }
 
     fn scan_chunks(&self, py: Python<'_>, chunks: Vec<Bound<'_, PyBytes>>) -> Option<HitTuple> {
-        let chunks: Vec<_> = chunks.iter().map(|chunk| chunk.as_bytes()).collect();
-        py.detach(|| {
-            let mut scan = self.0.scan();
-            for chunk in chunks {
-                if scan.push(chunk).is_some() {
-                    break;
-                }
-            }
-            scan.finish().map(hit_tuple)
-        })
+        inspect_chunks(py, ActiveScan::Rules(self.0.scan()), chunks)
     }
 }
 
-/// Incremental scan for a single field. Create one with Scanner.scan().
+/// Local, immutable reference index for whitespace-insensitive code excerpts.
+#[pyclass(frozen, module = "stream_dlp_native")]
+struct CodeIndex(Arc<NativeIndex>);
+
+#[pymethods]
+impl CodeIndex {
+    #[new]
+    #[pyo3(signature = (sources, *, width = 64))]
+    fn new(py: Python<'_>, sources: Vec<Bound<'_, PyBytes>>, width: usize) -> PyResult<Self> {
+        let sources: Vec<_> = sources.iter().map(|s| s.as_bytes()).collect();
+        py.detach(|| NativeIndex::compile(&sources, width))
+            .map(|index| Self(Arc::new(index)))
+            .map_err(|err| PyValueError::new_err(err.to_string()))
+    }
+
+    /// Heap storage owned by the index, excluding active scans and allocator overhead.
+    #[getter]
+    fn index_bytes(&self) -> usize {
+        self.0.index_bytes()
+    }
+
+    /// Start a fresh code scan for one file or tool result.
+    fn scan(&self) -> FieldScan {
+        FieldScan(Some(ActiveScan::Code(self.0.scan_shared())))
+    }
+
+    /// Return (source_index, start_byte, exclusive_end_byte) or None.
+    fn scan_chunks(&self, py: Python<'_>, chunks: Vec<Bound<'_, PyBytes>>) -> Option<HitTuple> {
+        inspect_chunks(py, ActiveScan::Code(self.0.scan()), chunks)
+    }
+}
+
+enum ActiveScan<'a> {
+    Rules(Scan<'a>),
+    Code(CodeScan<'a>),
+}
+
+impl ActiveScan<'_> {
+    fn push(&mut self, bytes: &[u8]) -> Option<Hit> {
+        match self {
+            Self::Rules(scan) => scan.push(bytes),
+            Self::Code(scan) => scan.push(bytes),
+        }
+    }
+
+    fn finish(self) -> Option<Hit> {
+        match self {
+            Self::Rules(scan) => scan.finish(),
+            Self::Code(scan) => scan.finish(),
+        }
+    }
+}
+
+fn inspect_chunks(
+    py: Python<'_>,
+    mut scan: ActiveScan<'_>,
+    chunks: Vec<Bound<'_, PyBytes>>,
+) -> Option<HitTuple> {
+    let chunks: Vec<_> = chunks.iter().map(|chunk| chunk.as_bytes()).collect();
+    py.detach(move || {
+        for chunk in chunks {
+            if scan.push(chunk).is_some() {
+                break;
+            }
+        }
+        scan.finish().map(hit_tuple)
+    })
+}
+
+/// Incremental scan for one field from Scanner.scan() or CodeIndex.scan().
 #[pyclass(name = "Scan", module = "stream_dlp_native")]
-struct FieldScan(Option<Scan<'static>>);
+struct FieldScan(Option<ActiveScan<'static>>);
 
 #[pymethods]
 impl FieldScan {
@@ -114,6 +174,7 @@ fn finished_scan() -> PyErr {
 #[pymodule]
 fn stream_dlp_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Scanner>()?;
+    module.add_class::<CodeIndex>()?;
     module.add_class::<FieldScan>()?;
     module.add_class::<ChatStream>()
 }

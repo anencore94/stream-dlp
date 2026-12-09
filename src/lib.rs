@@ -1,4 +1,6 @@
-//! Inspect a byte stream for bounded regex matches and nearby keywords.
+//! Inspect agent data for bounded regex matches, nearby keywords and protected code.
+//! Use [`CodeIndex`] to detect excerpts from a local reference corpus as a
+//! file-reading tool emits bytes. Keep the result local until the verdict.
 //!
 //! Compile a [`Policy`] once and create a fresh [`Scan`] for each logical field.
 //! Split a single field into chunks at any byte offset. The scanner preserves
@@ -24,6 +26,9 @@
 
 #![warn(missing_docs)]
 
+mod code;
+pub use code::{CodeIndex, CodeScan};
+
 use regex::bytes::{Regex, RegexBuilder};
 use regex_automata::{Input, meta::Regex as MultiRegex, util::syntax};
 use regex_syntax::{ParserBuilder, hir::Look};
@@ -37,7 +42,7 @@ const MAX_PATTERN_BYTES: usize = 4096;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 /// The earliest hit, breaking ties by rule index.
 pub struct Hit {
-    /// Zero-based rule index, with regex rules followed by proximity rules.
+    /// Zero-based rule index (regex then proximity), or source index for [`CodeIndex`].
     pub rule: usize,
     /// Inclusive byte offset from the start of this field.
     pub start: usize,

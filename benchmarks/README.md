@@ -2,6 +2,19 @@
 
 Run the commands below from the repository root. The checked-in results describe synthetic fixtures on one host. See the [results and host configuration](results/README.md).
 
+## Coding agent file reads
+
+Use the development wheel or build the base package from the checkout in a fresh virtual environment.
+
+```sh
+python -m pip install ./bindings/python
+python -I benchmarks/code_excerpts.py > code-excerpts.json
+```
+
+The [driver](code_excerpts.py) generates 256 synthetic source files locally. It compares any matching raw window against any matching normalized window at the same numeric width. Raw windows count whitespace. The 96 labeled outcomes cover copies, whitespace edits, partial copies, identifier renames, unrelated code and shared imports. Repeated template variants help expose boundaries. They provide no estimate of production prevalence.
+
+The timed workload is clean test output at 1 KiB, 64 KiB and 1 MiB. One arm feeds 4 KiB chunks into a code scan. Two others call `AgentPolicy.inspect_tool_result` on the same decoded string, using a regex and keyword pair with and without a code index. Each cell has five warm-ups and 100 measured calls in shuffled order. Time includes Python calls and finalization. Throughput uses per-arm active time. CPU is process time, and `index_bytes` counts only the Rust table, normalized sources and their descriptors. [Results](results/README.md#coding-agent-file-reads)
+
 ## Reproduce
 
 Use Rust stable with Edition 2024 support and a Python environment with the target LiteLLM checkout's proxy dependencies and its own native extension built.

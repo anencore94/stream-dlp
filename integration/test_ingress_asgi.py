@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import AsyncMock, Mock, call, patch
 
 from stream_dlp_adapter.ingress import ChatDlpIngress
+from stream_dlp_adapter.agent import AgentPolicy
 from stream_dlp_adapter._chat_policy import inspect_messages
 from stream_dlp_native import Scanner
 
@@ -45,6 +46,16 @@ async def exchange(chunks, *, method="POST", path="/v1/chat/completions", kind="
 
 
 class IngressAsgiTests(unittest.IsolatedAsyncioTestCase):
+    async def test_agent_policy_rejects_ambiguous_or_unrecognized_envelopes(self):
+        policy = AgentPolicy(SCANNER)
+        for raw in (b'{"messages":[{"role":"unknown","content":"safe"}]}',
+                    b'{"messages":[{"role":"user","content":"WHEEL-123456","content":"safe"}]}',
+                    b'{"messages":[{"role":"tool","content":"missing id"}]}'):
+            admitted, responses = await exchange([raw[:7], raw[7:]], scanner=policy)
+            self.assertFalse(admitted)
+            self.assertEqual(responses[0]["status"], 400)
+            self.assertNotIn(b"WHEEL-123456", responses[1]["body"])
+
     async def test_fallback_matches_parsed_policy_and_preserves_bytes(self):
         fixtures = [
             (br'{"messages":[{"content":"WHEEL-123456","con\u0074ent":"safe"}]}', "allow"),

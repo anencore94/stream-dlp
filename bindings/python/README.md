@@ -1,13 +1,13 @@
 # Stream DLP
 
-Stream DLP scans byte chunks for bounded regular expressions and nearby keywords. The Python package brings the Rust scanner into your application or a LiteLLM pre-call guardrail. It requires CPython 3.10 or later. Wheels are available for macOS arm64 and Linux x86_64 with glibc. Building from source requires a compatible Rust toolchain. The macOS wheel targets Apple Silicon on macOS 11 or later. The Linux wheel targets x86_64 with glibc 2.17 or later.
+Stream DLP checks AI agent tool arguments and results locally before they leave your runtime. It scans bytes for bounded regular expressions, nearby keywords and excerpts of protected source code. The optional LiteLLM adapter checks the assembled Chat Completions request. It requires CPython 3.10 or later. Wheels are available for macOS arm64 and Linux x86_64 with glibc. Building from source requires a compatible Rust toolchain. The macOS wheel targets Apple Silicon on macOS 11 or later. The Linux wheel targets x86_64 with glibc 2.17 or later.
 
 ## Scan bytes in Python
 
-For this candidate, place the wheel for your platform in a directory named `wheels`. Install it in a Python virtual environment. The public 0.1.3 release also supports the field-scanning examples below.
+For the development build, place the wheel for your platform in a directory named `wheels`. Install it in a Python virtual environment. The public 0.1.3 release supports regex and proximity scanning. Agent and code APIs require the development build.
 
 ```sh
-python -m pip install --find-links ./wheels 'stream-dlp==0.1.4rc1'
+python -m pip install --find-links ./wheels 'stream-dlp==0.2.0.dev1'
 ```
 
 ```python
@@ -42,18 +42,60 @@ assert inspect_field(scanner, [b"demo-", b"123456!"]) == (0, 0, 11)
 
 Each field owns its scan state and keeps the compiled policy alive. A hit from `push()` is final. A `None` from `push()` is provisional. A small field can yield its first hit at `finish()`. Wait for that final check before allowing the field. Calling `finish()` closes the session, and later calls on it raise `RuntimeError`. Use a separate session for each independent field. Byte offsets start at zero for each.
 
-### Inspect an incoming Chat Completions request
+## Guard a tool call and its result
 
-Version 0.1.4rc1 includes `stream_dlp_adapter.ingress.ChatDlpIngress(app, scanner)`. It scans UTF-8 message text as the JSON arrives, then replays an allowed request after the final decision. When the incremental decoder encounters duplicate keys or additional fields, the middleware applies the parsed policy to the held body. A disconnected upload is discarded.
+A coding agent can check a proposed tool call before dispatch and check the output before inserting it into a prompt. This example runs locally with the base wheel.
+
+```python
+from stream_dlp_adapter.agent import AgentPolicy
+from stream_dlp_native import CodeIndex, Scanner
+
+source = b"def estimate_quota(units):\n    return units * 137 + 1234567"
+index = CodeIndex([source], width=48)
+policy = AgentPolicy(Scanner([r"\bDEMO-[0-9]{6}\b"], []), code_index=index)
+
+def checked_call(dispatch, name, arguments):
+    if policy.inspect_tool_call(name, arguments):
+        raise PermissionError("blocked tool arguments")
+    result = dispatch(name, arguments)
+    if policy.inspect_tool_result(result):
+        raise PermissionError("blocked tool output")
+    return result
+
+def read_example(name, arguments):
+    return "Build completed successfully."
+
+assert checked_call(read_example, "read_file", '{"path":"build.log"}') == "Build completed successfully."
+assert policy.inspect_tool_call("upload", r'{"key":"DEMO-\u003123456"}')
+assert policy.inspect_tool_result("def estimate_quota(units): return units*137+1234567")
+```
+
+Only release the returned value after both checks succeed. Each method returns `True` on a match. Unsupported inputs raise `ValueError` and must stop dispatch or forwarding. Pass a JSON object string as arguments and a string as the result. The inspector checks raw text and the decoded strings and keys of JSON containers. A text result can be source code, compiler output or a JSON document. For a full Chat Completions dictionary, call `policy.inspect(request)` before sending.
+
+For a file arriving in chunks, check the contents locally with one fresh session per file.
+
+```python
+scan = index.scan()
+scan.push(b"def estimate_quota(units):\n")
+scan.push(b"\treturn units*137+1234567")
+source_id, start, end = scan.finish()
+assert source_id == 0 and start == 0
+```
+
+The code index keeps normalized references in local memory and checks candidates against the original normalized bytes. It counts contiguous, case-sensitive bytes after removing ASCII whitespace everywhere, including inside literals. `width` defaults to 64 and accepts 32 to 1,024. The input references together can occupy 1 MiB and each must contain at least one normalized window. `index.index_bytes` reports heap bytes for the table, normalized sources and their descriptors. A match returns the source's position in the input list and the byte range in the original result. A copied common header can trigger a match. Renaming identifiers or changing punctuation may remove every matching window.
+
+## Inspect an incoming Chat Completions request
+
+The plain-text gateway uses `stream_dlp_adapter.ingress.ChatDlpIngress(app, scanner)`. It scans UTF-8 message text as the JSON arrives, then replays an allowed request after the final decision. When the incremental decoder encounters duplicate keys or additional fields, the middleware applies the parsed policy to the held body. A disconnected upload is discarded.
 
 A caller building its own gateway can open a `scanner.chat_stream()` session and `push(bytes)` for each incoming chunk. At end of body, `finish()` returns `"allow"`, `"match"` or `"defer"`. Hold all outbound body bytes until the final decision. A `"defer"` result requires decoding the whole request and applying the parsed policy before forwarding. Use a fresh session per request.
 
 ## Block matching prompts before a LiteLLM provider call
 
-Install the adapter extra in the proxy's Python environment. The release-candidate integration tests use LiteLLM 1.110.0.
+Install the adapter extra in the proxy's Python environment. The development scenario suite uses LiteLLM 1.113.0.
 
 ```sh
-python -m pip install --find-links ./wheels 'stream-dlp[litellm]==0.1.4rc1'
+python -m pip install --find-links ./wheels 'stream-dlp[litellm]==0.2.0.dev1'
 ```
 
 Save this as `litellm.yaml`.
@@ -82,6 +124,8 @@ litellm_settings:
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
 ```
+
+For a coding agent, add `dlp_agent_mode: true` under the guardrail's `litellm_params`. To detect protected code, add `dlp_code_files` as a list of absolute local paths and optionally set `dlp_code_width`. Select the same reference files on every worker. The agent policy inspects the held JSON after upload, including function definitions, function call arguments and text tool results. The resulting policy can be passed directly to `ChatDlpIngress`.
 
 Save this as `gateway.py`. Both layers compile the named policy from the same config file. Replace the synthetic rules in that file with your own. Restart both layers after changing the policy.
 
@@ -120,7 +164,7 @@ Each `dlp_proximity` row is `[first keyword, second keyword, maximum gap in byte
 
 ## Inspection scope
 
-The LiteLLM adapter checks UTF-8 encoded string content in plain-text Chat Completions messages. It rejects unsupported message shapes and known extra payloads such as tools, structured response schemas and prediction data. Other routes, response inspection, and matches across messages or turns fall outside its coverage. Policies should run after callbacks that rewrite provider-bound message text.
+By default the LiteLLM adapter checks UTF-8 message content and rejects tool payloads. Agent mode accepts Chat Completions function tools, including their schemas, calls and string results. Both modes reject unsupported message shapes such as image parts, structured response schemas and prediction data. Routing metadata, other API routes, response streams and matches across messages or turns fall outside coverage. Policies should run after callbacks that rewrite provider-bound message text.
 
 Verify a deny case when deploying. LiteLLM can continue starting when custom guardrail initialization fails, so check both that the proxy loaded the guardrail and that denied requests stay out of the provider. The example rules use synthetic values.
 

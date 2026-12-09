@@ -19,5 +19,5 @@ python="$stage/venv/bin/python"
 cd "$stage"
 PIP_CONFIG_FILE=/dev/null "$python" -I -m pip --isolated --require-virtualenv install \
     --config-settings=maturin.build-args=--locked \
-    "$root/bindings/python[litellm]" 'litellm[proxy]==1.110.0'
+    "$root/bindings/python[litellm]" 'litellm[proxy]==1.113.0'
 "$root/scripts/check-installed-scenarios.sh" "$python"

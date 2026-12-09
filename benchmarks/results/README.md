@@ -162,3 +162,27 @@ The release-candidate source build ran on Apple M2 with LiteLLM 1.110.0 and CPyt
 Each value includes the full loopback exchange, JSON decoding, inspection and provider response. The workload uses one local gateway worker and one mock provider. The configured concurrency limit equals the highest tested client count. The wire tests separately exercise HTTP 413 and 429 and assert zero provider bytes.
 
 [Run 1](ingress-limits-rc1.json) · [Run 2](ingress-limits-rc1-repeat.json) · [Reproduce](../README.md#measure-admission-checks-on-allowed-uploads)
+
+## Coding agent file reads
+
+The development wheel `0.2.0.dev1` ran on Apple M2, macOS arm64 and Python 3.12.11. The 256 synthetic reference files occupied 51,664 bytes. The index used 570,832 heap bytes at each tested width. Its hash table rounds capacity up to a power of two. Each session also keeps a byte window and the corresponding original offsets.
+
+Each category has 16 template variants. A copied implementation is labeled protected even after renaming. Imports shared across projects are labeled public. The raw baseline requires a literal window of the same width before whitespace removal.
+
+| Window | Raw precision / recall | Normalized precision / recall | Reformatted copies found | Partial copies found | Renamed copies found | Shared imports blocked |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 48 | 66.7% / 50% | 75% / 75% | 16 | 16 | 0 | 16 |
+| 64 | 100% / 50% | 100% / 75% | 16 | 16 | 0 | 0 |
+| 96 | 100% / 25% | 100% / 50% | 16 | 0 | 0 | 0 |
+
+All normalized policies also found the 16 verbatim copies and allowed all 16 unrelated samples. The 64-byte setting separated these particular imports from these partial excerpts. The results depend on the length and repetition of the fixtures. Evaluate shared code and ordinary refactors on representative projects before choosing a threshold.
+
+At width 64, clean tool results had these local costs. The two policy columns time the Python tool-result API. The streaming column measures the code-only scan with 4 KiB chunks. No HTTP or model call is involved.
+
+| Clean output | Regex + pair p50 | With code p50 / p95 | With code CPU per call | With code throughput | Streaming code p50 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 KiB | 0.79 µs | 4.94 / 6.54 µs | 5.38 µs | 189.73 MiB/s | 4.25 µs |
+| 64 KiB | 12.06 µs | 274.23 / 294.04 µs | 276.44 µs | 226.50 MiB/s | 262.08 µs |
+| 1 MiB | 156.75 µs | 4,415.10 / 4,656.58 µs | 4,406.71 µs | 226.27 MiB/s | 4,290.50 µs |
+
+[Reproduce](../README.md#coding-agent-file-reads) · [Measurements and category counts](code-excerpts.json) · [Independent Rust oracle](../../tests/code.rs)

@@ -7,6 +7,7 @@ from tempfile import SpooledTemporaryFile
 from threading import BoundedSemaphore
 
 from ._chat_policy import inspect_messages
+from .agent import AgentPolicy, _load_json
 
 
 _REPLAY_CHUNK = 64 * 1024
@@ -70,8 +71,10 @@ def _declared_over_limit(headers, limit):
 
 def _inspect_parsed(held, scanner, rewrite, max_body_bytes):
     held.seek(0)
+    agent = isinstance(scanner, AgentPolicy)
+    decode = _load_json if agent else json.loads
     try:
-        data = json.loads(held.read().decode("utf-8"))
+        data = decode(held.read().decode("utf-8"))
     except (ValueError, RecursionError):
         return "unsupported", None
     if not isinstance(data, dict):
@@ -90,11 +93,13 @@ def _inspect_parsed(held, scanner, rewrite, max_body_bytes):
             return "unsupported", None
         if max_body_bytes is not None and len(body) > max_body_bytes:
             return "too_large", None
-        data = json.loads(body)
     try:
-        if inspect_messages(data, scanner):
+        if body is not None:
+            data = decode(body.decode("utf-8"))
+        matched = scanner.inspect(data) if agent else inspect_messages(data, scanner)
+        if matched:
             return "match", None
-    except (ValueError, UnicodeError):
+    except (ValueError, RecursionError):
         return "unsupported", None
     return "allow", body
 
@@ -144,7 +149,9 @@ class ChatDlpIngress:
             await _reject(send, *rejection)
 
     async def _inspect(self, scope, receive, send, held, release):
-        decoder = self.scanner.chat_stream()
+        # Agent policies also inspect schema, decoded tool arguments and local
+        # code references. The plain-text decoder cannot issue that verdict.
+        decoder = None if isinstance(self.scanner, AgentPolicy) else self.scanner.chat_stream()
         total = 0
         on_disk = False
         pending = bytearray()
@@ -164,7 +171,8 @@ class ChatDlpIngress:
                 # transiently grow the in-memory spool past the threshold.
                 await _file_call(True, held.rollover)
                 on_disk = True
-            decoder.push(chunk)
+            if decoder is not None:
+                decoder.push(chunk)
             if on_disk:
                 # Keep small network fragments out of the thread pool until a
                 # batch is full. Large receive events go straight to the file.
@@ -182,7 +190,7 @@ class ChatDlpIngress:
             if not more:
                 break
 
-        verdict = decoder.finish()
+        verdict = decoder.finish() if decoder is not None else "defer"
         if pending:
             await _file_call(True, held.write, pending)
             pending.clear()

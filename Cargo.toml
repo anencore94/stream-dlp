@@ -1,9 +1,9 @@
 [package]
 name = "stream-dlp"
-version = "0.1.1"
+version = "0.2.0-dev.1"
 edition = "2024"
 rust-version = "1.85"
-description = "Scan byte streams for bounded regular expressions and nearby keywords"
+description = "Inspect AI agent byte streams for protected code, bounded regexes and nearby keywords"
 repository = "https://github.com/anencore94/stream-dlp"
 readme = "README.md"
 license = "MIT"

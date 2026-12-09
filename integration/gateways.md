@@ -1,4 +1,4 @@
-# Protect Chat Completions in LiteLLM and Bifrost
+# Protect agent requests in LiteLLM and Bifrost
 
 A coding agent reads a file, receives a tool result and sends a transcript to the model. The gateway should forward public text. A restricted tool argument or a match completed by the last upload chunk must add zero provider body bytes. To stop the original file read, place a [tool check](agent-egress.md#wrap-the-tool-service) before dispatch as well.
 
@@ -8,7 +8,7 @@ A coding agent reads a file, receives a tool result and sends a transcript to th
 | [LiteLLM front proxy](#start-the-front-proxy) | You need a restricted client route and want to reject ambiguous JSON before LiteLLM parses it. | Before LiteLLM. Keep the hook for any later edits. |
 | [Bifrost front proxy](#start-the-front-proxy) | You run the standard Bifrost HTTP binary and want to keep it unchanged. | Before Bifrost. Review any later plugins, context injection and routing separately. |
 
-The examples use development build `0.2.0.dev2`. Run commands from the repository root in an activated Python 3.10+ virtual environment with Rust installed, or replace the source path with a matching development wheel and extra. The public 0.1.3 package only supports the [earlier plain-text hook](README.md).
+The examples use development build `0.2.0.dev3`. Run commands from the repository root in an activated Python 3.10+ virtual environment with Rust installed, or replace the source path with a matching development wheel and extra. The public 0.1.3 package only supports the [earlier plain-text hook](README.md).
 
 ## One local policy
 
@@ -70,9 +70,39 @@ stream-dlp-gateway --gateway bifrost --base-url http://127.0.0.1:8080 \
   --model openai/gpt-4o-mini --policy integration/gateway-policy.json --port 8787
 ```
 
-Use an origin without a path. The service appends `/v1/chat/completions`. Non-loopback upstreams require HTTPS. This design works with an unmodified Bifrost HTTP transport. Bifrost marks its [WASM plugin interface](https://docs.getbifrost.ai/plugins/writing-wasm-plugin) deprecated.
+Use an origin without a path. The service appends the selected protocol path. Non-loopback upstreams require HTTPS. This design works with an unmodified Bifrost HTTP transport. Bifrost marks its [WASM plugin interface](https://docs.getbifrost.ai/plugins/writing-wasm-plugin) deprecated.
 
-## Configure and verify a client
+## Choose a protocol
+
+The front proxy serves one exact POST route per process. The in-process LiteLLM adapter and kagent Chat wrapper still handle Chat Completions only. Use distinct listeners for multiple protocols. The [supported fields](../docs/protocols.md) cover self-contained text and client function history. Persisted context references, files and images are rejected.
+
+| CLI option | Client route | Client authentication | LiteLLM upstream | Bifrost upstream |
+|---|---|---|---|---|
+| `--protocol chat` (default) | `/v1/chat/completions` | Bearer token | `/v1/chat/completions` | `/v1/chat/completions` |
+| `--protocol responses` | `/v1/responses` | Bearer token | `/v1/responses` | `/v1/responses` |
+| `--protocol anthropic` | `/v1/messages` | `x-api-key` and `anthropic-version: 2023-06-01` | `/v1/messages` | `/anthropic/v1/messages` |
+
+For example, point two listeners at a LiteLLM instance with aliases `demo` and `claude-demo`. Start each service in a separate terminal with its credentials set. For Bifrost change the gateway and origin and use the configured provider-qualified model in both the command and request.
+
+```sh
+stream-dlp-gateway --gateway litellm --base-url http://127.0.0.1:4000 --protocol responses \
+  --model demo --policy integration/gateway-policy.json --port 8788
+stream-dlp-gateway --gateway litellm --base-url http://127.0.0.1:4000 --protocol anthropic \
+  --model claude-demo --policy integration/gateway-policy.json --port 8789
+```
+
+```sh
+curl -sS http://127.0.0.1:8788/v1/responses -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $STREAM_DLP_CLIENT_TOKEN" \
+  --data '{"model":"demo","input":"Read README","store":false}'
+curl -sS http://127.0.0.1:8789/v1/messages -H 'Content-Type: application/json' \
+  -H "x-api-key: $STREAM_DLP_CLIENT_TOKEN" -H 'anthropic-version: 2023-06-01' \
+  --data '{"model":"claude-demo","max_tokens":128,"messages":[{"role":"user","content":"Read README"}]}'
+```
+
+Replace `Read README` with `DEMO-123456` to verify a 400 and no additional upstream bytes. A team that needs private field mapping, redaction or an async approval check can use [Python hooks](../docs/private-hooks.md) on any of the three routes.
+
+## Configure and verify a Chat client
 
 Set the client's OpenAI-compatible base URL to `http://127.0.0.1:8787/v1`, its API key to the **client** token, and its model to the exact configured value. For the shell check, make the same client token available to the caller. Use an isolated test deployment. An allowed request to a real model may incur charges. The automated checks below use loopback mocks and no external provider.
 
@@ -91,8 +121,8 @@ Expect HTTP 200 followed by 400. Confirm one allowed request at the model endpoi
 
 - Only the exact POST route is served. The model is pinned. Alternate paths, queries, unexpected top-level fields, client routing overrides, malformed or duplicate JSON and non-text messages are rejected. Input is UTF-8 JSON. No compressed requests. Successful JSON and SSE responses pass through. The service does not scan response content.
 - One instance represents one policy, client token, upstream key and model. The upstream sees that key for every caller. Use separate instances for independent tenant budgets or use the in-process hook. The proxy discards inbound headers before building the upstream request, never follows redirects and omits upstream cookies and error bodies.
-- The default bind address is loopback. For a service listener, terminate TLS and enforce access controls at a trusted ingress. Restrict direct gateway and provider egress. A client able to reach the backend directly can bypass this service. Protect the temporary directory, disable body logging and handle sensitive traces at every hop.
-- Defaults are `--max-body-bytes 4194304`, `--max-in-flight 8` and `--upload-timeout 30` in seconds. The absolute deadline covers receiving the upload. Streaming responses retain one slot until completion or disconnect. The upstream connect/pool timeout is 5 seconds and read/write inactivity timeout is 120 seconds. JSON expansion and replay can use more memory than the wire size.
+- The default bind address is loopback. For a service listener, terminate TLS and enforce access controls at a trusted ingress. Restrict direct gateway and provider egress. A client able to reach the backend directly can bypass this service. Disable body logging and handle sensitive traces at every hop.
+- Defaults are `--max-body-bytes 4194304`, `--max-in-flight 8` and `--upload-timeout 30` in seconds. The absolute deadline covers receiving the upload. Streaming responses retain one slot until completion or disconnect. The upstream connect/pool timeout is 5 seconds and read/write inactivity timeout is 120 seconds. The dedicated proxy buffers the body in RAM. Decoded JSON, reserialization and concurrent requests can consume several times the wire size. [Measure admission](../benchmarks/admission.md) before raising limits.
 - A missing or wrong client token returns 401. Policy matches and unsupported inputs return 400, a stalled upload 408, excess bytes 413, an unsupported content type 415 and full capacity 429. Upstream 4xx responses retain the status with a generic message. Redirects, unavailable backends and non-JSON/non-SSE success responses return 502. Upstream timeouts before response headers return 504. Mid-stream failures end the stream. Never retry a denial against an unguarded origin.
 
 ## Repeat the checks without real keys
@@ -102,8 +132,10 @@ From the repository root, use a virtual environment with both extras. The standa
 ```sh
 python -m pip install './bindings/python[litellm,gateway]' 'litellm[proxy]==1.113.0'
 python -E -s integration/test_gateway.py -v
+python -E -s integration/test_gateway_litellm_protocols.py -v
+python -I integration/test_gateway_protocols.py -v
 python -I integration/test_gateway_transport.py -v
 ./scripts/check-bifrost.sh python
 ```
 
-[LiteLLM CLI test](test_gateway.py) checks JSON, SSE, zero upstream entries on denial and a second check after a rewrite. [Bifrost test](optional/bifrost_runtime.py) uses a temporary model-scoped virtual key and counts mock connections and bytes for late matches and escaped tool arguments. [Transport tests](test_gateway_transport.py) exercise timeout recovery, disconnects, redirects and header isolation. See the [benchmark scorecard](../benchmarks/SCORECARD.md) for the additional HTTP cost.
+[LiteLLM CLI tests](test_gateway.py) and [native protocol routes](test_gateway_litellm_protocols.py) check JSON, SSE, zero upstream entries on denial and a second check after a rewrite. [Bifrost test](optional/bifrost_runtime.py) uses a temporary model-scoped virtual key and counts mock connections and bytes for late matches and escaped tool arguments. [Transport tests](test_gateway_transport.py) exercise timeout recovery, disconnects, redirects and header isolation. See the [benchmark scorecard](../benchmarks/SCORECARD.md) for the additional HTTP cost.

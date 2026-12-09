@@ -1,0 +1,80 @@
+{
+  "stream_dlp": "0.2.0.dev3",
+  "python": "3.12.11",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "httpx": "0.29.0",
+  "samples": 128,
+  "policy_sha256": "6b6f265aefc0c974f96f12a33769b0e25d0da343ce7067e4316d4c6f60f63ded",
+  "cases": [
+    {
+      "bytes": 4096,
+      "chunk_bytes": 4096,
+      "p50_us": 58.604,
+      "p95_us": 82.334,
+      "cpu_us_per_exchange": 89.28125,
+      "exchanges_s": 6529.793022395813,
+      "python_peak_bytes": 16967,
+      "denied_transport_calls": 0
+    },
+    {
+      "bytes": 65536,
+      "chunk_bytes": 65536,
+      "p50_us": 123.0,
+      "p95_us": 163.25,
+      "cpu_us_per_exchange": 157.734375,
+      "exchanges_s": 4483.473705757747,
+      "python_peak_bytes": 139847,
+      "denied_transport_calls": 0
+    },
+    {
+      "bytes": 65536,
+      "chunk_bytes": 16384,
+      "p50_us": 131.3335,
+      "p95_us": 166.0,
+      "cpu_us_per_exchange": 166.75,
+      "exchanges_s": 4327.723634273542,
+      "python_peak_bytes": 205204,
+      "denied_transport_calls": 0
+    },
+    {
+      "bytes": 1048576,
+      "chunk_bytes": 1048576,
+      "p50_us": 1127.917,
+      "p95_us": 1204.875,
+      "cpu_us_per_exchange": 1167.28125,
+      "exchanges_s": 808.3070370951739,
+      "python_peak_bytes": 2105715,
+      "denied_transport_calls": 0
+    },
+    {
+      "bytes": 1048576,
+      "chunk_bytes": 16384,
+      "p50_us": 1224.0415,
+      "p95_us": 1480.958,
+      "cpu_us_per_exchange": 1335.8046875,
+      "exchanges_s": 678.620729875151,
+      "python_peak_bytes": 3154536,
+      "denied_transport_calls": 0
+    },
+    {
+      "bytes": 2097152,
+      "chunk_bytes": 2097152,
+      "p50_us": 2314.3125,
+      "p95_us": 2504.208,
+      "cpu_us_per_exchange": 2360.0234375,
+      "exchanges_s": 411.8541601895494,
+      "python_peak_bytes": 4202867,
+      "denied_transport_calls": 0
+    },
+    {
+      "bytes": 2097152,
+      "chunk_bytes": 16384,
+      "p50_us": 2768.5,
+      "p95_us": 2911.416,
+      "cpu_us_per_exchange": 2865.609375,
+      "exchanges_s": 341.12119324705077,
+      "python_peak_bytes": 6300217,
+      "denied_transport_calls": 0
+    }
+  ]
+}

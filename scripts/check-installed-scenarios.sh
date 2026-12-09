@@ -13,7 +13,8 @@ if [ "$#" -eq 2 ] && [ "$1" = --pip-report ]; then
     report=$("$python" -I -c 'import pathlib,sys; print(pathlib.Path(sys.argv[1]).resolve(strict=True))' "$2")
     set -- --pip-report "$report"
 fi
-mkdir "$stage/fixtures"
+mkdir "$stage/fixtures" "$stage/optional"
+cp "$root"/integration/optional/bifrost_runtime.py "$stage/optional/"
 cp "$root"/integration/test_*.py "$root"/integration/verify.py "$root"/integration/verify_wheel.py \
     "$root"/integration/litellm.example.yaml "$root"/integration/gateway-policy.json "$stage/"
 cp "$root"/integration/fixtures/*.py "$stage/fixtures/"

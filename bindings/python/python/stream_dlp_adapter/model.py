@@ -14,13 +14,24 @@ _FIELDS = _NUMERIC | _INTEGER | {
 class _ModelPolicy(AgentPolicy):
     """Restrict the request envelope before checking the ADK text and function fields."""
 
-    def __init__(self, policy, model):
+    def __init__(self, policy, model, protocol="chat"):
+        if not isinstance(policy, AgentPolicy):
+            raise TypeError("expected AgentPolicy")
+        if not isinstance(model, str) or not model.strip():
+            raise ValueError("expected a model alias")
+        self.protocol = protocol
         super().__init__(policy.scanner, code_index=policy.code_index)
         self.policy = policy
         self.model = model
 
     def inspect(self, data):
-        if data.get("model") != self.model or data.keys() - _FIELDS:
+        if data.get("model") != self.model:
+            raise ValueError("unexpected model")
+        if self.protocol != "chat":
+            from .protocols import inspect_request
+
+            return inspect_request(self.policy, self.protocol, data)
+        if data.keys() - _FIELDS:
             raise ValueError("unexpected model or request field")
         if any(type(data[k]) not in (int, float) for k in data.keys() & _NUMERIC):
             raise ValueError("expected numeric option")
@@ -47,10 +58,6 @@ class ChatModelGuard:
     """
 
     def __init__(self, app, policy, *, model, max_body_bytes=4 * 1024 * 1024, max_in_flight=8):
-        if not isinstance(policy, AgentPolicy):
-            raise TypeError("ChatModelGuard requires AgentPolicy")
-        if not isinstance(model, str) or not model.strip():
-            raise ValueError("expected a model alias")
         if max_body_bytes is None or max_in_flight is None:
             raise ValueError("the model origin requires bounded admission")
         self.app = app
@@ -62,30 +69,42 @@ class ChatModelGuard:
             return await self.app(scope, receive, send)
         if scope["type"] == "websocket":
             return await send({"type": "websocket.close", "code": 1008})
-        if scope["type"] != "http":
-            raise ValueError("unsupported ASGI scope")
-        if (scope["path"] != _PATH or scope.get("raw_path", _PATH.encode()) != _PATH.encode()
-                or scope.get("query_string")):
-            return await _reject(send, "Unknown model endpoint", 404)
-        if scope["method"] != "POST":
-            return await _reject(send, "Expected POST", 405)
-
-        headers = []
-        seen = set()
-        for name, value in scope.get("headers", ()):
-            name = name.lower()
-            if name not in {b"authorization", b"content-type", b"content-length", b"content-encoding"}:
-                continue
-            if name in seen:
-                return await _reject(send, "Duplicate request header")
-            seen.add(name)
-            if name == b"content-type":
-                if value.strip().lower() not in (
-                    b"application/json", b"application/json;charset=utf-8", b"application/json; charset=utf-8",
-                ):
-                    return await _reject(send, "Expected UTF-8 JSON", 415)
-                value = b"application/json"
-            headers.append((name, value))
-        if b"content-type" not in seen:
-            return await _reject(send, "Expected UTF-8 JSON", 415)
+        try:
+            headers = _request_headers(scope, _PATH)
+        except _Rejected as error:
+            return await _reject(send, *error.args)
         await self.ingress({**scope, "headers": headers}, receive, send)
+
+
+class _Rejected(Exception):
+    """A request error with a safe public reason and optional status."""
+
+
+def _request_headers(scope, path):
+    if scope["type"] != "http":
+        raise ValueError("unsupported ASGI scope")
+    if (scope["path"] != path or scope.get("raw_path", path.encode()) != path.encode()
+            or scope.get("query_string")):
+        raise _Rejected("Unknown model endpoint", 404)
+    if scope["method"] != "POST":
+        raise _Rejected("Expected POST", 405)
+
+    headers = []
+    seen = set()
+    for name, value in scope.get("headers", ()):
+        name = name.lower()
+        if name not in {b"authorization", b"content-type", b"content-length", b"content-encoding"}:
+            continue
+        if name in seen:
+            raise _Rejected("Duplicate request header")
+        seen.add(name)
+        if name == b"content-type":
+            if value.strip().lower() not in (
+                b"application/json", b"application/json;charset=utf-8", b"application/json; charset=utf-8",
+            ):
+                raise _Rejected("Expected UTF-8 JSON", 415)
+            value = b"application/json"
+        headers.append((name, value))
+    if b"content-type" not in seen:
+        raise _Rejected("Expected UTF-8 JSON", 415)
+    return headers

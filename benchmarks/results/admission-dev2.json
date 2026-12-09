@@ -1,0 +1,80 @@
+{
+  "stream_dlp": "0.2.0.dev2",
+  "python": "3.12.11",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "httpx": "0.29.0",
+  "samples": 128,
+  "policy_sha256": "6b6f265aefc0c974f96f12a33769b0e25d0da343ce7067e4316d4c6f60f63ded",
+  "cases": [
+    {
+      "bytes": 4096,
+      "chunk_bytes": 4096,
+      "p50_us": 72.146,
+      "p95_us": 97.25,
+      "cpu_us_per_exchange": 102.7265625,
+      "exchanges_s": 5934.913197953327,
+      "python_peak_bytes": 22681,
+      "denied_transport_calls": 0
+    },
+    {
+      "bytes": 65536,
+      "chunk_bytes": 65536,
+      "p50_us": 141.625,
+      "p95_us": 172.292,
+      "cpu_us_per_exchange": 175.796875,
+      "exchanges_s": 4125.383821843237,
+      "python_peak_bytes": 206841,
+      "denied_transport_calls": 0
+    },
+    {
+      "bytes": 65536,
+      "chunk_bytes": 16384,
+      "p50_us": 144.292,
+      "p95_us": 181.416,
+      "cpu_us_per_exchange": 178.40625,
+      "exchanges_s": 4075.3353762225447,
+      "python_peak_bytes": 207625,
+      "denied_transport_calls": 0
+    },
+    {
+      "bytes": 1048576,
+      "chunk_bytes": 1048576,
+      "p50_us": 1158.8125,
+      "p95_us": 1278.084,
+      "cpu_us_per_exchange": 1233.421875,
+      "exchanges_s": 768.58200564945,
+      "python_peak_bytes": 3156121,
+      "denied_transport_calls": 0
+    },
+    {
+      "bytes": 1048576,
+      "chunk_bytes": 16384,
+      "p50_us": 1299.604,
+      "p95_us": 1413.625,
+      "cpu_us_per_exchange": 1371.46875,
+      "exchanges_s": 695.062564427684,
+      "python_peak_bytes": 3171546,
+      "denied_transport_calls": 0
+    },
+    {
+      "bytes": 2097152,
+      "chunk_bytes": 2097152,
+      "p50_us": 8141.125,
+      "p95_us": 14014.5,
+      "cpu_us_per_exchange": 5523.6328125,
+      "exchanges_s": 104.41087689314264,
+      "python_peak_bytes": 4213539,
+      "denied_transport_calls": 0
+    },
+    {
+      "bytes": 2097152,
+      "chunk_bytes": 16384,
+      "p50_us": 8709.3755,
+      "p95_us": 10696.416,
+      "cpu_us_per_exchange": 6438.46875,
+      "exchanges_s": 107.74916796429214,
+      "python_peak_bytes": 4218965,
+      "denied_transport_calls": 0
+    }
+  ]
+}

@@ -60,6 +60,25 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         for name in ("cookie", "authorization", "x-api-key"):
             self.assertNotIn(name, seen[0].headers)
 
+    async def test_disconnect_cancels_pending_private_check(self):
+        checking, closed = asyncio.Event(), asyncio.Event()
+        calls = []
+
+        async def check(data):
+            checking.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                closed.set()
+
+        async def target(request):
+            calls.append(request)
+
+        app = self.guard(target, allow_if=check)
+        self.assertEqual(await self.exchange(app, disconnect=checking), [])
+        self.assertTrue(closed.is_set())
+        self.assertEqual(calls, [])
+
     async def test_redirects_errors_and_cookies_stay_local(self):
         for status in (307, 401, 500):
             calls = []

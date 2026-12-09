@@ -65,7 +65,14 @@ jobs:
           python -m pip install --config-settings=maturin.build-args=--locked './bindings/python[gateway]' -r benchmarks/requirements.txt
           python -m pip check
           python -I integration/test_gateway_transport.py -v
+          python -I integration/test_gateway_protocols.py -v
+          python -I integration/test_protocols.py -v
           ./scripts/check-bifrost.sh python
+      - name: Replay labeled agent sessions and check admission
+        run: |
+          python -I benchmarks/test_agent_sessions.py
+          python -I benchmarks/agent_sessions.py --check
+          python -I benchmarks/admission.py --requests 16
       - name: Measure loopback overhead and check denied bytes
         run: |
           python -I benchmarks/gateway.py --requests 64 > "$RUNNER_TEMP/gateway.json"

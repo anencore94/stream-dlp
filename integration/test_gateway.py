@@ -22,14 +22,15 @@ CLIENT = "loopback-demo"
 
 
 @contextmanager
-def proxy(upstream, policy):
+def proxy(upstream, policy, *, model="demo", protocol=None):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     binary = Path(sys.executable).with_name("stream-dlp-gateway")
     env = {**os.environ, "STREAM_DLP_UPSTREAM_TOKEN": MASTER_KEY, "STREAM_DLP_CLIENT_TOKEN": CLIENT}
-    process = subprocess.Popen([binary, "--gateway", "litellm", "--model", "demo", "--policy", policy,
-                                "--base-url", f"http://127.0.0.1:{upstream}", "--port", str(port)], env=env)
+    options = ["--protocol", protocol] if protocol else []
+    process = subprocess.Popen([binary, "--gateway", "litellm", "--model", model, "--policy", policy,
+                                *options, "--base-url", f"http://127.0.0.1:{upstream}", "--port", str(port)], env=env)
     try:
         for _ in range(200):
             if process.poll() is not None:

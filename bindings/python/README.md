@@ -2,6 +2,18 @@
 
 Stream DLP checks AI agent tool arguments and results locally before they leave your runtime. It scans bytes for bounded regular expressions, nearby keywords and excerpts of protected source code. The optional LiteLLM adapter checks the assembled Chat Completions request. It requires CPython 3.10 or later. Wheels are available for macOS arm64 and Linux x86_64 with glibc. Building from source requires a compatible Rust toolchain. The macOS wheel targets Apple Silicon on macOS 11 or later. The Linux wheel targets x86_64 with glibc 2.17 or later.
 
+## Use a LiteLLM or Bifrost gateway
+
+Install the development wheel with the `gateway` extra. In an activated environment with the wheel in `./wheels`, run the following commands after setting `STREAM_DLP_CLIENT_TOKEN` and `STREAM_DLP_UPSTREAM_TOKEN` to different secrets. The latter is your Bifrost virtual key or LiteLLM proxy key.
+
+```sh
+python -m pip install --find-links ./wheels 'stream-dlp[gateway]==0.2.0.dev2'
+printf '%s\n' '{"dlp_patterns":["DEMO-[0-9]{6}"]}' > policy.json
+stream-dlp-gateway --gateway bifrost --base-url http://127.0.0.1:8080 --model openai/gpt-4o-mini --policy policy.json
+```
+
+For LiteLLM, replace the last command with `stream-dlp-gateway --gateway litellm --base-url http://127.0.0.1:4000 --model demo --policy policy.json`. Point the client to `http://127.0.0.1:8787/v1` with the client bearer token and the same model. Only Chat Completions requests are accepted. Restrict direct access to the backend. To run the same policy inside LiteLLM, set `dlp_policy_file` to the absolute JSON path on a default-on `StreamDlp` pre-call guardrail and remove inline DLP options.
+
 ## Integrate with agent platforms
 
 The development wheel includes `stream_dlp_adapter.kagent.KagentChatGuard` for a single Chat Completions model and `stream_dlp_adapter.mcp.McpGuard` for a trusted stateless MCP JSON service. Both take an ASGI app and an `AgentPolicy`. Use a dedicated origin for each service. A denied tool argument prevents dispatch. A denied tool result returns a fixed MCP error after execution.
@@ -13,7 +25,7 @@ The optional `[substrate]` extra installs the gRPC and Envoy protobuf dependenci
 For the development build, place the wheel for your platform in a directory named `wheels`. Install it in a Python virtual environment. The public 0.1.3 release supports regex and proximity scanning. Agent and code APIs require the development build.
 
 ```sh
-python -m pip install --find-links ./wheels 'stream-dlp==0.2.0.dev1'
+python -m pip install --find-links ./wheels 'stream-dlp==0.2.0.dev2'
 ```
 
 ```python
@@ -101,7 +113,7 @@ A caller building its own gateway can open a `scanner.chat_stream()` session and
 Install the adapter extra in the proxy's Python environment. The development scenario suite uses LiteLLM 1.113.0.
 
 ```sh
-python -m pip install --find-links ./wheels 'stream-dlp[litellm]==0.2.0.dev1'
+python -m pip install --find-links ./wheels 'stream-dlp[litellm]==0.2.0.dev2'
 ```
 
 Save this as `litellm.yaml`.

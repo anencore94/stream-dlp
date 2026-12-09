@@ -1,4 +1,8 @@
-# Install Stream DLP in LiteLLM
+# Gateway integrations
+
+Start with the [LiteLLM and Bifrost guide](gateways.md) to run the same JSON rules in the LiteLLM pre-call hook or in a standalone authenticated front proxy. The guide includes an allow/deny probe and tests with local mock providers.
+
+## Install Stream DLP in LiteLLM
 
 For a kagent Actor, see [guarded model and MCP services with Agent Substrate](agent-egress.md). These adapters require a build from this checkout.
 

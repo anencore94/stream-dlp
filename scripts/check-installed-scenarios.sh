@@ -15,7 +15,7 @@ if [ "$#" -eq 2 ] && [ "$1" = --pip-report ]; then
 fi
 mkdir "$stage/fixtures"
 cp "$root"/integration/test_*.py "$root"/integration/verify.py "$root"/integration/verify_wheel.py \
-    "$root"/integration/litellm.example.yaml "$stage/"
+    "$root"/integration/litellm.example.yaml "$root"/integration/gateway-policy.json "$stage/"
 cp "$root"/integration/fixtures/*.py "$stage/fixtures/"
 cd "$stage"
 "$python" -I -m pip check

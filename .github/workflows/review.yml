@@ -1,0 +1,52 @@
+name: Automated review
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    name: Review changed files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check user scenarios and flag risky additions
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            # Use the target branch's rules even if this PR changes the reviewer.
+            git show "$BASE_SHA:scripts/review_changes.py" > "$RUNNER_TEMP/review.py"
+            python3 -I "$RUNNER_TEMP/review.py" "$BASE_SHA" "$HEAD_SHA" --pull-request
+          else
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+              BASE_SHA=$(git rev-parse --verify --quiet "$HEAD_SHA^" || printf '%040d' 0)
+            fi
+            if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+              echo "::warning::No prior commit is available. Checking the complete tree for safety findings."
+              BASE_SHA=$(printf '%040d' 0)
+            fi
+            python3 -I scripts/review_changes.py "$BASE_SHA" "$HEAD_SHA"
+          fi
+
+  reviewer-tests:
+    name: Test review rules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: python3 -I scripts/test_review_changes.py -v

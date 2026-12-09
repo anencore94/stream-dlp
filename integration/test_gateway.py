@@ -1,0 +1,142 @@
+"""A team puts one policy in front of an existing Chat Completions gateway."""
+import http.client
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+import unittest
+from contextlib import contextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from stream_dlp_adapter.gateway import create_gateway
+from stream_dlp_adapter.rules import load_agent_policy
+from test_agent_wire import transcript
+from test_chat_ingress import body, live_gateway
+from verify import MASTER_KEY
+
+POLICY = Path(__file__).with_name("gateway-policy.json")
+CLIENT = "loopback-demo"
+
+
+@contextmanager
+def proxy(upstream, policy):
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    binary = Path(sys.executable).with_name("stream-dlp-gateway")
+    env = {**os.environ, "STREAM_DLP_UPSTREAM_TOKEN": MASTER_KEY, "STREAM_DLP_CLIENT_TOKEN": CLIENT}
+    process = subprocess.Popen([binary, "--gateway", "litellm", "--model", "demo", "--policy", policy,
+                                "--base-url", f"http://127.0.0.1:{upstream}", "--port", str(port)], env=env)
+    try:
+        for _ in range(200):
+            if process.poll() is not None:
+                raise RuntimeError("stream-dlp-gateway exited during startup")
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+                    break
+            except OSError:
+                time.sleep(0.05)
+        else:
+            raise RuntimeError("gateway startup timed out")
+        yield port
+    finally:
+        process.terminate()
+        try:
+            process.wait(timeout=8)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+def send(port, parts, *, path="/v1/chat/completions", key=CLIENT):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+    try:
+        conn.request("POST", path, iter(parts), encode_chunked=True, headers={
+            "Content-Type": "application/json", "Authorization": f"Bearer {key}",
+            "X-Test-Mode": "never-forward", "X-Bf-Vk": "untrusted",
+        })
+        response = conn.getresponse()
+        return response.status, response.read()
+    finally:
+        conn.close()
+
+
+class GatewayWireTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        target = live_gateway(policy_settings={"dlp_policy_file": str(POLICY.resolve())}, default_mode="baseline")
+        cls.upstream, cls.mock, cls.probe = target.__enter__()
+        cls.addClassCleanup(target.__exit__, None, None, None)
+        service = proxy(cls.upstream, POLICY)
+        cls.port = service.__enter__()
+        cls.addClassCleanup(service.__exit__, None, None, None)
+
+    def test_cli_forwards_only_clean_traffic(self):
+        before, size = self.mock.snapshot()
+        for streaming in (False, True):
+            data = json.loads(transcript())
+            data["stream"] = streaming
+            status, reply = send(self.port, [json.dumps(data).encode()])
+            self.assertEqual(status, 200, reply[:200])
+            self.assertIn(b"[DONE]" if streaming else b'"ok"', reply)
+        self.assertEqual(self.mock.snapshot()[0], before + 2)
+        self.assertGreater(self.mock.snapshot()[1], size)
+        self.assertEqual(self.mock.last_body["messages"][-1], data["messages"][-1])
+
+    def test_deny_before_litellm_and_recheck_after_rewrite(self):
+        before = self.mock.snapshot()
+        entries = self.probe.entered
+        for raw in (body("DEMO-123456"), transcript(arguments=r'{"path":"DEMO-\u003123456"}'),
+                    transcript(result="account / transfer"), body("plain")[:-1] + b',"model":"other"}'):
+            status, reply = send(self.port, [raw[:7], raw[7:-5], raw[-5:]])
+            self.assertEqual(status, 400)
+            self.assertNotIn(b"DEMO-", reply)
+        self.assertEqual(send(self.port, [body("ok")], key="invalid")[0], 401)
+        self.assertEqual(send(self.port, [body("ok")], path="/v1/responses")[0], 404)
+        self.assertEqual(self.probe.entered, entries)
+        # The trusted fixture mutates this after the front proxy. Only LiteLLM can see the edit.
+        self.assertEqual(send(self.port, [body("add demo identifier")])[0], 400)
+        self.assertEqual(self.probe.entered, entries + 1)
+        self.assertEqual(self.mock.snapshot(), before)
+
+
+class PolicyTests(unittest.TestCase):
+    def test_policy_file_validation_and_protected_code(self):
+        with TemporaryDirectory() as tmp:
+            file = Path(tmp) / "policy.json"
+            for bad in ('{}', '[]', '{"dlp_patterns":["x"],"dlp_patterns":[]}', '{"dlp_patterns":null}',
+                        '{"dlp_patterns":"secret"}', '{"dlp_proximity":[["a","b",true]]}',
+                        '{"dlp_patterns":["x"],"dlp_paterns":[]}', '{"dlp_patterns":["a+"]}'):
+                file.write_text(bad)
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    load_agent_policy(file)
+            ref = Path(tmp).resolve() / "source.py"
+            ref.write_text("def restricted_cost(n): return (n+137)*314159")
+            file.write_text(json.dumps({"dlp_code_files": [str(ref)], "dlp_code_width": 32}))
+            policy = load_agent_policy(file)
+            self.assertTrue(policy.inspect_tool_result(ref.read_text()))
+            self.assertFalse(policy.inspect_tool_result("def public_cost(n): return n"))
+
+    def test_inline_settings_cannot_override_shared_policy(self):
+        from stream_dlp_adapter.litellm import StreamDlp
+        for settings in ({"dlp_policy_file": str(POLICY.resolve()), "dlp_patterns": []},
+                         {"dlp_policy_file": "relative.json"}):
+            with self.assertRaises(ValueError):
+                StreamDlp(guardrail_name="test", **settings)
+
+    def test_destination_and_credentials_must_be_explicit(self):
+        args = dict(gateway="bifrost", base_url="http://127.0.0.1:8080", model="demo",
+                    token="operator", client_token="client")
+        for altered in ({"base_url": "http://example.test"}, {"base_url": "https://foo@host"},
+                        {"base_url": "https://host?x=1"}, {"base_url": "https://host/other"},
+                        {"base_url": "https://host#fragment"}, {"gateway": "unknown"},
+                        {"token": ""}, {"client_token": "operator"}, {"client_token": "line\nbreak"}):
+            with self.subTest(altered=altered), self.assertRaises(ValueError):
+                create_gateway(load_agent_policy(POLICY), **{**args, **altered})
+
+
+if __name__ == "__main__":
+    unittest.main()

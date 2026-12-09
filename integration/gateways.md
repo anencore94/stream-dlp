@@ -1,0 +1,109 @@
+# Protect Chat Completions in LiteLLM and Bifrost
+
+A coding agent reads a file, receives a tool result and sends a transcript to the model. The gateway should forward public text. A restricted tool argument or a match completed by the last upload chunk must add zero provider body bytes. To stop the original file read, place a [tool check](agent-egress.md#wrap-the-tool-service) before dispatch as well.
+
+| Deployment | Choose it when | Enforcement point |
+| --- | --- | --- |
+| [LiteLLM pre-call hook](#litellm-in-process) | You can install Python packages in the gateway and want to avoid another HTTP hop. | After request parsing. Place the check after trusted rewrites. |
+| [LiteLLM front proxy](#start-the-front-proxy) | You need a restricted client route and want to reject ambiguous JSON before LiteLLM parses it. | Before LiteLLM. Keep the hook for any later edits. |
+| [Bifrost front proxy](#start-the-front-proxy) | You run the standard Bifrost HTTP binary and want to keep it unchanged. | Before Bifrost. Review any later plugins, context injection and routing separately. |
+
+The examples use development build `0.2.0.dev2`. Run commands from the repository root in an activated Python 3.10+ virtual environment with Rust installed, or replace the source path with a matching development wheel and extra. The public 0.1.3 package only supports the [earlier plain-text hook](README.md).
+
+## One local policy
+
+The supplied [gateway-policy.json](gateway-policy.json) is a synthetic test policy. Copy it to a trusted, read-only location and replace its rules for your environment.
+
+```json
+{
+  "dlp_patterns": ["\\bDEMO-[0-9]{6}\\b"],
+  "dlp_proximity": [["account", "transfer", 12]]
+}
+```
+
+The policy is always in agent mode. Omitted families are disabled. You can add `"dlp_code_files": ["/srv/policy/protected.py"]` and `"dlp_code_width": 64` to index distinctive source windows locally. The index accepts at most 1 MiB of reference input and widths of 32–1024 non-whitespace bytes. Empty policies, unknown or duplicate keys, unsupported rules and unreadable files stop initialization. Restart all instances to change policy. Do not distribute protected source files to the agent.
+
+## LiteLLM in process
+
+Install in the proxy's Python environment. The [custom guardrail interface](https://docs.litellm.ai/docs/proxy/guardrails/custom_guardrail) supports rejecting requests before the model call.
+
+```sh
+python -m pip install './bindings/python[litellm]' 'litellm[proxy]==1.113.0'
+```
+
+In the proxy configuration, add the following entry to `guardrails`. Replace the absolute path with the file visible to the proxy process. Do not mix `dlp_policy_file` with inline `dlp_*` settings. Keep your existing `model_list`, provider keys and authentication settings.
+
+```yaml
+guardrails:
+  - guardrail_name: stream-dlp
+    litellm_params:
+      guardrail: stream_dlp_adapter.litellm.StreamDlp
+      mode: pre_call
+      default_on: true
+      dlp_policy_file: /srv/policy/gateway-policy.json
+```
+
+Restart the gateway. Run the allow and deny checks below against its normal base URL and a scoped LiteLLM key. Check startup logs and provider counts. Some LiteLLM configurations can skip a guardrail that failed to load. This hook only accepts the `acompletion` call type. Isolate unrelated APIs from this configuration. The hook sees the parsed object, so duplicate outer keys discarded by a previous parser are invisible. [Live callback scenarios](test_agent_wire.py) cover a trusted callback adding blocked text.
+
+## Start the front proxy
+
+Install the standalone service. This path has no LiteLLM dependency.
+
+```sh
+python -m pip install './bindings/python[gateway]'
+export STREAM_DLP_CLIENT_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+```
+
+Supply `STREAM_DLP_UPSTREAM_TOKEN` through your secret manager. Use a different, scoped gateway credential. Keep both values out of command-line arguments. For local testing, start one of the following in this shell.
+
+**LiteLLM** uses a model alias configured in the proxy and its scoped bearer key.
+
+```sh
+stream-dlp-gateway --gateway litellm --base-url http://127.0.0.1:4000 \
+  --model demo --policy integration/gateway-policy.json --port 8787
+```
+
+**Bifrost** uses its [unified endpoint](https://docs.getbifrost.ai/quickstart/gateway/setting-up) and a [virtual key](https://docs.getbifrost.ai/features/governance/virtual-keys) with access to the selected model. Enable virtual key enforcement on inference. The front proxy sends the operator's key in `x-bf-vk`.
+
+```sh
+stream-dlp-gateway --gateway bifrost --base-url http://127.0.0.1:8080 \
+  --model openai/gpt-4o-mini --policy integration/gateway-policy.json --port 8787
+```
+
+Use an origin without a path. The service appends `/v1/chat/completions`. Non-loopback upstreams require HTTPS. This design works with an unmodified Bifrost HTTP transport. Bifrost marks its [WASM plugin interface](https://docs.getbifrost.ai/plugins/writing-wasm-plugin) deprecated.
+
+## Configure and verify a client
+
+Set the client's OpenAI-compatible base URL to `http://127.0.0.1:8787/v1`, its API key to the **client** token, and its model to the exact configured value. For the shell check, make the same client token available to the caller. Use an isolated test deployment. An allowed request to a real model may incur charges. The automated checks below use loopback mocks and no external provider.
+
+```sh
+MODEL=demo  # Use openai/gpt-4o-mini for the Bifrost example.
+for text in 'public README' 'DEMO-123456'; do
+  curl -sS -w '\nHTTP %{http_code}\n' http://127.0.0.1:8787/v1/chat/completions \
+    -H "Authorization: Bearer $STREAM_DLP_CLIENT_TOKEN" -H 'Content-Type: application/json' \
+    --data "{\"model\":\"$MODEL\",\"messages\":[{\"role\":\"user\",\"content\":\"$text\"}]}"
+done
+```
+
+Expect HTTP 200 followed by 400. Confirm one allowed request at the model endpoint and no new provider request for the denied input. A status code alone does not prove zero egress. Check the same pair with `stream: true` and the agent's real tool transcript before rollout.
+
+## Operating limits and failure behavior
+
+- Only the exact POST route is served. The model is pinned. Alternate paths, queries, unexpected top-level fields, client routing overrides, malformed or duplicate JSON and non-text messages are rejected. Input is UTF-8 JSON. No compressed requests. Successful JSON and SSE responses pass through. The service does not scan response content.
+- One instance represents one policy, client token, upstream key and model. The upstream sees that key for every caller. Use separate instances for independent tenant budgets or use the in-process hook. The proxy discards inbound headers before building the upstream request, never follows redirects and omits upstream cookies and error bodies.
+- The default bind address is loopback. For a service listener, terminate TLS and enforce access controls at a trusted ingress. Restrict direct gateway and provider egress. A client able to reach the backend directly can bypass this service. Protect the temporary directory, disable body logging and handle sensitive traces at every hop.
+- Defaults are `--max-body-bytes 4194304`, `--max-in-flight 8` and `--upload-timeout 30` in seconds. The absolute deadline covers receiving the upload. Streaming responses retain one slot until completion or disconnect. The upstream connect/pool timeout is 5 seconds and read/write inactivity timeout is 120 seconds. JSON expansion and replay can use more memory than the wire size.
+- A missing or wrong client token returns 401. Policy matches and unsupported inputs return 400, a stalled upload 408, excess bytes 413, an unsupported content type 415 and full capacity 429. Upstream 4xx responses retain the status with a generic message. Redirects, unavailable backends and non-JSON/non-SSE success responses return 502. Upstream timeouts before response headers return 504. Mid-stream failures end the stream. Never retry a denial against an unguarded origin.
+
+## Repeat the checks without real keys
+
+From the repository root, use a virtual environment with both extras. The standalone Bifrost test also works with the gateway extra alone. Its launcher downloads the official v2.9.0 binary and checks the pinned SHA-256 before starting a temporary instance. For a cached binary use `STREAM_DLP_BIFROST_BINARY`. The digest check still runs.
+
+```sh
+python -m pip install './bindings/python[litellm,gateway]' 'litellm[proxy]==1.113.0'
+python -E -s integration/test_gateway.py -v
+python -I integration/test_gateway_transport.py -v
+./scripts/check-bifrost.sh python
+```
+
+[LiteLLM CLI test](test_gateway.py) checks JSON, SSE, zero upstream entries on denial and a second check after a rewrite. [Bifrost test](optional/bifrost_runtime.py) uses a temporary model-scoped virtual key and counts mock connections and bytes for late matches and escaped tool arguments. [Transport tests](test_gateway_transport.py) exercise timeout recovery, disconnects, redirects and header isolation. See the [benchmark scorecard](../benchmarks/SCORECARD.md) for the additional HTTP cost.

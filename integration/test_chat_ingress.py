@@ -92,7 +92,8 @@ class GatewayProbe:
 
 
 @contextmanager
-def live_gateway(*, spool_thresholds=None, track_uploads=True, admission_limits=None, policy_settings=None):
+def live_gateway(*, spool_thresholds=None, track_uploads=True, admission_limits=None, policy_settings=None,
+                 default_mode="kagent"):
     with TemporaryDirectory(prefix="stream-dlp-wire-") as tmp, WireMock() as mock, socket.socket() as sock:
         config = Path(tmp) / "config.yaml"
         make_config(config, mock.server_port)
@@ -100,7 +101,11 @@ def live_gateway(*, spool_thresholds=None, track_uploads=True, admission_limits=
         shutil.copy(fixture, Path(tmp) / fixture.name)
         settings = yaml.safe_load(config.read_text())
         if policy_settings:
-            settings["guardrails"][0]["litellm_params"].update(policy_settings)
+            params = settings["guardrails"][0]["litellm_params"]
+            if "dlp_policy_file" in policy_settings:
+                params.pop("dlp_patterns")
+                params.pop("dlp_proximity")
+            params.update(policy_settings)
         # LiteLLM schedules a provider GET /v1/models at startup. Keep the wire
         # mock dedicated to the requests whose connections and bytes we measure.
         settings["general_settings"]["disable_model_info_refresh"] = True
@@ -141,7 +146,7 @@ def live_gateway(*, spool_thresholds=None, track_uploads=True, admission_limits=
             async def app(scope, receive, send):
                 if scope["type"] != "http":
                     return await litellm_app(scope, receive, send)
-                mode = dict(scope["headers"]).get(b"x-test-mode", b"kagent").decode()
+                mode = dict(scope["headers"]).get(b"x-test-mode", default_mode.encode()).decode()
                 if not track_uploads:
                     return await paths[mode](scope, receive, send)
                 client = scope["client"]

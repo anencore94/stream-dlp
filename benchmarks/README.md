@@ -1,6 +1,6 @@
 # Reproduce the Stream DLP benchmarks
 
-Run the commands below from the repository root. The checked-in results describe synthetic fixtures on one host. See the [results and host configuration](results/README.md).
+Run the commands below from the repository root. The checked-in results describe synthetic fixtures on one host. See the [benchmark scorecard](SCORECARD.md) for the measured trade-offs and [full results](results/README.md) for host and fixture details.
 
 ## Coding agent file reads
 
@@ -148,3 +148,25 @@ The optional `--with-limits` arm enables a 1 MiB request-body cap and one upload
 ```
 
 [Release-candidate measurements](results/README.md#admission-limits-on-allowed-requests)
+
+## Verify the benchmark scorecard
+
+When a maintainer updates [the scorecard](SCORECARD.md), readers should be able to trace every table to a saved run. Run this offline with CPython 3.10+ from the repository root.
+
+```sh
+python -I benchmarks/scorecard.py --check
+python -I benchmarks/test_scorecard.py
+```
+
+The [checker](scorecard.py) recomputes the tables, rejects incomplete paired rounds and mismatched HTTP and RSS fixtures, and exits nonzero on stale output. The [tests](test_scorecard.py) exercise missing and duplicate measurements and a corrupted delivery count. After deliberately replacing a comparable fixture, review the run metadata, update the surrounding analysis as needed and use `python -I benchmarks/scorecard.py --write`. The check reads recorded data only. Use the live drivers above on the same host and build profile for performance regression testing.
+
+## Measure the standalone gateway hop
+
+An operator considering the HTTP sidecar can compare a local mock Chat Completions endpoint directly and through `create_gateway`. This [self-checking driver](gateway.py) requires the same number of complete mock requests and bytes on both clean paths. A prohibited request for each load cell must add zero mock requests and zero bytes.
+
+```sh
+python -m pip install './bindings/python[gateway]' -r benchmarks/requirements.txt
+python -I benchmarks/gateway.py > gateway.json
+```
+
+The mock, sidecar and asynchronous client run in separate local processes. Two distinct synthetic bearer tokens exercise authentication and credential replacement. The sidecar uses the LiteLLM header format and [demo rules](../integration/gateway-policy.json). No gateway product, model, TLS, external network, code index or SSE stream participates. The timing includes JSON parsing, HTTP relay, client scheduling, and scanning. Both arms reuse connections. Each cell runs eight warm-up waves and 256 measured requests per arm, with randomized arm order within each pair of waves. Use `--requests 16` for a smoke check. Throughput divides requests by active wave duration. p95 and p99 use nearest rank. Sidecar CPU uses the change in process CPU time across the timed cell, including idle periods while the client calls the mock directly. RSS samples are taken after each guarded wave and can miss short peaks. Treat p99 as descriptive for this small sample.

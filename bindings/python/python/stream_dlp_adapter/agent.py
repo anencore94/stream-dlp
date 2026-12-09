@@ -51,8 +51,8 @@ def _load_json(text):
         raise _UnsupportedInput("unsupported JSON value") from None
 
 
-def _json_strings(value, depth=0):
-    """Yield each decoded key and string value as a separate field."""
+def _json_fields(value, depth=0):
+    """Yield each key, string and decoded number as a separate field."""
     if depth > _MAX_DEPTH:
         raise _UnsupportedInput("JSON nesting limit exceeded")
     if isinstance(value, str):
@@ -62,14 +62,15 @@ def _json_strings(value, depth=0):
             if not isinstance(key, str):
                 raise _UnsupportedInput("expected string JSON keys")
             yield key
-            yield from _json_strings(child, depth + 1)
+            yield from _json_fields(child, depth + 1)
     elif isinstance(value, list):
         for child in value:
-            yield from _json_strings(child, depth + 1)
-    elif isinstance(value, float):
-        if not math.isfinite(value):
+            yield from _json_fields(child, depth + 1)
+    elif type(value) in (int, float):
+        if isinstance(value, float) and not math.isfinite(value):
             raise _UnsupportedInput("non-finite JSON number")
-    elif value is not None and not isinstance(value, int):
+        yield str(value)
+    elif value is not None and not isinstance(value, bool):
         raise _UnsupportedInput("unsupported JSON value")
 
 
@@ -87,7 +88,7 @@ def _call_fields(name, arguments):
     if not isinstance(decoded, dict):
         raise _UnsupportedInput("expected a JSON object for function arguments")
     yield arguments
-    yield from _json_strings(decoded)
+    yield from _json_fields(decoded)
 
 
 def _result_fields(content):
@@ -100,7 +101,7 @@ def _result_fields(content):
             decoded = _load_json(content)
         except _InvalidSyntax:
             return
-        yield from _json_strings(decoded)
+        yield from _json_fields(decoded)
 
 
 def _function(entry, *, call=False):
@@ -129,12 +130,12 @@ def _tool_fields(data):
                 raise _UnsupportedInput("expected an object for function parameters")
             if "strict" in function and not isinstance(function["strict"], bool):
                 raise _UnsupportedInput("expected a boolean strict setting")
-            yield from _json_strings(tool)
+            yield from _json_fields(tool)
     choice = data.get("tool_choice")
     if choice is not None:
         if choice not in ("none", "auto", "required") and set(_function(choice)) != {"name"}:
             raise _UnsupportedInput("unsupported tool choice")
-        yield from _json_strings(choice)
+        yield from _json_fields(choice)
 
 
 def _message_fields(message):

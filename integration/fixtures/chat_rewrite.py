@@ -6,6 +6,8 @@ def rewrite(data):
     for message in data.get("messages", []):
         if message.get("content") == "add test identifier":
             message["content"] = "WHEEL-123456"
+        elif message.get("content") == "add demo identifier":
+            message["content"] = "DEMO-123456"
         elif message.get("content") == "redact WHEEL-123456":
             message["content"] = "redacted"
     return data

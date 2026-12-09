@@ -6,6 +6,29 @@ For example, an agent reads a file to debug a build. A public example can go int
 
 For agents running on Kubernetes, see [kagent and Agent Substrate](integration/agent-egress.md). Use the platform to restrict destinations. Apply the Rust rules to HTTP headers at the egress gateway, tool arguments and results at the MCP service, and the final Chat Completions transcript at the model service.
 
+## Choose an integration
+
+| Where you can enforce policy | Start here |
+| --- | --- |
+| Python or Rust agent runtime | [Local tool checks](#try-a-coding-agent-locally) and [incremental Rust scans](#protect-an-excerpt-in-rust) |
+| LiteLLM proxy | [Install the pre-call hook](integration/gateways.md#litellm-in-process) or run the front proxy |
+| Bifrost HTTP gateway | [Run the front proxy](integration/gateways.md#start-the-front-proxy) with a scoped virtual key |
+| MCP tool service, kagent or Agent Substrate | [Service wrappers, network policy examples and Envoy processor](integration/agent-egress.md) |
+| Teams evaluating adoption | [Coverage, alternatives and gaps](docs/scope.md) · [Benchmark scorecard](benchmarks/SCORECARD.md) · [Automatic review](docs/review.md) |
+
+**Development preview.** The gateway CLI and shared JSON policy require Python `0.2.0.dev2`. The published Python `0.1.3` and Rust `0.1.1` releases cover earlier scanner APIs. Build the current checkout or use a tested private wheel. The CI builds do not publish to a registry.
+
+For an existing gateway, set distinct `STREAM_DLP_CLIENT_TOKEN` and `STREAM_DLP_UPSTREAM_TOKEN` secrets. Run one command below after installing the extra. Clients use the exact configured model, the client token and base URL `http://127.0.0.1:8787/v1`. The example policy contains synthetic patterns.
+
+```sh
+python -m pip install './bindings/python[gateway]'
+# Choose one backend.
+stream-dlp-gateway --gateway bifrost --base-url http://127.0.0.1:8080 --model openai/gpt-4o-mini --policy integration/gateway-policy.json
+stream-dlp-gateway --gateway litellm --base-url http://127.0.0.1:4000 --model demo --policy integration/gateway-policy.json
+```
+
+This endpoint accepts only Chat Completions. Restrict bypass routes and follow the [credential, verification and rollout guide](integration/gateways.md). A separate hop checks the request before it enters the gateway. Place an additional check after downstream rewrites where needed.
+
 ## Project goals
 
 - **Protect both sides of a tool call.** Check which arguments an agent is about to send to a tool and which results it is about to send to a model. Put the check before each outbound action. A gateway sees the transcript when the agent submits it. The runtime controls whether a tool actually runs.
@@ -16,13 +39,13 @@ For agents running on Kubernetes, see [kagent and Agent Substrate](integration/a
 
 ## Out of scope
 
-Applications own authentication, routing, policy authoring and the decision to release or retain a request. Migrating an organization's proprietary callbacks, operating a hosted inspection service and certifying regulatory compliance are outside this project. A clear scan means that the configured rules found no match in the inspected field.
+Operators own identity management, routing, policy authoring and the decision to release or retain a request. The standalone proxy authenticates one client credential and uses one fixed upstream credential. Migrating an organization's proprietary callbacks, operating a hosted inspection service and certifying regulatory compliance are outside this project. A clear scan means that the configured rules found no match in the inspected field.
 
 The host controls tool permissions, sandboxing, destination policy and network access. Stream DLP only sees data passed to it. General prompt-injection detection, semantic code equivalence, response/SSE filtering, redaction, images and audio are outside the current scope.
 
 ## Try a coding agent locally
 
-The agent APIs are in the development checkout (Python `0.2.0.dev1`, Rust `0.2.0-dev.1`). Build the extension from this repository with Rust and Python 3.10+ in a virtual environment.
+The agent APIs are in the development checkout (Python `0.2.0.dev2`, Rust `0.2.0-dev.1`). Build the extension from this repository with Rust and Python 3.10+ in a virtual environment.
 
 ```sh
 python -m pip install ./bindings/python
@@ -123,6 +146,8 @@ The [streaming ingress](integration/README.md#inspect-chat-completions-during-up
 
 ## Performance and verification
 
+[The benchmark scorecard](benchmarks/SCORECARD.md) separates field scans, Python overhead, callback cost, source matching and a full HTTP hop. On a local synthetic 64 KiB workload with one client, the development proxy raised median round-trip latency from 0.655 to 1.448 ms and reduced throughput from 1,420 to 668 requests/s. This measures an extra process and HTTP hop in front of a mock. Prefer an in-process check where that cost matters. The raw data include p95, p99, concurrency, CPU and memory where available.
+
 The [agent benchmark](benchmarks/results/README.md#coding-agent-file-reads) compares code detection with exact matching and measures the incremental cost of checking clean tool results.
 
 The original hook benchmark uses a single live LiteLLM worker with randomized no-op, per-rule and combined-matcher arms. For 64 KiB of synthetic text with no keyword candidates and 64 rules, median incremental hook time was 475 µs with per-rule scans and 19 µs with a combined search. Both backends use Rust. Candidate density and proximity distance affect the result.
@@ -135,6 +160,10 @@ Rust 1.85 or newer is required for the core. Run `cargo test --locked --release 
 
 | Usage scenario | Expected outcome | Executable test |
 | --- | --- | --- |
+| An operator points the authenticated front proxy at LiteLLM or Bifrost and sends a tool transcript. | Clean JSON and SSE calls pass. Escaped arguments and late matches add zero provider bytes. The LiteLLM hook can recheck trusted rewrites using the same policy file. | [LiteLLM CLI](integration/test_gateway.py) · [Bifrost HTTP](integration/optional/bifrost_runtime.py) |
+| A client stalls an upload, disconnects from SSE or receives a backend redirect. | A stalled upload times out before a send. A disconnect releases capacity. Redirects and upstream cookies stay local. | [Transport tests](integration/test_gateway_transport.py) |
+| An agent puts an identifier in a function schema as a number or a string. | Both representations trigger the same configured pattern. A nearby number stays clear. | [Agent rules](integration/test_agent.py) |
+| A contributor changes runtime behavior without its test or guide, or changes a saved measurement. | Automated review flags missing evidence in the diff. Stale benchmark tables fail CI. | [Review rules](scripts/test_review_changes.py) · [Scorecard tests](benchmarks/test_scorecard.py) |
 | A kagent Actor can reach its whole model origin. It sends a clean transcript, a last-chunk secret or a routing override. | Clean Chat Completions reach the configured model. The last-chunk denial adds zero provider bytes. Alternate paths, models and routing hints never select another backend. | [Model guard](integration/test_kagent.py) · [Go client replay](integration/optional/check_kagent.py) |
 | A coding agent calls an MCP file reader with a prohibited argument, requests a restricted file, then retries a safe read. | The first call never executes. The second returns a fixed tool error without the excerpt. The third succeeds in the same session. | [Guard scenarios](integration/test_mcp_guard.py) · [Live tools](integration/test_mcp_wire.py) · [Go client](integration/optional/kagent_client.go) |
 | A Substrate egress gateway sends a path and headers with an authenticated Actor identity. | Clean traffic continues unchanged. A header match, encoded secret, forged identity or scanner failure gets a fixed 403. | [mTLS gRPC tests](integration/optional/test_substrate.py) |
@@ -164,6 +193,12 @@ To run it locally, put Rust and Python 3.12 on your PATH. Set `STREAM_DLP_TEST_P
 ./scripts/check-scenarios.sh
 ```
 
+## Continuous verification
+
+[Feature scenarios](.github/workflows/scenarios.yml) run on PRs and pushes to main. They exercise installed packages, both gateways, the kagent Go client, MCP and the Substrate mTLS protocol. A separate job runs Rust formatting, Clippy, Python lint and benchmark consistency checks. A small synthetic HTTP run reports timing in the CI summary. Delivery invariants are mandatory. Timing on shared runners is informational.
+
+[Automatic review](docs/review.md) annotates missing scenario evidence, likely secrets and risky workflow additions. It uses read-only access and deterministic rules. Semantic correctness still requires human review. Changes to package sources on main also trigger [macOS and Linux wheel builds](.github/workflows/candidate-wheels.yml), with Python 3.10 and 3.12 installation checks and private artifacts retained for 30 days.
+
 ## Roadmap
 
 Phases 1 and 2 are released. Phase 3 is in Python release candidate 0.1.4rc1. Phase 4 is a development preview for coding agents. Its first release gate is a reproducible agent run with clean, blocked and unsupported tool inputs on both supported platforms. Phase 5 has a local protocol preview. Cluster rollout remains unverified. Later phases are proposals.
@@ -174,6 +209,6 @@ Phases 1 and 2 are released. Phase 3 is in Python release candidate 0.1.4rc1. Ph
 | **2. Incremental Python API · released** | A Python producer feeds one field to `push()` as bytes arrive and calls `finish()` before allowing it. | [PyPI 0.1.3](https://pypi.org/project/stream-dlp/0.1.3/) passed seven streaming API tests on both macOS arm64 and Linux x86_64. Each live LiteLLM proxy forwarded the allowed request once and made zero provider POSTs for all five denied requests. [Verification run](https://github.com/anencore94/stream-dlp/actions/runs/44346823090) |
 | **3. Streaming Chat Completions · release candidate** | An ASGI gateway scans decoded message content during upload and releases allowed bytes to LiteLLM. | Chunk and escape parity, final-text rewrites, last-chunk denial and the clean control run against a live proxy. [Use and verification](integration/README.md#inspect-chat-completions-during-upload) · [Latency and memory results](benchmarks/results/README.md#chat-completions-request-ingestion) |
 | **4. Coding agent tools and protected code · development** | A runtime checks a tool dispatch and a file result. A gateway inspects a complete Chat Completions tool transcript. | [Executable scenarios](#feature-acceptance) cover direct checks and provider egress. [Labeled evaluation](benchmarks/results/README.md#coding-agent-file-reads) measures copied snippets, reformatting, boilerplate and renames. Before release, replay varied multi-file agent sessions, quantify false alarms and verify packaged builds. |
-| **5. Agent platforms and protocols · development** | A kagent file reader uses guarded model and MCP origins. An optional Substrate processor checks HTTP headers. | [Loopback and schema tests](integration/agent-egress.md) cover the Go model client, stateless MCP and the header hook. Next verify cluster admission, network isolation, credential rotation, p95/p99 and memory under concurrent tool calls. Responses and Anthropic Messages remain planned. |
+| **5. Agent platforms and protocols · development** | A kagent file reader uses guarded model and MCP origins. An optional Substrate processor checks HTTP headers. A shared policy guards [LiteLLM and Bifrost](integration/gateways.md). | [Loopback and schema tests](integration/agent-egress.md) cover the Go model client, stateless MCP and the header hook. Next verify cluster admission, network isolation, credential rotation, p95/p99 and memory under concurrent tool calls. Responses and Anthropic Messages remain planned. |
 | **6. Cross-turn signals · research** | A tool returns several short fragments that become sensitive together within one session. | Compare bounded summaries to a full transcript. Test tenant isolation, expiry, retries and eviction. Measure misses, false positives and bytes per session. |
 | **7. Selective escalation · research** | A local rule marks an ambiguous excerpt for the application's own heavier checker. | Compare against checking every field, include timeouts and verify the fallback with provider counts. Measure recall, escalation rate, tail latency and cost. |

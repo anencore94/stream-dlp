@@ -86,6 +86,14 @@ class AgentPolicyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.policy.inspect_tool_result(b"unparsed file")
 
+    def test_numeric_schema_values_are_checked_like_string_values(self):
+        policy = AgentPolicy(Scanner([r"\b123456789\b"], []))
+        schema = self.data["tools"][0]["function"]["parameters"]
+        for value, expected in (("123456789", True), (123456789, True), (123456788, False),
+                                (1234567890, False), (True, False)):
+            schema["properties"]["id"] = {"enum": [value]}
+            self.assertEqual(policy.inspect(self.data), expected)
+
     def test_scans_raw_and_decoded_arguments_and_tool_output(self):
         for field, key in ((self.call["function"], "arguments"), (self.result, "content")):
             clean = field[key]

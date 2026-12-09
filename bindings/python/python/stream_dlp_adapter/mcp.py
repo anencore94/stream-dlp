@@ -3,7 +3,7 @@
 import json
 from threading import BoundedSemaphore
 
-from .agent import AgentPolicy, _json_strings, _load_json
+from .agent import AgentPolicy, _json_fields, _load_json
 from .ingress import _declared_over_limit, _reject
 
 _NOTIFICATION = "notifications/initialized"
@@ -65,7 +65,7 @@ def _response(request, body):
 def _blocked(policy, message):
     # The envelope is already decoded. Check keys, metadata and IDs too, and
     # decode an embedded JSON document in a text result or argument once more.
-    if any(policy.inspect_tool_result(text) for text in _json_strings(message)):
+    if any(policy.inspect_tool_result(text) for text in _json_fields(message)):
         return True
     if message.get("method") == "tools/call":
         params = message["params"]

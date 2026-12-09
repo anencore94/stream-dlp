@@ -1,6 +1,7 @@
 name: Feature scenarios
 on:
   pull_request:
+  workflow_dispatch:
   push:
     branches: [main]
 
@@ -9,10 +10,13 @@ permissions:
 
 jobs:
   scenarios:
+    name: Rust, LiteLLM, MCP and Substrate
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
@@ -24,3 +28,57 @@ jobs:
         run: |
           python -m pip install 'grpcio-tools==1.76.0' 'jsonschema==4.25.1' 'ruamel.yaml==0.18.16'
           python scripts/check_agent_contracts.py
+
+  quality:
+    name: Code checks and benchmark evidence
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets --release --locked -- -D warnings
+      - name: Check Python code and replay benchmark tables
+        run: |
+          python -m pip install 'ruff==0.17.6'
+          ruff check --isolated --select E9,F,S307,S506,ASYNC,PLE bindings/python/python integration scripts benchmarks
+          python -I benchmarks/scorecard.py --check
+          python -I benchmarks/test_scorecard.py -v
+
+  bifrost:
+    name: Bifrost v2.9.0 and standalone gateway
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Install without LiteLLM and exercise the real Bifrost transport
+        run: |
+          python -m pip install --config-settings=maturin.build-args=--locked './bindings/python[gateway]' -r benchmarks/requirements.txt
+          python -m pip check
+          python -I integration/test_gateway_transport.py -v
+          ./scripts/check-bifrost.sh python
+      - name: Measure loopback overhead and check denied bytes
+        run: |
+          python -I benchmarks/gateway.py --requests 64 > "$RUNNER_TEMP/gateway.json"
+          python -I - "$RUNNER_TEMP/gateway.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, sys
+          with open(sys.argv[1]) as src:
+              report = json.load(src)
+          print("### Loopback smoke measurement (fixed mock, 64 samples per arm)")
+          print("Timing is informational. Every denial must add zero mock requests and bytes.\n")
+          print("| KiB | Clients | Direct p50 ms | Guarded p50 ms | Guarded p95 ms | Guarded req/s |")
+          print("|---|---|---|---|---|---|")
+          for case in report["cases"]:
+              d, g = (case["summary"][arm] for arm in ("direct", "guarded"))
+              print(f"| {case['body_bytes']//1024} | {case['clients']} | {d['p50_ms']:.3f} | "
+                    f"{g['p50_ms']:.3f} | {g['p95_ms']:.3f} | {g['requests_s']:.0f} |")
+          PY

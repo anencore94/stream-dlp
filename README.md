@@ -10,6 +10,7 @@ For agents running on Kubernetes, see [kagent and Agent Substrate](integration/a
 
 | Where you can enforce policy | Start here |
 | --- | --- |
+| Korean financial assistant | [Run the synthetic request, translation, trace and audit scenarios](integration/financial-assistant.md) |
 | Private Rust checks and transforms | [Build a separate Rust hook](docs/native-hooks.md) · [Python vs Rust callback measurements](benchmarks/native-hooks.md) |
 | Python or Rust agent runtime | [Local tool checks](#try-a-coding-agent-locally) and [incremental Rust scans](#protect-an-excerpt-in-rust) |
 | LiteLLM proxy | [Install the pre-call hook](integration/gateways.md#litellm-in-process) or run the front proxy |
@@ -163,6 +164,7 @@ Rust 1.85 or newer is required for the core. Run `cargo test --locked --release 
 
 | Usage scenario | Expected outcome | Executable test |
 | --- | --- | --- |
+| A Korean assistant receives legacy inputs, obfuscated tool data and low-quality translations. | Mask the fictional account, reject ambiguous or sensitive requests before provider egress, and test output checks, bounded fallback and one audit outcome in a separate host. | [Usage guide](integration/financial-assistant.md) · [Scenario tests](integration/test_finance_hooks.py) · [Live LiteLLM](integration/test_gateway.py) |
 | A Rust tool rewrites a label before returning a field. | An unchanged field stays borrowed. A replacement that matches the policy or protected index, exceeds limits or fails a private check cannot be released. | [Rust hook scenarios](tests/hooks.rs) |
 | A team installs a separate PyO3 policy and enables it before LiteLLM or Bifrost. | The mock receives the masked result. A newly introduced match or native veto adds zero provider bytes. A clean retry succeeds. | [Installed extension](integration/optional/test_native_hook.py) · [LiteLLM](integration/test_gateway.py) · [Bifrost](integration/optional/bifrost_runtime.py) |
 | A team uses a private rewrite to rename or mask a field, then checks permissions asynchronously. | Only the inspected snapshot is sent. Invalid rewrites, vetoes, failing checks and pending checks on disconnect add no upstream requests. | [Private hook cases](integration/test_gateway_protocols.py) · [Cancellation](integration/test_gateway_transport.py) |

@@ -127,6 +127,10 @@ Expect HTTP 200 followed by 400. Confirm one allowed request at the model endpoi
 - Defaults are `--max-body-bytes 4194304`, `--max-in-flight 8` and `--upload-timeout 30` in seconds. The absolute deadline covers receiving the upload. Streaming responses retain one slot until completion or disconnect. The upstream connect/pool timeout is 5 seconds and read/write inactivity timeout is 120 seconds. The dedicated proxy buffers the body in RAM. Decoded JSON, reserialization and concurrent requests can consume several times the wire size. [Measure admission](../benchmarks/admission.md) before raising limits.
 - A missing or wrong client token returns 401. Policy matches and unsupported inputs return 400, a stalled upload 408, excess bytes 413, an unsupported content type 415 and full capacity 429. Upstream 4xx responses retain the status with a generic message. Redirects, unavailable backends and non-JSON/non-SSE success responses return 502. Upstream timeouts before response headers return 504. Mid-stream failures end the stream. Never retry a denial against an unguarded origin.
 
+## Try an application scenario
+
+The [Korean financial assistant](financial-assistant.md) combines a legacy prompt rewrite, normalized Rust matching and a live LiteLLM test. Its separate translation host demonstrates how to treat an HTTP 200 with unacceptable content, preserve a trace across attempts and record a single final outcome.
+
 ## Repeat the checks without real keys
 
 From the repository root, use a virtual environment with both extras. The standalone Bifrost test also works with the gateway extra alone. Its launcher downloads the official v2.9.0 binary and checks the pinned SHA-256 before starting a temporary instance. For a cached binary use `STREAM_DLP_BIFROST_BINARY`. The digest check still runs.

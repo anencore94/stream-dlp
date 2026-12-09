@@ -65,13 +65,30 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
-      - name: Install without LiteLLM and exercise the real Bifrost transport
+      - name: Install and verify the standalone gateway without LiteLLM
         run: |
           python -m pip install --config-settings=maturin.build-args=--locked './bindings/python[gateway]' -r benchmarks/requirements.txt
           python -m pip check
           python -I integration/test_gateway_transport.py -v
           python -I integration/test_gateway_protocols.py -v
           python -I integration/test_protocols.py -v
+      - name: Replay Korean financial assistant hooks on Chat and Responses
+        shell: bash
+        run: |
+          python -E -s integration/test_finance_hooks.py -v
+          cat >> "$GITHUB_STEP_SUMMARY" <<'REPORT'
+          ### Korean financial assistant · synthetic hook examples
+
+          | Boundary | Verified outcome |
+          | --- | --- |
+          | Chat and Responses over loopback HTTP | Masked prompts and safe near matches arrived. Obfuscated input, split escapes and conflicting aliases added zero upstream connections and body bytes. |
+          | Translation host with mock HTTP attempts | Bad HTTP 200 content triggered strip, block or bounded fallback. A clock-controlled cooldown skipped only the affected deployment. |
+          | Host trace and audit adapters | Valid trace IDs survived retries. Each logical call tried to enqueue one metadata-only outcome. Export failures never retried a model call. |
+
+          The separate LiteLLM scenario checks the Chat rewrite and pre-provider denial against a live proxy.
+          REPORT
+      - name: Exercise the private extension and real Bifrost transport
+        run: |
           python -m pip install --config-settings=maturin.build-args=--locked ./examples/private-policy
           python -E -s integration/optional/test_native_hook.py -v
           STREAM_DLP_TEST_NATIVE_HOOK=1 ./scripts/check-bifrost.sh python

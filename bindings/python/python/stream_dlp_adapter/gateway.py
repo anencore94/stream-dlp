@@ -8,11 +8,13 @@ import json
 import math
 import os
 from threading import BoundedSemaphore
+from time import monotonic
 from urllib.parse import urlsplit
 
 from .agent import _load_json
 from .ingress import _declared_over_limit, _reject
 from .model import _ModelPolicy, _Rejected, _request_headers
+from .output import inspect_completion
 from .rules import load_agent_policy
 
 
@@ -103,11 +105,12 @@ async def _verified(body, policy, limit, rewrite, allow_if, native_hook, hook_ti
         raise _Rejected("Unsupported DLP input") from None
     if matched:
         raise _Rejected("Request matched DLP policy")
+    streaming = data.get("stream", False)
     if native_hook is not None:
         _require_allow(await _hook(native_hook.allow, hook_timeout, policy.protocol, body))
     if allow_if is not None:
         _require_allow(await _hook(allow_if, hook_timeout, data))
-    return body
+    return body, streaming
 
 
 def _endpoint(origin):
@@ -131,15 +134,21 @@ def _valid_token(value):
 
 def create_gateway(policy, *, gateway, base_url, model, token, client_token,
                    max_body_bytes=4 * 1024 * 1024, max_in_flight=8, upload_timeout=30.0,
-                   protocol="chat", rewrite=None, allow_if=None, native_hook=None, hook_timeout=5.0):
-    """Build an ASGI service for a single protocol, model and gateway credential.
+                   protocol="chat", rewrite=None, allow_if=None, native_hook=None, hook_timeout=5.0,
+                   inspect_output=False, max_response_bytes=4 * 1024 * 1024, response_timeout=120.0,
+                   quality_patterns=(), fallback_base_url=None, fallback_token=None, cooldown_seconds=30.0):
+    """Build an ASGI service for one protocol and model with fixed upstream credentials.
 
     Python rewrite(dict) precedes native_hook.rewrite(protocol, bytes).
     After schema and DLP checks, native_hook.allow(protocol, bytes) and
     allow_if(dict) may each veto the final snapshot. hook_timeout applies to
     each awaitable, never to blocking code or synchronous Rust execution.
+    inspect_output holds Chat text until a complete privacy verdict. Only a
+    quality pattern can authorize a second attempt at a configured origin.
     """
     import httpx
+
+    from stream_dlp_native import Scanner
 
     if gateway not in ("bifrost", "litellm"):
         raise ValueError("expected bifrost or litellm")
@@ -165,41 +174,94 @@ def create_gateway(policy, *, gateway, base_url, model, token, client_token,
     url = _endpoint(base_url) + ("/anthropic" if anthropic and gateway == "bifrost" else "") + path
     auth_name = b"x-api-key" if anthropic else b"authorization"
     client_auth = (b"" if anthropic else b"Bearer ") + client_token.encode("ascii")
-    auth = {"x-bf-vk": token} if gateway == "bifrost" else {"authorization": "Bearer " + token}
+    if type(inspect_output) is not bool or (inspect_output and protocol != "chat"):
+        raise ValueError("output inspection requires Chat Completions")
+    if type(max_response_bytes) is not int or max_response_bytes < 1:
+        raise ValueError("max_response_bytes must be a positive integer")
+    for name, value in (("response_timeout", response_timeout), ("cooldown_seconds", cooldown_seconds)):
+        if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+            raise ValueError(f"{name} must be positive and finite")
+    if (not isinstance(quality_patterns, (list, tuple))
+            or any(not isinstance(p, str) or not p for p in quality_patterns)
+            or (quality_patterns and not inspect_output)):
+        raise ValueError("quality patterns require output inspection and nonempty patterns")
+    quality = Scanner(list(quality_patterns), []) if quality_patterns else None
+    targets = [(url, token)]
+    if fallback_base_url is not None or fallback_token is not None:
+        if quality is None or not _valid_token(fallback_token) or fallback_token in (token, client_token):
+            raise ValueError("configure quality rules and a separate fallback credential")
+        alternate = _endpoint(fallback_base_url) + path
+        if httpx.URL(alternate) == httpx.URL(url):
+            raise ValueError("configure a distinct fallback origin")
+        targets.append((alternate, fallback_token))
+    cooling = {}
 
-    if anthropic:
-        auth["anthropic-version"] = _VERSION.decode()
-
-    async def forward(body, send):
-        body = await _verified(body, guard, max_body_bytes, rewrite, allow_if, native_hook, hook_timeout)
+    def request_for(target, credential, body):
+        auth = ({"x-bf-vk": credential} if gateway == "bifrost"
+                else {"authorization": "Bearer " + credential})
+        if anthropic:
+            auth["anthropic-version"] = _VERSION.decode()
         # A transport has no cookie jar, redirect handling or environment proxy.
-        request = httpx.Request(
-            "POST", url, content=body, headers={**auth, "content-type": "application/json",
-                                               "accept-encoding": "identity"},
+        return httpx.Request(
+            "POST", target, content=body, headers={**auth, "content-type": "application/json",
+                                                  "accept-encoding": "identity"},
             extensions={"timeout": httpx.Timeout(120, connect=5, pool=5).as_dict()},
         )
+
+    async def attempt(request, send, streaming):
         try:
             response = await transport.handle_async_request(request)
         except httpx.TimeoutException:
-            return await _reject(send, "Gateway timeout", 504)
+            raise _Rejected("Gateway timeout", 504) from None
         except httpx.HTTPError:
-            return await _reject(send, "Gateway unavailable", 502)
+            raise _Rejected("Gateway unavailable", 502) from None
         try:
-            # Never relay location, cookies, diagnostics or arbitrary response headers.
             media = response.headers.get("content-type", "").partition(";")[0].strip().lower()
             if response.status_code != 200:
                 status = response.status_code if 400 <= response.status_code < 500 else 502
-                return await _reject(send, "Gateway rejected the request", status)
+                raise _Rejected("Gateway rejected the request", status)
             if (media not in ("application/json", "text/event-stream")
-                    or response.headers.get("content-encoding", "identity").lower() != "identity"):
-                return await _reject(send, "Unsupported gateway response", 502)
-            await send({"type": "http.response.start", "status": 200,
-                        "headers": [(b"content-type", media.encode()), (b"cache-control", b"no-store")]})
+                    or response.headers.get("content-encoding", "identity").lower() != "identity"
+                    or (inspect_output and streaming != (media == "text/event-stream"))):
+                raise _Rejected("Unsupported gateway response", 502)
+            if inspect_output:
+                return await inspect_completion(response, policy=policy, model=model, streaming=streaming,
+                                                limit=max_response_bytes, quality=quality)
+            await start(send, media)
             async for chunk in response.aiter_raw():
                 await send({"type": "http.response.body", "body": chunk, "more_body": True})
             await send({"type": "http.response.body", "body": b""})
         finally:
             await response.aclose()
+
+    async def start(send, media):
+        await send({"type": "http.response.start", "status": 200,
+                    "headers": [(b"content-type", media.encode()), (b"cache-control", b"no-store")]})
+
+    async def forward(body, send):
+        body, streaming = await _verified(body, guard, max_body_bytes, rewrite, allow_if, native_hook, hook_timeout)
+        attempted = False
+        for target, credential in targets:
+            if target in cooling and cooling[target] > monotonic():
+                continue
+            attempted = True
+            request = request_for(target, credential, body)
+            if not inspect_output:
+                return await attempt(request, send, streaming)
+            try:
+                result = await asyncio.wait_for(attempt(request, send, streaming), response_timeout)
+            except (asyncio.TimeoutError, httpx.TimeoutException):
+                raise _Rejected("Gateway timeout", 504) from None
+            except httpx.HTTPError:
+                raise _Rejected("Gateway unavailable", 502) from None
+            if result is not None:
+                await start(send, "text/event-stream" if streaming else "application/json")
+                return await send({"type": "http.response.body", "body": result})
+            if len(targets) > 1:
+                cooling[target] = monotonic() + cooldown_seconds
+        if attempted:
+            raise _Rejected("Response failed quality policy", 502)
+        raise _Rejected("No eligible gateway", 503)
 
     async def process(body, receive, send):
         sending = asyncio.create_task(forward(body, send))
@@ -266,7 +328,15 @@ def main():
     parser.add_argument("--max-body-bytes", default=4 * 1024 * 1024, type=int)
     parser.add_argument("--upload-timeout", type=float, default=30.0, help="Upload deadline in seconds")
     parser.add_argument("--max-in-flight", default=8, type=int)
+    parser.add_argument("--inspect-output", action="store_true", help="Hold Chat text until inspected")
+    parser.add_argument("--max-response-bytes", type=int, default=4 * 1024 * 1024)
+    parser.add_argument("--response-timeout", type=float, default=120.0)
+    parser.add_argument("--quality-pattern", dest="quality_patterns", action="append", default=[])
+    parser.add_argument("--fallback-base-url", help="Approved second gateway origin for quality misses")
+    parser.add_argument("--cooldown-seconds", type=float, default=30.0)
     args = vars(parser.parse_args())
+    if args["fallback_base_url"] is not None:
+        args["fallback_token"] = os.getenv("STREAM_DLP_FALLBACK_TOKEN")
     try:
         import uvicorn
 

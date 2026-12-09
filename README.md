@@ -10,6 +10,7 @@ For agents running on Kubernetes, see [kagent and Agent Substrate](integration/a
 
 | Where you can enforce policy | Start here |
 | --- | --- |
+| Local Pi CLI | [Check file uploads and hold Chat replies until inspected](integration/local-agents.md) |
 | Korean financial assistant | [Run the synthetic request, translation, trace and audit scenarios](integration/financial-assistant.md) |
 | Private Rust checks and transforms | [Build a separate Rust hook](docs/native-hooks.md) · [Python vs Rust callback measurements](benchmarks/native-hooks.md) |
 | Python or Rust agent runtime | [Local tool checks](#try-a-coding-agent-locally) and [incremental Rust scans](#protect-an-excerpt-in-rust) |
@@ -18,7 +19,7 @@ For agents running on Kubernetes, see [kagent and Agent Substrate](integration/a
 | MCP tool service, kagent or Agent Substrate | [Service wrappers, network policy examples and Envoy processor](integration/agent-egress.md) |
 | Teams evaluating adoption | [Coverage, alternatives and gaps](docs/scope.md) · [Benchmark scorecard](benchmarks/SCORECARD.md) · [Automatic review](docs/review.md) |
 
-**Development preview.** This checkout builds Python `0.2.0.dev4` with support for separately installed Rust hooks. The published Python `0.1.3` and Rust `0.1.1` releases cover earlier scanner APIs. Build the current checkout or use a tested private wheel. The CI builds do not publish to a registry.
+**Development preview.** This checkout builds Python `0.2.0.dev5` with local Pi scenarios, Rust comparison normalization, optional Chat output inspection and separately installed Rust hooks. The published Python `0.1.3` and Rust `0.1.1` releases cover earlier scanner APIs. Build the current checkout or use a tested private wheel. The CI builds do not publish to a registry.
 
 For an existing gateway, set distinct `STREAM_DLP_CLIENT_TOKEN` and `STREAM_DLP_UPSTREAM_TOKEN` secrets. Run one command below after installing the extra. Clients use the exact configured model, the client token and base URL `http://127.0.0.1:8787/v1`. The example policy contains synthetic patterns.
 
@@ -43,13 +44,13 @@ The default is Chat Completions. Choose `--protocol responses` or `--protocol an
 
 ## Out of scope
 
-Operators own identity management, routing, policy authoring and the decision to release or retain a request. The standalone proxy authenticates one client credential and uses one fixed upstream credential. Migrating an organization's proprietary callbacks, operating a hosted inspection service and certifying regulatory compliance are outside this project. A clear scan means that the configured rules found no match in the inspected field.
+Operators own identity management, routing, policy authoring and the decision to release or retain a request. The standalone proxy authenticates one client credential and uses a fixed credential per approved origin. An optional Chat quality rule can select one preconfigured alternate. Migrating an organization's proprietary callbacks, operating a hosted inspection service and certifying regulatory compliance are outside this project. A clear scan means that the configured rules found no match in the inspected field.
 
-The host controls tool permissions, sandboxing, destination policy and network access. Stream DLP only sees data passed to it. General prompt-injection detection, semantic code equivalence, response/SSE filtering, built-in redaction, images and audio are outside the current scope.
+The host controls tool permissions, sandboxing, destination policy and network access. Stream DLP only sees data passed to it. General prompt-injection detection, semantic code equivalence, arbitrary response transforms, built-in redaction, images and audio are outside the current scope.
 
 ## Try a coding agent locally
 
-The agent APIs are in the development checkout (Python `0.2.0.dev4`, Rust `0.2.0-dev.2`). Build the extension from this repository with Rust and Python 3.10+ in a virtual environment.
+The agent APIs are in the development checkout (Python `0.2.0.dev5`, Rust `0.2.0-dev.3`). Build the extension from this repository with Rust and Python 3.10+ in a virtual environment.
 
 ```sh
 python -m pip install ./bindings/python
@@ -178,6 +179,9 @@ Rust 1.85 or newer is required for the core. Run `cargo test --locked --release 
 | A coding agent calls an MCP file reader with a prohibited argument, requests a restricted file, then retries a safe read. | The first call never executes. The second returns a fixed tool error without the excerpt. The third succeeds in the same session. | [Guard scenarios](integration/test_mcp_guard.py) · [Live tools](integration/test_mcp_wire.py) · [Go client](integration/optional/kagent_client.go) |
 | A Substrate egress gateway sends a path and headers with an authenticated Actor identity. | Clean traffic continues unchanged. A header match, encoded secret, forged identity or scanner failure gets a fixed 403. | [mTLS gRPC tests](integration/optional/test_substrate.py) |
 | A platform operator selects the two guarded services in kagent or on a standalone Actor. | The sample references resolve to the intended services and the standalone policy includes only their exact HTTPS names. | [Pinned upstream schema checks](scripts/check_agent_contracts.py) |
+| A local Pi agent reads a file and submits the tool result. | A public fixture reaches the next model turn. A protected result stops the second request. | [Pi CLI and mock servers](integration/optional/test_pi.py) |
+| An agent splits an obfuscated phrase across user text parts. | Exact rules still apply. Opt-in comparison catches split Hangul, full-width digits and invisible separators without modifying the original. | [Rust](tests/normalization.rs) · [Python](integration/test_unicode_policy.py) |
+| A text client receives a secret in the final SSE delta or a translation that violates a style rule. | A privacy denial releases no prefix and never retries. A quality miss can retry once with the same body, separate credentials and per-origin cooldown. | [Chat response tests](integration/test_output_guard.py) · [Live LiteLLM](integration/test_gateway.py) · [Pi walkthrough](integration/local-agents.md) |
 | A coding agent passes escaped JSON arguments to a remote tool, then considers the returned file for the next model request. | Matching or malformed arguments prevent dispatch. A matching result stays out of model context. Clean calls and results pass. | [Runtime checks](integration/test_agent.py) |
 | A developer indexes a protected function locally and a tool returns an excerpt with different indentation. | Every split reports the same source and original byte range. Different source files and separate tool results never join. | [Rust](tests/code.rs) · [Python](integration/test_code.py) |
 | A Chat Completions agent submits a tool definition, previous arguments and a file result. The last byte completes a protected excerpt. | Clean transcripts arrive intact. A match in a schema, argument or result adds zero provider bytes. A later rewrite is checked again. | [Live agent proxy](integration/test_agent_wire.py) · [YAML](integration/test_litellm_config.py) · [Ambiguous bodies](integration/test_ingress_asgi.py) |
@@ -220,5 +224,6 @@ Phases 1 and 2 are released. Phase 3 is in Python release candidate 0.1.4rc1. Ph
 | **3. Streaming Chat Completions · release candidate** | An ASGI gateway scans decoded message content during upload and releases allowed bytes to LiteLLM. | Chunk and escape parity, final-text rewrites, last-chunk denial and the clean control run against a live proxy. [Use and verification](integration/README.md#inspect-chat-completions-during-upload) · [Latency and memory results](benchmarks/results/README.md#chat-completions-request-ingestion) |
 | **4. Coding agent tools and protected code · development** | A runtime checks a tool dispatch and a file result. A gateway inspects a complete Chat Completions tool transcript. | [Executable scenarios](#feature-acceptance) cover direct checks and provider egress. [Labeled evaluation](benchmarks/results/README.md#coding-agent-file-reads) measures copied snippets, reformatting, boilerplate and renames. The [scripted session replay](benchmarks/agent-sessions.md) records false alarms and misses across file reads, diffs and tests. Evaluate representative private traces before rollout. |
 | **5. Agent platforms and protocols · development** | A kagent file reader uses guarded model and MCP origins. An optional Substrate processor checks HTTP headers. A shared policy guards [LiteLLM and Bifrost](integration/gateways.md). | [Loopback and schema tests](integration/agent-egress.md) cover the Go model client, stateless MCP and the header hook. Next verify cluster admission, network isolation, credential rotation, p95/p99 and memory under concurrent tool calls. The [protocol preview](docs/protocols.md) covers text and tool histories in Responses and Anthropic Messages. [Private Rust hooks](docs/native-hooks.md) can rewrite and veto the complete body on all three routes. |
+| **5b. Local agents and Chat replies · development** | A [Pi session](integration/local-agents.md) checks tool history or holds a text reply through the final SSE event. | Verify Pi file reads, normalized fields, privacy denials and bounded quality retries. Next measure first-token delay, peak memory and false positives on representative local workloads. |
 | **6. Cross-turn signals · research** | A tool returns several short fragments that become sensitive together within one session. | Compare bounded summaries to a full transcript. Test tenant isolation, expiry, retries and eviction. Measure misses, false positives and bytes per session. |
 | **7. Selective escalation · research** | A local rule marks an ambiguous excerpt for the application's own heavier checker. | Compare against checking every field, include timeouts and verify the fallback with provider counts. Measure recall, escalation rate, tail latency and cost. |

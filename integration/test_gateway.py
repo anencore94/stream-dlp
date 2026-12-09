@@ -22,13 +22,15 @@ CLIENT = "loopback-demo"
 
 
 @contextmanager
-def proxy(upstream, policy, *, model="demo", protocol=None):
+def proxy(upstream, policy, *, model="demo", protocol=None, inspect_output=False):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     binary = Path(sys.executable).with_name("stream-dlp-gateway")
     env = {**os.environ, "STREAM_DLP_UPSTREAM_TOKEN": MASTER_KEY, "STREAM_DLP_CLIENT_TOKEN": CLIENT}
     options = ["--protocol", protocol] if protocol else []
+    if inspect_output:
+        options.append("--inspect-output")
     process = subprocess.Popen([binary, "--gateway", "litellm", "--model", model, "--policy", policy,
                                 *options, "--base-url", f"http://127.0.0.1:{upstream}", "--port", str(port)], env=env)
     try:
@@ -86,6 +88,24 @@ class GatewayWireTests(unittest.TestCase):
         self.assertEqual(self.mock.snapshot()[0], before + 2)
         self.assertGreater(self.mock.snapshot()[1], size)
         self.assertEqual(self.mock.last_body["messages"][-1], data["messages"][-1])
+
+    def test_guarded_text_json_and_sse_after_litellm(self):
+        before, _ = self.mock.snapshot()
+        with TemporaryDirectory() as tmp:
+            policy = Path(tmp) / "policy.json"
+            for deny in (False, True):
+                policy.write_text(json.dumps({"dlp_patterns": ["ok" if deny else "unrelated"]}))
+                with proxy(self.upstream, policy, inspect_output=True) as port:
+                    for stream in (False, True):
+                        data = {**json.loads(body("hello")), "stream": stream}
+                        if stream:
+                            data["stream_options"] = {"include_usage": True}
+                        status, reply = send(port, [json.dumps(data).encode()])
+                        self.assertEqual(status, 403 if deny else 200, reply[:200])
+                        self.assertEqual(b'"ok"' in reply, not deny)
+                        self.assertEqual(b"[DONE]" in reply, stream and not deny)
+        # A response match prevents release to the caller, after provider billing.
+        self.assertEqual(self.mock.snapshot()[0], before + 4)
 
     @unittest.skipUnless(os.getenv("STREAM_DLP_TEST_NATIVE_HOOK") == "1", "requires private example wheel")
     def test_private_extension_before_litellm(self):

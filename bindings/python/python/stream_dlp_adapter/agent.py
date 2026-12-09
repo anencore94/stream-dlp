@@ -3,6 +3,8 @@
 import json
 import math
 
+from stream_dlp_native import normalize_for_match
+
 from ._chat_policy import UNSUPPORTED_FIELDS
 
 _UNSUPPORTED = (set(UNSUPPORTED_FIELDS) - {"tools", "tool_choice"}) | {
@@ -163,6 +165,17 @@ def _message_fields(message):
             yield from _call_fields(function["name"], function["arguments"])
         if content is None:
             return
+    if role == "user" and isinstance(content, list) and content:
+        parts = []
+        for block in content:
+            if (not isinstance(block, dict) or set(block) != {"type", "text"}
+                    or block["type"] != "text" or not isinstance(block["text"], str)):
+                raise _UnsupportedInput("expected only plain text parts")
+            parts.append(block["text"])
+            yield block["text"]
+        if len(parts) > 1:
+            yield "".join(parts)
+        return
     if not isinstance(content, str):
         raise _UnsupportedInput("expected message text")
     yield content
@@ -171,7 +184,10 @@ def _message_fields(message):
 class AgentPolicy:
     """Check outbound agent fields locally. True blocks, False allows, ValueError rejects unsupported input."""
 
-    def __init__(self, scanner, *, code_index=None):
+    def __init__(self, scanner, *, code_index=None, normalize=False):
+        if type(normalize) is not bool:
+            raise ValueError("normalize must be a boolean")
+        self.normalize = normalize
         self.scanner = scanner
         self.code_index = code_index
 
@@ -183,6 +199,10 @@ class AgentPolicy:
                 raise _UnsupportedInput("invalid Unicode text") from None
             if self.scanner.scan_chunks(chunks) is not None:
                 return True
+            if self.normalize:
+                view = normalize_for_match(text)
+                if view != text and self.scanner.scan_chunks([view.encode()]) is not None:
+                    return True
             if self.code_index is not None and self.code_index.scan_chunks(chunks) is not None:
                 return True
         return False

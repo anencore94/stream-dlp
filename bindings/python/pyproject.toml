@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "stream-dlp"
-version = "0.2.0.dev4"
+version = "0.2.0.dev5"
 description = "Local DLP for AI agent tool calls, tool results and protected code with Rust and Python"
 readme = "../python/README.md"
 requires-python = ">=3.10"

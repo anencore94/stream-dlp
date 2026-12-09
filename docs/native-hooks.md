@@ -2,7 +2,7 @@
 
 A coding agent copies a file into a tool result. A team wants to remove an internal label, block a restricted command and keep its implementation out of the gateway repository. The team can compile the two functions into its own Rust program or into a separate Python extension. Neither path requires a fork of Stream DLP.
 
-This is a development interface in Rust `0.2.0-dev.2` and Python `0.2.0.dev4`. Build from this checkout. The public releases do not contain it.
+This is a development interface in Rust `0.2.0-dev.3` and Python `0.2.0.dev5`. Build from this checkout. The public releases do not contain it.
 
 ## Choose a boundary
 

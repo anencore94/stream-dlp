@@ -25,12 +25,12 @@ python -E -s integration/test_gateway.py GatewayWireTests.test_legacy_financial_
 | Scenario | Reads | Writes or decision | Where it runs |
 |---|---|---|---|
 | Client and deployment compatibility | Legacy prompt, budget, configured protocol and deployment profile | Replace aliases with one message or input and the correct budget key. Reject ambiguous fields. | Python request rewrite before final Stream DLP validation |
-| Request privacy | Decoded messages, tool arguments and results | Mask one exact fictional account format in legacy prompts. Block restricted text remaining in the final request. | Python comparison view and Rust scanner |
+| Request privacy | Decoded messages, tool arguments and results | Mask one exact fictional account format in legacy prompts. Block restricted text remaining in the final request. | Rust comparison view and scanner |
 | Translation quality | HTTP status and complete decoded output | Preserve, strip, block or cool down one target and try the next | Example application after a model attempt |
 | Trace continuity | One trusted trace ID | Project the same ID onto each attempt as `x-example-trace` | Example application and mock HTTP adapter |
 | Audit delivery | Attempt count, final outcome and validated trace ID | Queue one metadata-only event per logical call, drain to an HTTP test sink | Example application outside the request path |
 
-This table can guide a migration to a hook interface that declares read and write fields. It describes these fixtures. It does not imply that LiteLLM exposes a particular callback contract. The standalone proxy still strips client routing and tracing headers and passes through successful response bodies. The example host owns response policy, retries, trace mapping and audit delivery.
+This table can guide a migration to a hook interface that declares read and write fields. It describes these fixtures. It does not imply that LiteLLM exposes a particular callback contract. The standalone proxy strips client routing and tracing headers. Its [optional Chat guard](local-agents.md) supports buffered output checks and one quality retry. The example host also demonstrates stripping, trace mapping and audit delivery.
 
 ## Request checks
 

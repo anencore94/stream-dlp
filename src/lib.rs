@@ -34,6 +34,24 @@ use regex::bytes::{Regex, RegexBuilder};
 use regex_automata::{Input, meta::Regex as MultiRegex, util::syntax};
 use regex_syntax::{ParserBuilder, hir::Look};
 use std::{error::Error, fmt, sync::Arc};
+use unicode_normalization::UnicodeNormalization;
+
+/// Make a comparison view of one complete, decoded field. Remove four common
+/// invisible separators before NFKC composition, then whitespace and ASCII
+/// hyphens. Use alongside an exact check. Never forward this value in place
+/// of the original or use its byte offsets to edit the original text.
+///
+/// ```
+/// assert_eq!(stream_dlp::normalize_for_match("송\u{200b}금 １２-３"), "송금123");
+/// ```
+pub fn normalize_for_match(text: &str) -> String {
+    text.chars()
+        .filter(|c| !matches!(c, '\u{200b}' | '\u{200c}' | '\u{200d}' | '\u{feff}'))
+        .nfkc()
+        // Include the additional ASCII separators recognized by Python isspace.
+        .filter(|c| !c.is_whitespace() && !matches!(c, '-' | '\u{1c}'..='\u{1f}'))
+        .collect()
+}
 
 const WINDOW: usize = 16 * 1024;
 const MAX_MATCH: usize = 1024;

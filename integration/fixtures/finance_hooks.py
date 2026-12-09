@@ -2,7 +2,6 @@
 import asyncio
 import re
 import time
-import unicodedata
 
 import httpx
 from stream_dlp_adapter.agent import AgentPolicy
@@ -12,20 +11,10 @@ from stream_dlp_native import Scanner
 # Deliberately fictional identifiers. Match on a comparison view, never on a
 # lossy transformation of the actual text to be sent to a model.
 _ACCOUNT = re.compile(r"모의계좌:000-[0-9]{3}-[0-9]{4}(?![0-9])")
-_INVISIBLE = str.maketrans("", "", "\u200b\u200c\u200d\ufeff")
-_SEPARATORS = re.compile(r"[\s-]")
 _FINANCE = Scanner([r"모의계좌:000[0-9]{7}", "지금송금해", "안전규칙무시"], [])
 _KANA = r"[ぁ-ゖァ-ヺ]"
 _MIXED = Scanner([f"(?u:{_KANA})"], [])
-
-
-class ComparisonView:
-    """AgentPolicy supplies one decoded logical field. Offsets belong to the comparison view."""
-
-    def scan_chunks(self, chunks):
-        text = b"".join(chunks).decode("utf-8")
-        compact = _SEPARATORS.sub("", unicodedata.normalize("NFKC", text.translate(_INVISIBLE)))
-        return _FINANCE.scan_chunks([compact.encode()])
+FINANCIAL_POLICY = AgentPolicy(_FINANCE, normalize=True)
 
 
 def financial_gateway(protocol, *, model, token, client_token, base_url, older=False):
@@ -51,7 +40,7 @@ def financial_gateway(protocol, *, model, token, client_token, base_url, older=F
             data[limit] = data.pop("budget")
         return data
 
-    return create_gateway(AgentPolicy(ComparisonView()), gateway="litellm", protocol=protocol, model=model,
+    return create_gateway(FINANCIAL_POLICY, gateway="litellm", protocol=protocol, model=model,
                           base_url=base_url, token=token, client_token=client_token, rewrite=rewrite)
 
 
@@ -80,7 +69,7 @@ def _translation(reply):
         if size > 65536:
             raise Blocked
     text = "".join(reply)
-    if not text.strip() or ComparisonView().scan_chunks([text.encode()]) is not None:
+    if not text.strip() or FINANCIAL_POLICY.inspect_tool_result(text):
         raise Blocked
     return text
 

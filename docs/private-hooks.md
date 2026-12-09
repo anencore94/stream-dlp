@@ -7,7 +7,7 @@ A team has an existing alias for a prompt field, needs to remove an internal mar
 | Match bounded regexes, nearby literal terms or protected source windows | [JSON policy](../integration/gateways.md#one-local-policy) | Rust checks individual fields. Python parses agent requests and selects fields. |
 | Rename fields, redact values, add supported instructions | `create_gateway(rewrite=...)` | A trusted Python function receives the decoded request and returns a dict. The result must fit the selected protocol, pinned model and size limit. |
 | Require an organization-specific decision | `create_gateway(allow_if=...)` | Return exactly `True` to allow or `False` to veto. A decision cannot override a built-in denial. |
-| Change headers, route tenants, inspect responses or enforce tool permissions | Your gateway, application or [tool wrapper](../integration/agent-egress.md) | The two hooks receive only the request body. One proxy instance serves one fixed route and credential pair. |
+| Change headers, route tenants, transform responses or enforce tool permissions | Your gateway, application or [tool wrapper](../integration/agent-egress.md) | The two hooks receive only the request body. The [optional Chat output guard](../integration/local-agents.md) runs separately from request hooks. |
 
 To migrate one CPU-intensive rule while retaining Python, install a [separate Rust hook](native-hooks.md). The Python rewrite runs first. The Rust rewrite runs before final validation and the Rust veto runs before the Python veto. [Measurements](../benchmarks/native-hooks.md) include both clean and masked requests.
 

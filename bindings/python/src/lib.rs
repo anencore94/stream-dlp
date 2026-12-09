@@ -171,8 +171,15 @@ fn finished_scan() -> PyErr {
     PyRuntimeError::new_err("scan has already finished")
 }
 
+/// Return a comparison-only NFKC view of a complete Unicode field.
+#[pyfunction]
+fn normalize_for_match(py: Python<'_>, text: &str) -> String {
+    py.detach(|| stream_dlp::normalize_for_match(text))
+}
+
 #[pymodule]
 fn stream_dlp_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(normalize_for_match, module)?)?;
     module.add_class::<Scanner>()?;
     module.add_class::<CodeIndex>()?;
     module.add_class::<FieldScan>()?;

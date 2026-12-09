@@ -87,6 +87,18 @@ jobs:
 
           The separate LiteLLM scenario checks the Chat rewrite and pre-provider denial against a live proxy.
           REPORT
+      - name: Check normalized text, final-delta privacy and bounded quality retries
+        run: |
+          python -I integration/test_unicode_policy.py -v
+          python -I integration/test_output_guard.py -v
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Exercise Pi file reads and guarded text against loopback models
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pi" --no-save --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@1.4.0
+          PATH="$RUNNER_TEMP/pi/node_modules/.bin:$PATH" python -E -s integration/optional/test_pi.py -v
       - name: Exercise the private extension and real Bifrost transport
         run: |
           python -m pip install --config-settings=maturin.build-args=--locked ./examples/private-policy

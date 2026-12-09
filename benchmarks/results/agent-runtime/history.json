@@ -1,0 +1,42 @@
+{
+  "python": "3.12.11",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "rows": [
+    {
+      "turns": 8,
+      "bytes_per_turn": 4096,
+      "replay": {
+        "median_session_ms": 0.031,
+        "history_bytes": 28672
+      },
+      "bounded": {
+        "median_session_ms": 0.0062,
+        "history_bytes": 12
+      }
+    },
+    {
+      "turns": 64,
+      "bytes_per_turn": 4096,
+      "replay": {
+        "median_session_ms": 1.1766,
+        "history_bytes": 258048
+      },
+      "bounded": {
+        "median_session_ms": 0.0479,
+        "history_bytes": 12
+      }
+    },
+    {
+      "turns": 256,
+      "bytes_per_turn": 4096,
+      "replay": {
+        "median_session_ms": 17.3789,
+        "history_bytes": 1044480
+      },
+      "bounded": {
+        "median_session_ms": 0.1914,
+        "history_bytes": 12
+      }
+    }
+  ]
+}

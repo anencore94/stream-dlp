@@ -184,9 +184,12 @@ def _message_fields(message):
 class AgentPolicy:
     """Check outbound agent fields locally. True blocks, False allows, ValueError rejects unsupported input."""
 
-    def __init__(self, scanner, *, code_index=None, normalize=False):
+    def __init__(self, scanner, *, code_index=None, normalize=False, cross_turn=False):
         if type(normalize) is not bool:
             raise ValueError("normalize must be a boolean")
+        if type(cross_turn) is not bool:
+            raise ValueError("cross_turn must be a boolean")
+        self.cross_turn = cross_turn
         self.normalize = normalize
         self.scanner = scanner
         self.code_index = code_index
@@ -224,4 +227,22 @@ class AgentPolicy:
             raise _UnsupportedInput("expected chat messages")
         if self._matches(_tool_fields(data)):
             return True
-        return any(self._matches(_message_fields(message)) for message in messages)
+        if any(self._matches(_message_fields(message)) for message in messages):
+            return True
+        if not self.cross_turn:
+            return False
+        # Only the submitted transcript is trusted here. Never key shared
+        # history on a header, model alias or caller-supplied session string.
+        history = self.scanner.turn_scan()
+        comparison = [] if self.normalize or self.code_index is not None else None
+        for message in messages:
+            if message["role"] not in ("user", "tool"):
+                continue
+            text = message["content"]
+            if isinstance(text, list):
+                text = "".join(block["text"] for block in text)
+            if history.inspect(text.encode()):
+                return True
+            if comparison is not None:
+                comparison.append(text)
+        return bool(comparison and len(comparison) > 1 and self._matches(["".join(comparison)]))

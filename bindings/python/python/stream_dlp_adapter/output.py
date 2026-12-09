@@ -4,7 +4,7 @@ import json
 import time
 import uuid
 
-from .agent import _load_json
+from .agent import _finite_float, _unique_object
 from .model import _Rejected
 
 
@@ -14,22 +14,26 @@ def _require(condition):
 
 
 def _wire(model, text, reason, usage, streaming):
+    import orjson
+
     # Rebuild the envelope. An id, extension or extra provider field could itself
     # contain uninspected text. Keep only the three numeric token counters.
     common = {"id": "chatcmpl-" + uuid.uuid4().hex, "model": model, "created": int(time.time())}
     message = {"role": "assistant", "content": text}
     if not streaming:
         choice = {"index": 0, "message": message, "finish_reason": reason}
-        return json.dumps({**common, "object": "chat.completion", "choices": [choice], **usage},
-                          ensure_ascii=False).encode()
+        return orjson.dumps({**common, "object": "chat.completion", "choices": [choice], **usage})
 
     def event(choices, **extra):
-        payload = {**common, "object": "chat.completion.chunk", "choices": choices, **extra}
-        return b"data: " + json.dumps(payload, ensure_ascii=False).encode() + b"\n\n"
+        return orjson.dumps({**common, "object": "chat.completion.chunk", "choices": choices, **extra})
 
-    return (event([{"index": 0, "delta": message, "finish_reason": None}])
-            + event([{"index": 0, "delta": {}, "finish_reason": reason}])
-            + (event([], **usage) if usage else b"") + b"data: [DONE]\n\n")
+    # One final allocation for the SSE wire, even with usage and a large content event.
+    chunks = [b"data: ", event([{"index": 0, "delta": message, "finish_reason": None}]),
+              b"\n\ndata: ", event([{"index": 0, "delta": {}, "finish_reason": reason}])]
+    if usage:
+        chunks.extend((b"\n\ndata: ", event([], **usage)))
+    chunks.append(b"\n\ndata: [DONE]\n\n")
+    return b"".join(chunks)
 
 
 async def _records(response, streaming, limit):
@@ -40,6 +44,12 @@ async def _records(response, streaming, limit):
     async for raw in response.aiter_raw():
         total += len(raw)
         _require(total <= limit)
+        # Common transport shape: exactly one complete LF event. Keep the
+        # general parser for CRLF, comments and arbitrary network boundaries.
+        if (streaming and not buffer and pending is None and raw.startswith(b"data:")
+                and raw.endswith(b"\n\n") and raw.find(b"\n") == len(raw) - 2 and b"\r" not in raw):
+            yield raw[5:-2].strip(b" \t")
+            continue
         buffer.extend(raw)
         if not streaming:
             continue
@@ -65,6 +75,9 @@ async def _records(response, streaming, limit):
 
 async def inspect_completion(response, *, policy, model, streaming, limit, quality):
     """Return safe bytes, or None only for a complete, privacy-safe quality miss."""
+    # Keep strict duplicate-key and numeric validation. Reuse one decoder per reply.
+    decoder = json.JSONDecoder(object_pairs_hook=_unique_object, parse_float=_finite_float,
+                               parse_constant=_finite_float)
     parts = []
     scan = policy.scanner.scan()
     reason = None
@@ -79,7 +92,7 @@ async def inspect_completion(response, *, policy, model, streaming, limit, quali
                 _require(reason is not None)
                 done = True
                 continue
-            payload = _load_json(record.decode())
+            payload = decoder.decode(record.decode())
             _require(isinstance(payload, dict) and isinstance(payload.get("choices"), list))
             choices = payload["choices"]
             if payload.get("usage") is not None:
@@ -107,6 +120,7 @@ async def inspect_completion(response, *, policy, model, streaming, limit, quali
             _require(reason in (None, "stop", "length"))
         _require(parts and reason is not None and done == streaming)
         text = "".join(parts)
+        parts.clear()
         # Whole-field inspection also covers normalization, code fingerprints
         # and JSON-escaped strings inside assistant text.
         if scan.finish() is not None or policy.inspect_tool_result(text):

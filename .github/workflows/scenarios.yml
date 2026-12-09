@@ -91,6 +91,21 @@ jobs:
         run: |
           python -I integration/test_unicode_policy.py -v
           python -I integration/test_output_guard.py -v
+          python -I integration/test_turns.py -v
+          python -I integration/test_tool_hook.py -v
+      - name: Measure first body, completion, CPU and peak RSS with final-delta denials
+        run: |
+          python -I benchmarks/session_history.py
+          python -I benchmarks/stream_output.py --requests 16 > "$RUNNER_TEMP/stream.json"
+          python -I - "$RUNNER_TEMP/stream.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, pathlib, sys
+          print("### Scripted SSE over ASGI · no network or model delay")
+          print("| KiB | Clients | Guard | First p95 ms | Complete p95 ms | Req/s | CPU ms/req | Peak RSS MiB |")
+          print("|---|---|---|---|---|---|---|---|")
+          for r in json.loads(pathlib.Path(sys.argv[1]).read_text())["rows"]:
+              print(f"| {r['bytes']//1024} | {r['clients']} | {r['guard']} | {r['first_p95_ms']} | "
+                    f"{r['complete_p95_ms']} | {r['requests_s']} | {r['cpu_ms_req']} | {r['peak_rss_mib']} |")
+          PY
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
@@ -99,6 +114,12 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/pi" --no-save --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@1.4.0
           PATH="$RUNNER_TEMP/pi/node_modules/.bin:$PATH" python -E -s integration/optional/test_pi.py -v
+      - name: Verify real Pi, Claude Code and Codex pre-execution decisions
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tools" --no-save --ignore-scripts --no-audit --no-fund \
+            @anthropic-ai/claude-code@2.1.12 @openai/codex@0.170.0
+          PATH="$RUNNER_TEMP/tools/node_modules/.bin:$RUNNER_TEMP/pi/node_modules/.bin:$PATH" \
+            python -I integration/optional/test_agent_clis.py -v
       - name: Exercise the private extension and real Bifrost transport
         run: |
           python -m pip install --config-settings=maturin.build-args=--locked ./examples/private-policy

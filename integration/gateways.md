@@ -8,7 +8,7 @@ A coding agent reads a file, receives a tool result and sends a transcript to th
 | [LiteLLM front proxy](#start-the-front-proxy) | You need a restricted client route and want to reject ambiguous JSON before LiteLLM parses it. | Before LiteLLM. Keep the hook for any later edits. |
 | [Bifrost front proxy](#start-the-front-proxy) | You run the standard Bifrost HTTP binary and want to keep it unchanged. | Before Bifrost. Review any later plugins, context injection and routing separately. |
 
-The examples use development build `0.2.0.dev5`. Run commands from the repository root in an activated Python 3.10+ virtual environment with Rust installed, or replace the source path with a matching development wheel and extra. The public 0.1.3 package only supports the [earlier plain-text hook](README.md).
+The examples use development build `0.2.0.dev6`. Run commands from the repository root in an activated Python 3.10+ virtual environment with Rust installed, or replace the source path with a matching development wheel and extra. The public 0.1.3 package only supports the [earlier plain-text hook](README.md).
 
 ## One local policy
 
@@ -21,7 +21,7 @@ The supplied [gateway-policy.json](gateway-policy.json) is a synthetic test poli
 }
 ```
 
-The policy is always in agent mode. Omitted families are disabled. You can add `"dlp_code_files": ["/srv/policy/protected.py"]` and `"dlp_code_width": 64` to index distinctive source windows locally. The index accepts at most 1 MiB of reference input and widths of 32–1024 non-whitespace bytes. Empty policies, unknown or duplicate keys, unsupported rules and unreadable files stop initialization. Restart all instances to change policy. Do not distribute protected source files to the agent.
+The policy is always in agent mode. For Chat only, [cross-turn checks](turns.md) can combine user and tool messages in the submitted transcript with `dlp_cross_turn: true`. Omitted families are disabled. You can add `"dlp_code_files": ["/srv/policy/protected.py"]` and `"dlp_code_width": 64` to index distinctive source windows locally. The index accepts at most 1 MiB of reference input and widths of 32–1024 non-whitespace bytes. Empty policies, unknown or duplicate keys, unsupported rules and unreadable files stop initialization. Restart all instances to change policy. Do not distribute protected source files to the agent.
 
 ## LiteLLM in process
 

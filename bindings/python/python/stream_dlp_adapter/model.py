@@ -19,6 +19,8 @@ class _ModelPolicy(AgentPolicy):
             raise TypeError("expected AgentPolicy")
         if not isinstance(model, str) or not model.strip():
             raise ValueError("expected a model alias")
+        if policy.cross_turn and protocol != "chat":
+            raise ValueError("cross-turn history requires Chat Completions")
         self.protocol = protocol
         super().__init__(policy.scanner, code_index=policy.code_index)
         self.policy = policy

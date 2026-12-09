@@ -1,0 +1,112 @@
+{
+  "package": "0.2.0.dev5",
+  "python": "3.12.11",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "httpx": "0.29.0",
+  "rows": [
+    {
+      "bytes": 32768,
+      "delta": 256,
+      "clients": 1,
+      "guard": false,
+      "requests": 64,
+      "first_p50_ms": 0.074,
+      "first_p95_ms": 0.112,
+      "complete_p95_ms": 2.1,
+      "requests_s": 504.88,
+      "cpu_ms_req": 0.502,
+      "peak_rss_mib": 40.73
+    },
+    {
+      "bytes": 32768,
+      "delta": 256,
+      "clients": 1,
+      "guard": true,
+      "requests": 64,
+      "first_p50_ms": 2.481,
+      "first_p95_ms": 2.868,
+      "complete_p95_ms": 2.965,
+      "requests_s": 372.84,
+      "cpu_ms_req": 1.205,
+      "peak_rss_mib": 40.8
+    },
+    {
+      "bytes": 32768,
+      "delta": 256,
+      "clients": 8,
+      "guard": false,
+      "requests": 64,
+      "first_p50_ms": 0.316,
+      "first_p95_ms": 0.439,
+      "complete_p95_ms": 4.114,
+      "requests_s": 2102.09,
+      "cpu_ms_req": 0.289,
+      "peak_rss_mib": 40.81
+    },
+    {
+      "bytes": 32768,
+      "delta": 256,
+      "clients": 8,
+      "guard": true,
+      "requests": 64,
+      "first_p50_ms": 8.425,
+      "first_p95_ms": 9.686,
+      "complete_p95_ms": 10.246,
+      "requests_s": 862.22,
+      "cpu_ms_req": 0.971,
+      "peak_rss_mib": 41.3
+    },
+    {
+      "bytes": 1048576,
+      "delta": 8192,
+      "clients": 1,
+      "guard": false,
+      "requests": 64,
+      "first_p50_ms": 0.077,
+      "first_p95_ms": 0.119,
+      "complete_p95_ms": 2.567,
+      "requests_s": 420.53,
+      "cpu_ms_req": 0.859,
+      "peak_rss_mib": 40.62
+    },
+    {
+      "bytes": 1048576,
+      "delta": 8192,
+      "clients": 1,
+      "guard": true,
+      "requests": 64,
+      "first_p50_ms": 6.409,
+      "first_p95_ms": 7.089,
+      "complete_p95_ms": 7.369,
+      "requests_s": 146.13,
+      "cpu_ms_req": 5.327,
+      "peak_rss_mib": 47.61
+    },
+    {
+      "bytes": 1048576,
+      "delta": 8192,
+      "clients": 8,
+      "guard": false,
+      "requests": 64,
+      "first_p50_ms": 0.316,
+      "first_p95_ms": 0.47,
+      "complete_p95_ms": 6.88,
+      "requests_s": 1186.01,
+      "cpu_ms_req": 0.656,
+      "peak_rss_mib": 40.86
+    },
+    {
+      "bytes": 1048576,
+      "delta": 8192,
+      "clients": 8,
+      "guard": true,
+      "requests": 64,
+      "first_p50_ms": 30.297,
+      "first_p95_ms": 40.922,
+      "complete_p95_ms": 41.959,
+      "requests_s": 194.86,
+      "cpu_ms_req": 4.948,
+      "peak_rss_mib": 55.91
+    }
+  ]
+}

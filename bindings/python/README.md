@@ -2,12 +2,28 @@
 
 Stream DLP checks AI agent tool arguments and results locally before they leave your runtime. It scans bytes for bounded regular expressions, nearby keywords and excerpts of protected source code. The optional LiteLLM adapter checks the assembled Chat Completions request. It requires CPython 3.10 or later. Wheels are available for macOS arm64 and Linux x86_64 with glibc. Building from source requires a compatible Rust toolchain. The macOS wheel targets Apple Silicon on macOS 11 or later. The Linux wheel targets x86_64 with glibc 2.17 or later.
 
+## Local agents and cross-turn inputs
+
+Run `stream-dlp-tool-hook --print-config /absolute/path/to/policy.json` in a dedicated virtual environment. Review and merge the POSIX PreToolUse hook into Claude Code settings or Codex hooks.json. Trust it in Codex before relying on it. Generic denials block matched arguments. An empty JSON object preserves existing permissions. Host-level launch failures can still bypass hooks.
+
+```python
+from stream_dlp_native import Scanner
+from stream_dlp_adapter.sessions import SessionGuard
+
+sessions = SessionGuard(Scanner([r"DEMO-[0-9]{6}"], []), ttl=300, capacity=128)
+assert not sessions.inspect("tenant", "chat", 0, b"DEMO-12")
+assert sessions.inspect("tenant", "chat", 1, b"3456")
+sessions.close("tenant", "chat")
+```
+
+Use authenticated host IDs and ordered turns from zero. Refuse dispatch on exceptions. The map keeps a sensitive raw suffix of up to 1,025 bytes, a digest, identifiers and metadata per session. Expiry is checked on access. An identical latest retry reuses the verdict. An approved field commits immediately. For a single session use `scanner.turn_scan().inspect(field_bytes)` on a retained scan object. For complete Chat transcripts, `dlp_cross_turn: true` in an agent policy combines user and tool text within one request. It is off by default.
+
 ## Use a LiteLLM or Bifrost gateway
 
 Install the development wheel with the `gateway` extra. In an activated environment with the wheel in `./wheels`, run the following commands after setting `STREAM_DLP_CLIENT_TOKEN` and `STREAM_DLP_UPSTREAM_TOKEN` to different secrets. The latter is your Bifrost virtual key or LiteLLM proxy key.
 
 ```sh
-python -m pip install --find-links ./wheels 'stream-dlp[gateway]==0.2.0.dev5'
+python -m pip install --find-links ./wheels 'stream-dlp[gateway]==0.2.0.dev6'
 printf '%s\n' '{"dlp_patterns":["DEMO-[0-9]{6}"]}' > policy.json
 stream-dlp-gateway --gateway bifrost --base-url http://127.0.0.1:8080 --model openai/gpt-4o-mini --policy policy.json
 ```
@@ -31,7 +47,7 @@ The optional `[substrate]` extra installs the gRPC and Envoy protobuf dependenci
 For the development build, place the wheel for your platform in a directory named `wheels`. Install it in a Python virtual environment. The public 0.1.3 release supports regex and proximity scanning. Agent and code APIs require the development build.
 
 ```sh
-python -m pip install --find-links ./wheels 'stream-dlp==0.2.0.dev5'
+python -m pip install --find-links ./wheels 'stream-dlp==0.2.0.dev6'
 ```
 
 ```python
@@ -119,7 +135,7 @@ A caller building its own gateway can open a `scanner.chat_stream()` session and
 Install the adapter extra in the proxy's Python environment. The development scenario suite uses LiteLLM 1.113.0.
 
 ```sh
-python -m pip install --find-links ./wheels 'stream-dlp[litellm]==0.2.0.dev5'
+python -m pip install --find-links ./wheels 'stream-dlp[litellm]==0.2.0.dev6'
 ```
 
 Save this as `litellm.yaml`.
@@ -188,7 +204,7 @@ Each `dlp_proximity` row is `[first keyword, second keyword, maximum gap in byte
 
 ## Inspection scope
 
-By default the LiteLLM adapter checks UTF-8 message content and rejects tool payloads. Agent mode accepts Chat Completions function tools, including their schemas, calls and string results. Both modes reject unsupported message shapes such as image parts, structured response schemas and prediction data. Routing metadata, other API routes, response streams and matches across messages or turns fall outside coverage. Policies should run after callbacks that rewrite provider-bound message text.
+By default the LiteLLM adapter checks UTF-8 message content and rejects tool payloads. Agent mode accepts Chat Completions function tools, including their schemas, calls and string results. Both modes reject unsupported message shapes such as image parts, structured response schemas and prediction data. Routing metadata, other API routes and response streams fall outside the pre-call adapter. Cross-message scanning requires the explicit Chat option above. Policies should run after callbacks that rewrite provider-bound message text.
 
 Verify a deny case when deploying. LiteLLM can continue starting when custom guardrail initialization fails, so check both that the proxy loaded the guardrail and that denied requests stay out of the provider. The example rules use synthetic values.
 

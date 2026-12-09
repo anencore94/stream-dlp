@@ -8,6 +8,8 @@ A developer asks Pi to read a file. Pi can read it locally, but the next model c
 | Text only, no tools | Add `--inspect-output` | The gateway inspects decoded assistant text. A match in the last delta withholds the entire reply, including its safe prefix. |
 | Text with an approved alternate | Add the quality and fallback options below | A privacy-safe reply that fails the quality rule is suppressed. Only the approved second origin can receive the same verified request. |
 
+For a check **before the file is opened**, add the [Pi extension or Claude Code and Codex pre-tool hooks](tool-hooks.md). For identifiers split over multiple uploads, choose a [history source](turns.md). See the [SSE measurements](../benchmarks/agent-runtime.md) for the cost of holding a reply.
+
 ## Run a self-contained check
 
 Use Python 3.10+, Rust, Node 24 and Pi 1.4.0. From the checkout root in a virtual environment, run the following. The subshell installs Pi in a temporary directory. Skip that install and use your existing Pi executable if preferred.

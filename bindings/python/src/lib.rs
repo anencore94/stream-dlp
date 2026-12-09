@@ -46,6 +46,11 @@ impl Scanner {
         FieldScan(Some(ActiveScan::Rules(self.0.scan_shared())))
     }
 
+    /// Inspect proposed fields in a single, ordered session.
+    fn turn_scan(&self) -> TurnScan {
+        TurnScan(self.0.turn_scan())
+    }
+
     /// Inspect a plain-text Chat Completions JSON envelope as bytes arrive.
     fn chat_stream(&self) -> ChatStream {
         ChatStream(Some(chat::Chat::new(Arc::clone(&self.0))))
@@ -53,6 +58,23 @@ impl Scanner {
 
     fn scan_chunks(&self, py: Python<'_>, chunks: Vec<Bound<'_, PyBytes>>) -> Option<HitTuple> {
         inspect_chunks(py, ActiveScan::Rules(self.0.scan()), chunks)
+    }
+}
+
+/// Bounded history of accepted fields. True means block the proposed field.
+#[pyclass]
+struct TurnScan(stream_dlp::TurnScan);
+
+#[pymethods]
+impl TurnScan {
+    fn inspect(&mut self, py: Python<'_>, field: &Bound<'_, PyBytes>) -> bool {
+        let bytes = field.as_bytes();
+        py.detach(|| self.0.inspect(bytes))
+    }
+
+    #[getter]
+    fn retained_bytes(&self) -> usize {
+        self.0.retained_bytes()
     }
 }
 
@@ -181,6 +203,7 @@ fn normalize_for_match(py: Python<'_>, text: &str) -> String {
 fn stream_dlp_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(normalize_for_match, module)?)?;
     module.add_class::<Scanner>()?;
+    module.add_class::<TurnScan>()?;
     module.add_class::<CodeIndex>()?;
     module.add_class::<FieldScan>()?;
     module.add_class::<ChatStream>()

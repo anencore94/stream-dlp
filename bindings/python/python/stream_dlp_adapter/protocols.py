@@ -145,6 +145,8 @@ def _tools(data, responses):
 
 def inspect_request(policy: AgentPolicy, protocol: str, data: dict) -> bool:
     """Return True to block, False to allow, or raise ValueError for unsupported input."""
+    if policy.cross_turn:
+        raise ValueError("cross-turn history requires Chat Completions")
     if protocol not in ("responses", "anthropic"):
         raise ValueError("unsupported request protocol")
     responses = protocol == "responses"

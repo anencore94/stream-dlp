@@ -104,12 +104,26 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(status, 200)
         self.assertTrue(body.endswith(b"data: [DONE]\n\n"))
         self.assertIn("환율 안내".encode(), body)
-        self.assertIn(b'"total_tokens": 3', body)
+        self.assertEqual(json.loads(body.split(b"\n\n")[2][6:])["usage"]["total_tokens"], 3)
         self.assertNotIn(b"unsafe", body)
         status, body = await self.request(app, streaming=False)
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)["choices"][0]["message"]["content"], "안내")
         self.assertNotIn(b"unsafe-id", body)
+
+    async def test_single_lf_frame_and_fragmented_parser_agree(self):
+        for parts in (["quotes: \" / \\ ", "한글\n🙂"], ["DEMO-12", "3456"]):
+            raw = sse(*parts).replace(b"\r\n", b"\n")
+            frames = [frame + b"\n\n" for frame in raw.split(b"\n\n")[:-1]]
+            for chunks in (frames, [raw], [raw[i:i+7] for i in range(0, len(raw), 7)]):
+                status, body = await self.request(self.guard(reply(Stream(chunks))))
+                if parts[0].startswith("DEMO"):
+                    self.assertEqual(status, 403)
+                    self.assertNotIn(b"DEMO", body)
+                else:
+                    self.assertEqual(status, 200)
+                    msg = json.loads(body.split(b"\n\n")[0][6:])
+                    self.assertEqual(msg["choices"][0]["delta"]["content"], "".join(parts))
 
     async def test_final_delta_denial_precedes_quality_and_sends_no_prefix(self):
         async def before_last():

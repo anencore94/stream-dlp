@@ -18,7 +18,7 @@ def load_agent_policy(path) -> AgentPolicy:
         data = _load_json(raw.decode("utf-8"))
     except (OSError, ValueError):
         raise ValueError("expected a readable UTF-8 JSON policy up to 1 MiB") from None
-    fields = {"dlp_patterns", "dlp_proximity", "dlp_code_files", "dlp_code_width", "dlp_normalize"}
+    fields = {"dlp_patterns", "dlp_proximity", "dlp_code_files", "dlp_code_width", "dlp_normalize", "dlp_cross_turn"}
     if not isinstance(data, dict) or data.keys() - fields:
         raise ValueError("unexpected agent policy field")
     patterns = data.setdefault("dlp_patterns", [])
@@ -70,7 +70,7 @@ def _compile_rules(params):
             raise ValueError("dlp_policy_file must be an absolute path")
         return load_agent_policy(path)
 
-    allowed = {"dlp_patterns", "dlp_proximity", "dlp_agent_mode", "dlp_code_files", "dlp_code_width", "dlp_normalize"}
+    allowed = {"dlp_patterns", "dlp_proximity", "dlp_agent_mode", "dlp_code_files", "dlp_code_width", "dlp_normalize", "dlp_cross_turn"}
     if any(key.startswith("dlp_") and key not in allowed for key in params if isinstance(key, str)):
         raise ValueError("unknown StreamDlp rule setting")
     agent = params.get("dlp_agent_mode", False)
@@ -79,6 +79,9 @@ def _compile_rules(params):
     normalize = params.get("dlp_normalize", False)
     if type(normalize) is not bool or (normalize and not agent):
         raise ValueError("dlp_normalize requires agent mode and a boolean")
+    cross_turn = params.get("dlp_cross_turn", False)
+    if type(cross_turn) is not bool or (cross_turn and not agent):
+        raise ValueError("dlp_cross_turn requires agent mode and a boolean")
     code_index = None
     if "dlp_code_files" in params or "dlp_code_width" in params:
         if not agent:
@@ -91,4 +94,6 @@ def _compile_rules(params):
     if not patterns and not proximity and code_index is None:
         raise ValueError("at least one DLP rule is required")
     scanner = Scanner(patterns, [tuple(rule) for rule in proximity])
-    return AgentPolicy(scanner, code_index=code_index, normalize=normalize) if agent else scanner
+    if not agent:
+        return scanner
+    return AgentPolicy(scanner, code_index=code_index, normalize=normalize, cross_turn=cross_turn)

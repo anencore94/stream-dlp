@@ -229,6 +229,57 @@ impl Policy {
     pub fn scan_shared(self: &Arc<Self>) -> Scan<'static> {
         Scan::new(ScanPolicy::Shared(Arc::clone(self)))
     }
+
+    /// Keep a bounded suffix for one trusted, ordered sequence of text fields.
+    pub fn turn_scan(self: &Arc<Self>) -> TurnScan {
+        TurnScan {
+            policy: Arc::clone(self),
+            suffix: Vec::with_capacity(self.overlap + 1),
+        }
+    }
+}
+
+/// A local sequence of accepted fields. Treat the retained suffix as sensitive.
+/// Use an independent scanner per tenant and session. Drop it when the session ends.
+pub struct TurnScan {
+    policy: Arc<Policy>,
+    suffix: Vec<u8>,
+}
+
+impl TurnScan {
+    /// Check the field alone and appended without separators to accepted history.
+    /// Return true on denial. Only a clean field advances the suffix.
+    pub fn inspect(&mut self, field: &[u8]) -> bool {
+        let mut single = self.policy.scan();
+        single.push(field);
+        if single.finish().is_some() {
+            return true;
+        }
+        let limit = self.policy.overlap + 1;
+        if !self.suffix.is_empty() {
+            let mut joined = self.policy.scan();
+            joined.push(&self.suffix);
+            // A full suffix starts with one context byte for ASCII boundaries.
+            // Starting a search there could invent a word break after truncation.
+            joined.cursor = usize::from(self.suffix.len() == limit);
+            // Starts beyond the first new byte were already checked in isolation.
+            // One extra byte settles the right boundary of the widest match.
+            joined.push(&field[..field.len().min(limit)]);
+            if joined.inspect(self.suffix.len() + 1).is_some() {
+                return true;
+            }
+        }
+        let tail = &field[field.len().saturating_sub(limit)..];
+        self.suffix
+            .drain(..(self.suffix.len() + tail.len()).saturating_sub(limit));
+        self.suffix.extend_from_slice(tail);
+        false
+    }
+
+    /// The retained payload is limited to maximum rule width plus one context byte.
+    pub fn retained_bytes(&self) -> usize {
+        self.suffix.len()
+    }
 }
 
 fn proximity_pattern(a: &str, b: &str, gap: usize) -> Result<String, PolicyError> {

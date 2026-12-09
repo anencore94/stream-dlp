@@ -2,6 +2,10 @@
 
 Run the commands below from the repository root. The checked-in results describe synthetic fixtures on one host. See the [benchmark scorecard](SCORECARD.md) for the measured trade-offs and [full results](results/README.md) for host and fixture details.
 
+## Local agents, streaming and history
+
+[Reproduce the output hold and turn replay comparison](agent-runtime.md) to measure first response body, completion, throughput, CPU, peak RSS and retained history.
+
 ## Coding agent file reads
 
 Use the development wheel or build the base package from the checkout in a fresh virtual environment.

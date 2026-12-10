@@ -124,10 +124,11 @@ func (e *Engine) Close() error {
 
 // Field belongs to one goroutine. Always defer Close immediately after Begin.
 type Field struct {
-	ctx    context.Context
-	engine *Engine
-	worker *worker
-	length int
+	ctx     context.Context
+	engine  *Engine
+	worker  *worker
+	length  int
+	pending int
 }
 
 // Begin waits for a worker until the context expires or the engine is closed.
@@ -187,16 +188,29 @@ func (f *Field) Push(data []byte) error {
 	}
 	f.length += len(data)
 	for len(data) > 0 {
-		size := min(len(data), chunkSize)
-		if !f.worker.module.Memory().Write(f.worker.offset, data[:size]) {
+		// Copy immediately into the exclusive module's staging area. Coalesce
+		// small reads without retaining the caller's slice or a second buffer.
+		size := min(len(data), chunkSize-f.pending)
+		if !f.worker.module.Memory().Write(f.worker.offset+uint32(f.pending), data[:size]) {
 			return f.discard(nil)
 		}
-		v, err := call(f.ctx, f.worker.push, uint64(size))
-		if err != nil || v != 0 {
-			return f.discard(err)
-		}
+		f.pending += size
 		data = data[size:]
+		if f.pending == chunkSize {
+			if err := f.flush(); err != nil {
+				return err
+			}
+		}
 	}
+	return nil
+}
+
+func (f *Field) flush() error {
+	v, err := call(f.ctx, f.worker.push, uint64(f.pending))
+	if err != nil || v != 0 {
+		return f.discard(err)
+	}
+	f.pending = 0
 	return nil
 }
 
@@ -207,6 +221,11 @@ func (f *Field) Finish() (*Hit, error) {
 	}
 	if f.ctx.Err() != nil {
 		return nil, f.discard(f.ctx.Err())
+	}
+	if f.pending != 0 {
+		if err := f.flush(); err != nil {
+			return nil, err
+		}
 	}
 	w := f.worker
 	v, err := call(f.ctx, w.finish)

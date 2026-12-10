@@ -11,10 +11,15 @@ def native(size, rules, gap, dense, concurrency, seconds, reference=False):
     cmd = [str(ROOT / "target/release/examples/load"), str(rules), str(gap), str(concurrency), str(seconds)]
     if reference:
         cmd.append("reference")
+    return measure(cmd, payload(size, dense), seconds)
+
+
+def measure(cmd, data, seconds, env=None):
+    """Sample a native or embedded scanner speaking the load driver protocol."""
     with TemporaryFile() as source:
-        source.write(payload(size, dense))
+        source.write(data)
         source.seek(0)
-        with subprocess.Popen(cmd, stdin=source, stdout=subprocess.PIPE, text=True) as child:
+        with subprocess.Popen(cmd, stdin=source, stdout=subprocess.PIPE, text=True, env=env) as child:
             try:
                 if child.stdout.readline().strip() != "ready":
                     raise RuntimeError("native benchmark failed before warm-up")

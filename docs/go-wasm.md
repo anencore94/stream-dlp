@@ -17,6 +17,8 @@ export DLP_DIR="$(cat dist/p2/bundle-path)"
 
 For a downloaded artifact, set `DLP_DIR` to its absolute extraction path and verify the sums. Keep the module and host code together. Checksums detect a damaged copy. Verify the build origin separately. Policies and private sources stay outside the bundle.
 
+The optimized bundle requires a WebAssembly SIMD runtime. Go uses the pinned wazero dependency and CI runs Node 24. To build a scalar module for a host without SIMD, run the `cargo rustc` command from [the verification script](../scripts/check-go-wasm.sh) without its `CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS` setting. Keep the 64 MiB memory cap and verify the rebuilt module on the target runtime.
+
 ## Use the Go scanner
 
 From your application's Go module, use a local replacement. No public Go module version is required. Use Go 1.25+ for the scanner or Go 1.27.4 for the pinned gateway examples. Go fetches third-party dependencies at build time.
@@ -65,7 +67,7 @@ func main() {
 }
 ```
 
-`engine.ScanChunks(ctx, chunks...)` is the one-call equivalent. Keep one goroutine per field. Only a nil hit **and** nil error authorize release. Hold the full request until every field passes. Set a deadline on the request context. Each engine compiles the module once and allocates 1–32 isolated workers. Each has its own policy and up to 64 MiB of WASM linear memory. More callers wait for a worker. Host copies, runtime code and Go allocations count separately. A trap or cancelled scan invalidates the worker.
+`engine.ScanChunks(ctx, chunks...)` is the one-call equivalent. Keep one goroutine per field. Go and JavaScript copy each push immediately into the module's 64 KiB staging area. The caller can reuse its read buffer. Full blocks are scanned immediately and `Finish` flushes any remaining bytes. A partial push never authorizes forwarding. Only a nil hit **and** nil error authorize release. Hold the full request until every field passes. Set a deadline on the request context. Each engine compiles the module once and allocates 1–32 isolated workers. Each has its own policy and up to 64 MiB of WASM linear memory. More callers wait for a worker. Host copies, runtime code and Go allocations count separately. A trap or cancelled scan invalidates the worker.
 
 ## Bifrost Go client
 
@@ -135,18 +137,12 @@ Keep one active field per scanner. Only `null` from `finish()` permits release. 
 
 [Native Rust fixtures](../bindings/wasm/examples/oracle.rs) drive [Go](../bindings/go/engine_test.go) and [Node](../bindings/wasm/test.mjs) through 121 comparisons per host. The two live adapters count HTTP requests and body bytes on a local mock for ordinary and streamed responses. Each allowed call must arrive once. A late denial must add zero calls and zero bytes. These checks exercise SDK clients, without a production deployment or a Kubernetes cluster.
 
-[Go benchmark samples](../benchmarks/results/go-wasm.txt) on Apple M2, macOS arm64, Go 1.27.4, Rust 1.100.0. Each cell is the median of three benchmark **means** for one clean field with a warmed worker. This measures `ScanChunks` including copying and inspection, excluding startup, SDK serialization and HTTP. The baseline passes a single slice, which the host internally splits at 64 KiB. Mixed enables two patterns, Luhn, proximity, exact code and renamed code.
-
-| Field | One slice, pattern | 4 KiB chunks, pattern | One slice, mixed | 4 KiB chunks, mixed |
-| --- | ---: | ---: | ---: | ---: |
-| 1 KiB | 8.64 µs | — | 117.86 µs | — |
-| 64 KiB | 0.354 ms | 0.413 ms | 6.49 ms | 6.74 ms |
-| 1 MiB | 5.65 ms | 6.58 ms | 103.72 ms | 108.33 ms |
-
-For 1 MiB, Go allocations rose from 3,488 to 49,568 bytes per operation with smaller chunks in both policies. These numbers omit WASM linear memory and process RSS. Measure representative inputs before enabling code rules on large transcripts. The table makes no native speedup claim.
+[Paired benchmark results](../benchmarks/embedding.md) cover an allowed log, prose, near-miss source and a 128-file policy. Compare the old and optimized builds with `./scripts/bench-embedding.sh`. For a quick check of the installed bundle, run the following from the unpacked artifact.
 
 ```sh
 export STREAM_DLP_WASM="$DLP_DIR/stream_dlp_wasm.wasm"
 cd "$DLP_DIR/go"
-GOWORK=off GOTOOLCHAIN=go1.27.4 go test -mod=readonly -run '^$' -bench '^BenchmarkScan' -benchtime=250ms -count=3 -benchmem
+GOWORK=off GOTOOLCHAIN=go1.27.4 go test -mod=readonly -run '^$' -bench '^Benchmark(Families|Scan)$' -benchtime=300ms -count=3 -benchmem
 ```
+
+These are field costs. SDK serialization, HTTP, policy compilation and queueing in the wider application require separate measurements. Budget for host memory in addition to WASM linear memory.

@@ -182,6 +182,7 @@ pub struct RenameIndex {
     literals: HashMap<Box<[u8]>, u32>,
     keys: HashMap<Box<[u32]>, usize>,
     punctuation: [bool; 256],
+    required: Vec<memchr::memmem::Finder<'static>>,
 }
 
 impl RenameIndex {
@@ -236,7 +237,37 @@ impl RenameIndex {
                 ));
             }
         }
+        // Each distinct key describes a complete eligible window. Only
+        // fixed tokens can be used as anchors, never a renameable identifier.
+        let mut shared = keys.keys().next().unwrap().to_vec();
+        shared.retain(|&s| !(NAME..LITERAL).contains(&s));
+        for key in keys.keys() {
+            if shared.is_empty() {
+                break;
+            }
+            shared.retain(|s| key.contains(s));
+        }
+        let mut needles: Vec<_> = literals
+            .iter()
+            .filter(|(_, id)| shared.contains(id))
+            .map(|(text, _)| text.to_vec())
+            .chain(
+                shared
+                    .iter()
+                    .copied()
+                    .filter(|&s| s < NAME)
+                    .map(|s| vec![s as u8]),
+            )
+            .collect();
+        needles.sort_unstable_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+        needles.dedup();
+        let required = needles
+            .into_iter()
+            .take(4)
+            .map(|bytes| memchr::memmem::Finder::new(&bytes).into_owned())
+            .collect();
         Ok(Self {
+            required,
             width,
             keys,
             literals,
@@ -294,6 +325,45 @@ impl RenameScan {
 
     /// Append bytes and report a final match if available.
     pub fn push(&mut self, bytes: &[u8]) -> Option<Hit> {
+        if self.hit.is_some() {
+            return self.hit;
+        }
+        let width = self.index.width;
+        if bytes.len() >= (width * 16).max(512)
+            && self.index.required.iter().any(|f| f.find(bytes).is_none())
+        {
+            // A non-word byte following a word settles that token. Standalone
+            // punctuation also settles a token. Keep a full window of settled
+            // tokens on each side, including any word split across pushes.
+            let marker = |pair: &[u8]| {
+                !word(pair[1]) && (word(pair[0]) || !matches!(pair[1], b' ' | b'\t'..=b'\r'))
+            };
+            let edge = bytes.len() / 3;
+            let head = if self.lexer.pending.is_empty() && self.window.tokens.is_empty() {
+                Some(0)
+            } else {
+                bytes[..edge]
+                    .windows(2)
+                    .enumerate()
+                    .filter_map(|(i, p)| marker(p).then_some(i + 2))
+                    .nth(width - 1)
+            };
+            let tail = bytes[bytes.len() - edge..]
+                .windows(2)
+                .enumerate()
+                .rev()
+                .filter_map(|(i, p)| marker(p).then_some(bytes.len() - edge + i + 2))
+                .nth(width);
+            if let (Some(head), Some(tail)) = (head, tail) {
+                if head > 0 && self.feed(&bytes[..head], false).is_some() {
+                    return self.hit;
+                }
+                self.window.tokens.clear();
+                self.lexer.pending.clear();
+                self.lexer.offset += tail - head;
+                return self.feed(&bytes[tail..], false);
+            }
+        }
         self.feed(bytes, false)
     }
 

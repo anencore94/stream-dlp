@@ -26,6 +26,7 @@
 
 #![warn(missing_docs)]
 
+mod candidates;
 mod checksum;
 mod code;
 pub mod hooks;
@@ -87,6 +88,7 @@ impl Error for PolicyError {}
 /// Compiled rules shared by one or more independent field scans.
 pub struct Policy {
     matcher: Matcher,
+    candidates: Option<Box<candidates::Filter>>,
     checked: Option<Box<checksum::Checked>>,
     overlap: usize,
 }
@@ -239,6 +241,7 @@ impl Policy {
             if let Some(ids) = identifiers::Identifiers::compile(&sources) {
                 return Ok(Self {
                     matcher: Matcher::Identifiers(ids),
+                    candidates: None,
                     checked,
                     overlap,
                 });
@@ -262,8 +265,14 @@ impl Policy {
             Some(regex) => Matcher::Multiple(Box::new(regex)),
             None => Matcher::Separate(rules),
         };
+        let candidates = if combine {
+            candidates::Filter::compile(patterns, proximity, mask).map(Box::new)
+        } else {
+            None
+        };
         Ok(Self {
             matcher,
+            candidates,
             checked,
             overlap,
         })
@@ -414,6 +423,16 @@ impl<'a> Scan<'a> {
     }
 
     fn inspect(&self, before: usize) -> Option<Hit> {
+        if self.window.len() >= 256
+            && self
+                .policy
+                .as_ref()
+                .candidates
+                .as_ref()
+                .is_some_and(|filter| !filter.possible(&self.window[self.cursor..]))
+        {
+            return None;
+        }
         let hit = self
             .policy
             .as_ref()

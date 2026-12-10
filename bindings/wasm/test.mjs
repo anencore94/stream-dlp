@@ -15,6 +15,18 @@ for (const { padding, text, hit } of reference.cases) {
     count++;
   }
 }
+// A file reader may overwrite its scratch buffer immediately after push.
+for (const start of [0, 65525, 65531, 131073]) {
+  scan.begin();
+  scan.push(Buffer.alloc(start, 32));
+  const scratch = new Uint8Array(1);
+  for (const value of Buffer.from("DEMO-123456")) {
+    scratch[0] = value;
+    scan.push(scratch);
+    scratch[0] = 0;
+  }
+  assert.deepEqual(scan.finish(), {family: 0, rule: 0, start, end: start + 11});
+}
 await assert.rejects(createScanner(wasm, { ...reference.policy, dlp_cross_turn: true }));
 assert.throws(() => scan.finish());
 const oversized = await createScanner(wasm, {dlp_patterns:["DEMO"]});
@@ -28,4 +40,23 @@ assert.equal(abi.dlp_finish(), -1);
 assert.equal(abi.dlp_push(1), -1);
 assert.equal(abi.dlp_configure(65537), -1);
 assert.equal(abi.dlp_result(0), -1);
+// Exercise raw ABI splits independently of both coalescing hosts.
+const ptr = abi.dlp_buffer();
+function stage(bytes) {
+  new Uint8Array(abi.memory.buffer, ptr, bytes.length).set(bytes);
+  return bytes.length;
+}
+assert.equal(abi.dlp_configure(stage(Buffer.from(JSON.stringify(reference.policy)))), 0);
+for (const { padding, text, hit } of reference.cases) {
+  const data = Buffer.from(" ".repeat(padding) + text);
+  for (const width of [511, 4096, 65536]) {
+    assert.equal(abi.dlp_begin(), 0);
+    for (let i = 0; i < data.length; i += width) {
+      assert.equal(abi.dlp_push(stage(data.subarray(i, i+width))), 0);
+    }
+    assert.equal(abi.dlp_finish(), hit === null ? 0 : 1);
+    if (hit) assert.deepEqual([0,1,2,3].map(i => abi.dlp_result(i)),
+      [hit.family, hit.rule, hit.start, hit.end]);
+  }
+}
 console.log(count, "native Rust / JavaScript decisions and byte ranges matched");

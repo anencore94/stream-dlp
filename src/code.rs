@@ -35,6 +35,8 @@ pub struct CodeIndex {
     width: usize,
     base: u64,
     outgoing: u64,
+    required: [Option<u8>; 8],
+    pairs: [u64; 256],
 }
 
 impl CodeIndex {
@@ -75,7 +77,18 @@ impl CodeIndex {
             tag: 0,
             start: 0,
         };
+        let required = required_bytes(&normalized, width);
+        // An absent adjacent pair is an exact barrier. Collisions can
+        // only make the scan fall back to full byte verification.
+        let mut pairs = [0u64; 256];
+        for bytes in &normalized {
+            for pair in bytes.windows(2) {
+                pairs[pair[0] as usize] |= 1 << (pair[1] & 63);
+            }
+        }
         let mut index = Self {
+            pairs,
+            required,
             sources: normalized.into_boxed_slice(),
             slots: vec![empty; (windows * 2).next_power_of_two()].into_boxed_slice(),
             width,
@@ -122,6 +135,29 @@ impl CodeIndex {
         CodeScan::new(Index::Shared(Arc::clone(self)))
     }
 
+    // Look for a chain of impossible adjacent pairs less than one
+    // window apart. The cut is between the two non-whitespace bytes.
+    // Every window crossing such a cut is impossible, and every interior
+    // segment is too short even before whitespace removal. A failed probe
+    // invalidates the shortcut, never the candidate.
+    fn barriers(&self, bytes: &[u8]) -> Option<(usize, usize)> {
+        let stride = self.width - 1;
+        let mut last = 0;
+        let mut first = 0;
+        while bytes.len() - last > stride {
+            let end = last + stride;
+            let cut = (end - stride / 2..=end).rev().find(|&cut| {
+                let (a, b) = (bytes[cut - 1], bytes[cut]);
+                !whitespace(a) && !whitespace(b) && self.pairs[a as usize] & (1 << (b & 63)) == 0
+            })?;
+            if first == 0 {
+                first = cut;
+            }
+            last = cut;
+        }
+        Some((first, bytes.len() - last))
+    }
+
     fn roll(&self, hash: u64, old: u8, new: u8) -> u64 {
         hash.wrapping_mul(self.base)
             .wrapping_add(u64::from(new))
@@ -149,6 +185,32 @@ impl CodeIndex {
             pos = (pos + 1) & mask;
         }
     }
+}
+
+// A byte is mandatory iff no source has a run of 'width' bytes without it.
+// Prefer an infrequent delimiter or identifier byte. A miss proves that no
+// complete excerpt can be contained in the block, even after removing spaces.
+fn required_bytes(sources: &[Box<[u8]>], width: usize) -> [Option<u8>; 8] {
+    let mut possible = [true; 256];
+    let mut counts = [0usize; 256];
+    for source in sources {
+        let mut last = [0usize; 256];
+        for (i, &b) in source.iter().enumerate() {
+            let k = usize::from(b);
+            possible[k] &= i - last[k] < width;
+            last[k] = i + 1;
+            counts[k] += 1;
+        }
+        for k in 0..256 {
+            possible[k] &= source.len() - last[k] < width;
+        }
+        if !possible.contains(&true) {
+            return [None; 8];
+        }
+    }
+    let mut candidates: Vec<_> = (0..=u8::MAX).filter(|&b| possible[b as usize]).collect();
+    candidates.sort_unstable_by_key(|&b| (b.is_ascii_alphanumeric(), counts[b as usize], b));
+    std::array::from_fn(|i| candidates.get(i).copied())
 }
 
 enum Index<'a> {
@@ -201,6 +263,56 @@ impl<'a> CodeScan<'a> {
         if self.hit.is_some() {
             return self.hit;
         }
+        let index = self.index.as_ref();
+        // Whitespace can be arbitrarily long. Count normalized bytes on each
+        // edge, never assume a raw byte overlap is enough. Bound the extra
+        // work on whitespace-heavy input and fall back to the full scanner.
+        let width = index.width;
+        if bytes.len() < (width * 8).max(512) {
+            return self.consume(bytes);
+        }
+        let edges = if index
+            .required
+            .iter()
+            .flatten()
+            .any(|&b| memchr::memchr(b, bytes).is_none())
+        {
+            let edge = bytes.len() / 3;
+            let boundary = |slice: &[u8], rev: bool| {
+                let mut n = 0;
+                for i in 0..slice.len() {
+                    let b = slice[if rev { slice.len() - 1 - i } else { i }];
+                    n += usize::from(!whitespace(b));
+                    if n == width {
+                        return Some(i + 1);
+                    }
+                }
+                None
+            };
+            let prefix = if self.filled == 0 {
+                Some(0)
+            } else {
+                boundary(&bytes[..edge], false)
+            };
+            prefix.zip(boundary(&bytes[bytes.len() - edge..], true))
+        } else {
+            index.barriers(bytes)
+        };
+        if let Some((head, tail)) = edges {
+            if head > 0 && self.consume(&bytes[..head]).is_some() {
+                return self.hit;
+            }
+            self.received += bytes.len() - head - tail;
+            self.window.fill(0);
+            self.filled = 0;
+            self.next = 0;
+            self.hash = 0;
+            return self.consume(&bytes[bytes.len() - tail..]);
+        }
+        self.consume(bytes)
+    }
+
+    fn consume(&mut self, bytes: &[u8]) -> Option<Hit> {
         let index = self.index.as_ref();
         for (i, &byte) in bytes.iter().enumerate() {
             if whitespace(byte) {

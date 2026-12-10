@@ -4,6 +4,10 @@ For agent DLP comparisons, use the [isolated peer benchmark](peers/README.md). I
 
 Run the commands below from the repository root. The checked-in results describe synthetic fixtures on one host. See the [benchmark scorecard](SCORECARD.md) for the measured trade-offs and [full results](results/README.md) for host and fixture details.
 
+## Native Rust and embedded WebAssembly
+
+[Compare both hosts](embedding.md) on the same clean log and source with near misses. Run `./scripts/bench-embedding.sh` to collect paired timings, Go allocations, throughput, latency, CPU and process RSS against the previous implementation.
+
 ## Local agents, streaming and history
 
 [Reproduce the output hold and turn replay comparison](agent-runtime.md) to measure first response body, completion, throughput, CPU, peak RSS and retained history.

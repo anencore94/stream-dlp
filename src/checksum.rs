@@ -2,7 +2,7 @@
 use crate::Hit;
 use regex::bytes::Regex;
 
-fn valid(bytes: &[u8]) -> bool {
+pub(crate) fn valid(bytes: &[u8]) -> bool {
     let mut count = 0;
     let mut sum = 0u32;
     for &b in bytes.iter().rev() {

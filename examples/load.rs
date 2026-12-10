@@ -1,9 +1,9 @@
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};
-use std::sync::Barrier;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Barrier};
 use std::time::{Duration, Instant};
-use stream_dlp::Policy;
+use stream_dlp::{CodeIndex, Policy, RenameIndex};
 
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
@@ -28,15 +28,42 @@ fn main() {
     } else {
         Policy::compile
     };
-    let policy = compile(
-        &patterns.iter().map(String::as_str).collect::<Vec<_>>(),
-        &proximity,
-    )
+    let mixed = args.get(4).is_some_and(|mode| mode == "mixed");
+    let policy = if mixed {
+        Policy::compile_with_luhn(
+            &["DEMO-[0-9]{6}", "4[0-9]{15}"],
+            &[("account", "transfer", 4)],
+            &[1],
+        )
+    } else {
+        compile(
+            &patterns.iter().map(String::as_str).collect::<Vec<_>>(),
+            &proximity,
+        )
+    }
     .unwrap();
+    let indices = mixed.then(|| {
+        let src: &[&[u8]] = &[b"def estimate_quota(units): return units * 137 + 1234567"];
+        (
+            CodeIndex::compile(src, 48).unwrap(),
+            Arc::new(RenameIndex::compile(src, 12).unwrap()),
+        )
+    });
     let scan = || {
         let mut scanner = policy.scan();
-        for chunk in text.chunks(1024) {
-            scanner.push(std::hint::black_box(chunk));
+        if let Some((code, renamed)) = &indices {
+            let mut a = code.scan();
+            let mut b = renamed.scan();
+            for chunk in text.chunks(4096) {
+                scanner.push(std::hint::black_box(chunk));
+                a.push(chunk);
+                b.push(chunk);
+            }
+            assert_eq!((a.finish(), b.finish()), (None, None));
+        } else {
+            for chunk in text.chunks(1024) {
+                scanner.push(std::hint::black_box(chunk));
+            }
         }
         assert_eq!(scanner.finish(), None, "unexpected match on allow fixture");
     };

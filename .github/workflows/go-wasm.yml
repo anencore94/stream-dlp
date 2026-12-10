@@ -22,6 +22,20 @@ jobs:
           node-version: '24'
       - run: rustup target add wasm32-unknown-unknown
       - run: ./scripts/check-go-wasm.sh
+      - name: Measure clean fields and allocation cost
+        env:
+          GOTOOLCHAIN: go1.27.4
+          GOWORK: "off"
+        run: |
+          export STREAM_DLP_WASM="$(cat dist/p2/bundle-path)/stream_dlp_wasm.wasm"
+          (cd bindings/go && go test -mod=readonly -run '^$' -bench '^Benchmark(Families|Scan)$' -benchtime 100ms -benchmem) > dist/p2/benchmark.txt
+          {
+            echo '### Go and WASM field costs'
+            echo 'Shared runner measurements are informational. The benchmark fails on an unexpected verdict.'
+            echo '```'
+            cat dist/p2/benchmark.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Collect tested module, wrappers and notices
         run: mv "$(cat dist/p2/bundle-path)" dist/verified-go-wasm
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

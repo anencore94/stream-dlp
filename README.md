@@ -174,6 +174,7 @@ Rust 1.85 or newer is required for the core. Run `cargo test --locked --release 
 
 | Usage scenario | Expected outcome | Executable test |
 | --- | --- | --- |
+| A coding agent streams a large public file, then sends a protected excerpt split across two reads. | The scanner skips only regions that cannot match. Exact and renamed code retain the same verdict, rule and original byte range across reads. | [Differential tests](tests/fast_paths.rs) · [Load and allocation measurements](benchmarks/embedding.md) |
 | A Go or JavaScript agent scans split fields. Bifrost or kagent sends a tool transcript. | Decisions and byte ranges agree with native Rust. Clean Chat requests arrive once. Denied ordinary and streaming calls add zero provider bytes. | [Go and WASM scenarios](scripts/check-go-wasm.sh) · [Setup and cost](docs/go-wasm.md) |
 | A file reader returns a card-shaped order ID, consistently renamed code or pieces of a protected combination. | Allow the invalid checksum. A valid test number, renamed snippet or complete group adds zero provider calls and body bytes. | [Usage](docs/precision.md) · [Installed API](integration/test_precision.py) · [Live proxy](integration/test_agent_wire.py) |
 | A build log repeats thousands of near misses for fixed-format IDs. | Return the same earliest rule and byte range as the reference on every tested split. Track latency, CPU, memory and throughput. | [Oracle](tests/precision.rs) · [Measurements](benchmarks/peers/precision.md) |
@@ -225,7 +226,7 @@ To run it locally, put Rust and Python 3.12 on your PATH. Set `STREAM_DLP_TEST_P
 
 ## Continuous verification
 
-[Go and WebAssembly](.github/workflows/go-wasm.yml) compares the compiled scanner against native Rust in Go and Node. It exercises the actual Bifrost and kagent Go clients against loopback providers and retains a private [installation bundle](docs/go-wasm.md) for 30 days.
+[Go and WebAssembly](.github/workflows/go-wasm.yml) compares the compiled scanner against native Rust in Go and Node. It reports scan time and Go allocations, exercises Bifrost and kagent Go clients against loopback providers and retains a private [installation bundle](docs/go-wasm.md) for 30 days.
 
 [Feature scenarios](.github/workflows/scenarios.yml) run on PRs and pushes to main. They exercise installed packages, both gateways, the kagent Go client, MCP and the Substrate mTLS protocol. A separate job runs Rust formatting, Clippy, Python lint and benchmark consistency checks. A small synthetic HTTP run reports timing in the CI summary. Delivery invariants are mandatory. Timing on shared runners is informational.
 

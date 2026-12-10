@@ -113,6 +113,35 @@ func TestFieldLifecycle(t *testing.T) {
 	}
 }
 
+func TestStagingOwnsReadsAndFlushesFinalByte(t *testing.T) {
+	e := newEngine(t, 1)
+	ctx := context.Background()
+	for _, start := range []int{0, chunkSize - 11, chunkSize - 5, 2*chunkSize + 1} {
+		f, err := e.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Push(bytes.Repeat([]byte(" "), start)); err != nil {
+			t.Fatal(err)
+		}
+		buf := []byte{0}
+		for _, b := range []byte("DEMO-123456") {
+			buf[0] = b
+			if err := f.Push(buf); err != nil {
+				t.Fatal(err)
+			}
+			buf[0] = 0
+		}
+		hit, err := f.Finish()
+		if err != nil || hit == nil || *hit != (Hit{0, 0, start, start + 11}) {
+			t.Fatal(start, hit, err)
+		}
+	}
+	if hit, err := e.ScanChunks(ctx, nil); hit != nil || err != nil {
+		t.Fatal(hit, err)
+	}
+}
+
 func TestJSONAndIsolation(t *testing.T) {
 	e := newEngine(t, 3)
 	ctx := context.Background()

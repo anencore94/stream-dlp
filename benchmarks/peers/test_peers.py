@@ -1,0 +1,86 @@
+"""Acceptance tests for an operator comparing scanners before changing agent policy."""
+
+import json
+import re
+import unittest
+from pathlib import Path
+from unittest.mock import Mock
+
+import check
+import corpus
+import run
+import scan_api
+
+RESULTS = Path(__file__).resolve().parents[1] / "results/peers"
+
+
+class ComparisonTests(unittest.TestCase):
+    def test_policy_controls_and_dense_inputs(self):
+        for n, count in ((1, 10), (32, 26), (128, 26)):
+            pattern = re.compile("|".join(corpus.custom_rules(n)), re.I | re.ASCII)
+            cases = list(corpus.custom(n))
+            self.assertEqual(len(cases), count)
+            for case in cases:
+                self.assertEqual(bool(pattern.search(case.text)), case.deny, case.name)
+            for size in (1024, 65536, 1048576):
+                for late, dense in ((False, False), (True, False), (False, True)):
+                    text = corpus.payload(size, n, late, dense=dense)
+                    self.assertEqual(len(text.encode()), size)
+                    hit = pattern.search(text)
+                    self.assertEqual(bool(hit), late)
+                    if late:
+                        self.assertEqual(hit.end(), size)
+
+    def test_coverage_counts_and_scoring(self):
+        cases = list(corpus.coverage())
+        self.assertEqual((len(cases), sum(c.deny for c in cases)), (56, 24))
+        result = run.score(cases, [False] * len(cases))
+        self.assertEqual((result["fn"], result["tn"], result["recall"]), (24, 32, 0))
+        for invalid in ([], [False] * 55, [0] * 56):
+            with self.assertRaises(ValueError):
+                run.score(cases, invalid)
+        with self.assertRaises(ValueError):
+            run.score(cases[:1] * 2, [True, True])
+
+    def test_isolated_sessions_and_early_denials(self):
+        sessions = {}
+
+        def inspect(data):
+            doc = json.loads(data)
+            key = doc["context"]["session_id"]
+            sessions[key] = sessions.get(key, "") + doc["input"]["text"]
+            return sessions[key] == "LAB000-123456"
+
+        result = scan_api.split_score(inspect)
+        self.assertEqual((len(sessions), result["tp"], result["tn"]), (28, 14, 14))
+        self.assertEqual(result["early_denials"], [])
+        wrong = scan_api.split_score(lambda _: True)
+        self.assertEqual((len(wrong["early_denials"]), wrong["fp"]), (28, 14))
+
+    def test_transport_errors_never_count_as_verdicts(self):
+        for status, state, decision in ((429, "error", "deny"), (200, "error", "allow"),
+                                        (200, "completed", "warn"), (200, "completed", None)):
+            client = Mock()
+            response = client.getresponse.return_value
+            response.status = status
+            response.read.return_value = json.dumps({"kind": "dlp", "status": state, "decision": decision})
+            with self.assertRaises(RuntimeError):
+                scan_api.verdict(client, "test", b"{}")
+
+    def test_checked_in_reports_and_missing_measurement(self):
+        native, http = [json.loads((RESULTS / f"{name}.json").read_text()) for name in ("native", "http")]
+        self.assertFalse(native["smoke"])
+        check.validate(native, http)
+        for report in (native, http):
+            report["coverage"]["stream"]["all"]["errors"].append("new-alarm")
+        with self.assertRaisesRegex(ValueError, "coverage regression"):
+            check.validate(native, http)
+        for report in (native, http):
+            report["coverage"]["stream"]["all"]["errors"].pop()
+        http["timing"].pop()
+        with self.assertRaisesRegex(ValueError, "incomplete timing"):
+            check.validate(native, http)
+
+
+if __name__ == "__main__":
+    unittest.main()

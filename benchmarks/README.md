@@ -1,5 +1,7 @@
 # Reproduce the Stream DLP benchmarks
 
+For agent DLP comparisons, use the [isolated peer benchmark](peers/README.md). It runs labeled controls, split sessions and separate Rust and HTTP workloads without provider keys.
+
 Run the commands below from the repository root. The checked-in results describe synthetic fixtures on one host. See the [benchmark scorecard](SCORECARD.md) for the measured trade-offs and [full results](results/README.md) for host and fixture details.
 
 ## Local agents, streaming and history

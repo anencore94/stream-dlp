@@ -24,9 +24,11 @@ Applications can combine these checks. For example, a pre-dispatch check prevent
 | [Bifrost Enterprise Custom Regex](https://docs.getbifrost.ai/enterprise/guardrails/custom-regex) | In-process RE2-compatible regex checks on requests and responses | Keep an operator-owned policy across gateway products or add local source matching. The standalone service has an extra HTTP cost. |
 | [Presidio Analyzer](https://presidio.dataprivacystack.org/analyzer/) | Recognizers, NLP and contextual PII detection | Run bounded checks for specific known patterns and excerpts. Evaluate a separate recognizer when entity context matters. |
 | [Agent Substrate egress policy](https://github.com/agent-substrate/substrate/blob/v1.0.1/docs/guides/egress-traffic.md) | Constrain which network destinations the Actor can reach | Check sensitive data sent to destinations that the platform has already approved. |
+| [Pipelock](https://github.com/pipelab-org/pipelock/blob/v3.8.0/docs/scan-api.md) | A standalone policy service with session-aware scanning | Embed checks in a local agent that already controls tool dispatch. Both paths detected the completing fragment in the synthetic replay. |
+| [Siphon](https://github.com/oxide11/dlpscan-rs/tree/7122cf28052d0a6603f8a0cbcfbd0365c21fe2f3) and [Ark Core](https://crates.io/crates/patronus-ark-core/0.1.20) | Ready-made detectors and richer findings | Run a narrow private policy over incremental field bytes when the caller only needs the first match. Test which built-in recognizers you would give up. |
 | A small custom callback | A few rules, one process, or organization-specific semantics | Use the scanner when maintaining several adapters, checking chunk boundaries or combining many rules becomes costly. Benchmark the existing callback first. |
 
-These comparisons describe capabilities and trade-offs. No head-to-head product latency ranking has been measured.
+The [reproducible comparison](../benchmarks/peers/README.md) measures selected scanner calls and loopback services. A shared rule controls what should match on the fixture. The work to produce a full report, evaluate defaults or encode an HTTP response differs. A plain precompiled RegexSet also covers the complete-field case. Choose it when boolean regex matching is sufficient.
 
 ## What a rule can miss
 

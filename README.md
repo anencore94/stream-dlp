@@ -38,6 +38,8 @@ The default is Chat Completions. Choose `--protocol responses` or `--protocol an
 
 ## Project goals
 
+The goal is a small, embeddable inspection engine that a coding agent, an MCP service and a gateway can use with the same private policy. Check a tool argument before execution and a tool result before it becomes model context. The host keeps control of dispatch. Measure false alarms and misses alongside time and memory on that exact path.
+
 - **Protect both sides of a tool call.** Check which arguments an agent is about to send to a tool and which results it is about to send to a model. Put the check before each outbound action. A gateway sees the transcript when the agent submits it. The runtime controls whether a tool actually runs.
 - **Keep source code local.** Build an index from operator-selected references. Check file reads, diffs and tool output locally, and return minimal evidence. Measure detection on copied excerpts, common boilerplate and modified code.
 - **Inspect data as it arrives.** Keep a bounded amount of input per active field. Splitting the same bytes differently must produce the same rule and byte range. A final hit lets the caller stop reading early.
@@ -153,6 +155,8 @@ The [streaming ingress](integration/README.md#inspect-chat-completions-during-up
 
 ## Performance and verification
 
+The [peer comparison](benchmarks/peers/README.md) evaluates the same synthetic fields through Rust and local HTTP. It includes a precompiled RegexSet baseline, Siphon, Patronus Ark Core and Pipelock. Use the shared controls for timing comparisons and the separate coverage test to see which inputs each policy missed. Results include costly near matches and false alarms.
+
 [The benchmark scorecard](benchmarks/SCORECARD.md) separates field scans, Python overhead, callback cost, source matching and a full HTTP hop. On a local synthetic 64 KiB workload with one client, the development proxy raised median round-trip latency from 0.655 to 1.448 ms and reduced throughput from 1,420 to 668 requests/s. This measures an extra process and HTTP hop in front of a mock. Prefer an in-process check where that cost matters. The raw data include p95, p99, concurrency, CPU and memory where available.
 
 The [agent benchmark](benchmarks/results/README.md#coding-agent-file-reads) compares code detection with exact matching and measures the incremental cost of checking clean tool results.
@@ -167,6 +171,7 @@ Rust 1.85 or newer is required for the core. Run `cargo test --locked --release 
 
 | Usage scenario | Expected outcome | Executable test |
 | --- | --- | --- |
+| A team chooses between an embedded scan and an HTTP service before sending tool output. | Check 62 shared controls, reject incomplete measurements and report all misses and false alarms. Verify which request triggers a denial in 28 split sessions. | [Acceptance tests](benchmarks/peers/test_peers.py) · [Live scanner CI](.github/workflows/peer-comparison.yml) |
 | A Korean assistant receives legacy inputs, obfuscated tool data and low-quality translations. | Mask the fictional account, reject ambiguous or sensitive requests before provider egress, and test output checks, bounded fallback and one audit outcome in a separate host. | [Usage guide](integration/financial-assistant.md) · [Scenario tests](integration/test_finance_hooks.py) · [Live LiteLLM](integration/test_gateway.py) |
 | A Rust tool rewrites a label before returning a field. | An unchanged field stays borrowed. A replacement that matches the policy or protected index, exceeds limits or fails a private check cannot be released. | [Rust hook scenarios](tests/hooks.rs) |
 | A team installs a separate PyO3 policy and enables it before LiteLLM or Bifrost. | The mock receives the masked result. A newly introduced match or native veto adds zero provider bytes. A clean retry succeeds. | [Installed extension](integration/optional/test_native_hook.py) · [LiteLLM](integration/test_gateway.py) · [Bifrost](integration/optional/bifrost_runtime.py) |
@@ -219,6 +224,14 @@ To run it locally, put Rust and Python 3.12 on your PATH. Set `STREAM_DLP_TEST_P
 [Automatic review](docs/review.md) annotates missing scenario evidence, likely secrets and risky workflow additions. It uses read-only access and deterministic rules. Semantic correctness still requires human review. Changes to package sources on main also trigger [macOS and Linux wheel builds](.github/workflows/candidate-wheels.yml), with Python 3.10 and 3.12 installation checks and private artifacts retained for 30 days.
 
 ## Roadmap
+
+### Current priorities for agent deployments
+
+1. **Establish a baseline.** [Synthetic comparison and CI](benchmarks/peers/README.md) cover field classification, session splits and resource costs. Keep these fixtures public-safe. Operators should replay representative private traces locally before adopting a policy.
+2. **Improve precision and streaming costs.** Measure checksum validation on card-like identifiers, edited code versus boilerplate, and false alarms from unrelated turns. Track near-match latency, memory per active session and the cost of holding output until the final decision. Require release tests for the final chunk and zero downstream bytes on a blocked request.
+3. **Extend embedding options.** Evaluate Go and WebAssembly callers against the same cases. Require identical decisions and byte ranges across chunk splits, bounded memory and explicit handling of unsupported input before marking either supported.
+
+### Phase status
 
 Phases 1 and 2 are released. Phase 3 is in Python release candidate 0.1.4rc1. Phase 4 is a development preview for coding agents. Its first release gate is a reproducible agent run with clean, blocked and unsupported tool inputs on both supported platforms. Phase 5 has a local protocol preview. Cluster rollout remains unverified. Later phases are proposals.
 

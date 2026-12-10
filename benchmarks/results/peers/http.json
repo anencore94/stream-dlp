@@ -1,0 +1,416 @@
+{
+  "corpus_sha256": "29bde15fab8b7df2dcc3d05f8996c1d306ccd92f15c146112d4146a1fecc6956",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "python": "3.12.11",
+  "logical_cpus": 8,
+  "smoke": false,
+  "versions": {
+    "pipelock": "pipelock version 3.8.0",
+    "stream": "0.2.0.dev6"
+  },
+  "coverage": {
+    "stream": {
+      "all": {
+        "tp": 24,
+        "fp": 6,
+        "tn": 26,
+        "fn": 0,
+        "recall": 1.0,
+        "false_positive_rate": 0.1875,
+        "errors": [
+          "card-0-near",
+          "card-1-near",
+          "card-2-near",
+          "card-3-near",
+          "card-4-near",
+          "card-5-near"
+        ]
+      },
+      "aws": {
+        "tp": 6,
+        "fp": 0,
+        "tn": 6,
+        "fn": 0,
+        "recall": 1.0,
+        "false_positive_rate": 0.0,
+        "errors": []
+      },
+      "benign": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 8,
+        "fn": 0,
+        "recall": null,
+        "false_positive_rate": 0.0,
+        "errors": []
+      },
+      "card": {
+        "tp": 6,
+        "fp": 6,
+        "tn": 0,
+        "fn": 0,
+        "recall": 1.0,
+        "false_positive_rate": 1.0,
+        "errors": [
+          "card-0-near",
+          "card-1-near",
+          "card-2-near",
+          "card-3-near",
+          "card-4-near",
+          "card-5-near"
+        ]
+      },
+      "email": {
+        "tp": 6,
+        "fp": 0,
+        "tn": 6,
+        "fn": 0,
+        "recall": 1.0,
+        "false_positive_rate": 0.0,
+        "errors": []
+      },
+      "github": {
+        "tp": 6,
+        "fp": 0,
+        "tn": 6,
+        "fn": 0,
+        "recall": 1.0,
+        "false_positive_rate": 0.0,
+        "errors": []
+      }
+    },
+    "pipelock": {
+      "all": {
+        "tp": 17,
+        "fp": 2,
+        "tn": 30,
+        "fn": 7,
+        "recall": 0.7083333333333334,
+        "false_positive_rate": 0.0625,
+        "errors": [
+          "email-0-match",
+          "email-1-match",
+          "email-2-match",
+          "email-3-match",
+          "aws-4-near",
+          "github-4-near",
+          "card-4-match",
+          "email-4-match",
+          "email-5-match"
+        ]
+      },
+      "aws": {
+        "tp": 6,
+        "fp": 1,
+        "tn": 5,
+        "fn": 0,
+        "recall": 1.0,
+        "false_positive_rate": 0.16666666666666666,
+        "errors": [
+          "aws-4-near"
+        ]
+      },
+      "benign": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 8,
+        "fn": 0,
+        "recall": null,
+        "false_positive_rate": 0.0,
+        "errors": []
+      },
+      "card": {
+        "tp": 5,
+        "fp": 0,
+        "tn": 6,
+        "fn": 1,
+        "recall": 0.8333333333333334,
+        "false_positive_rate": 0.0,
+        "errors": [
+          "card-4-match"
+        ]
+      },
+      "email": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 6,
+        "fn": 6,
+        "recall": 0.0,
+        "false_positive_rate": 0.0,
+        "errors": [
+          "email-0-match",
+          "email-1-match",
+          "email-2-match",
+          "email-3-match",
+          "email-4-match",
+          "email-5-match"
+        ]
+      },
+      "github": {
+        "tp": 6,
+        "fp": 1,
+        "tn": 5,
+        "fn": 0,
+        "recall": 1.0,
+        "false_positive_rate": 0.16666666666666666,
+        "errors": [
+          "github-4-near"
+        ]
+      }
+    }
+  },
+  "custom": {
+    "1": {
+      "stream": {
+        "tp": 4,
+        "fp": 0,
+        "tn": 6,
+        "fn": 0,
+        "recall": 1.0,
+        "false_positive_rate": 0.0,
+        "errors": []
+      },
+      "pipelock": {
+        "tp": 4,
+        "fp": 0,
+        "tn": 6,
+        "fn": 0,
+        "recall": 1.0,
+        "false_positive_rate": 0.0,
+        "errors": []
+      }
+    },
+    "128": {
+      "stream": {
+        "tp": 12,
+        "fp": 0,
+        "tn": 14,
+        "fn": 0,
+        "recall": 1.0,
+        "false_positive_rate": 0.0,
+        "errors": []
+      },
+      "pipelock": {
+        "tp": 12,
+        "fp": 0,
+        "tn": 14,
+        "fn": 0,
+        "recall": 1.0,
+        "false_positive_rate": 0.0,
+        "errors": []
+      }
+    },
+    "32": {
+      "stream": {
+        "tp": 12,
+        "fp": 0,
+        "tn": 14,
+        "fn": 0,
+        "recall": 1.0,
+        "false_positive_rate": 0.0,
+        "errors": []
+      },
+      "pipelock": {
+        "tp": 12,
+        "fp": 0,
+        "tn": 14,
+        "fn": 0,
+        "recall": 1.0,
+        "false_positive_rate": 0.0,
+        "errors": []
+      }
+    }
+  },
+  "fragments": {
+    "stream": {
+      "tp": 14,
+      "fp": 0,
+      "tn": 14,
+      "fn": 0,
+      "recall": 1.0,
+      "false_positive_rate": 0.0,
+      "errors": [],
+      "early_denials": []
+    },
+    "pipelock": {
+      "tp": 14,
+      "fp": 0,
+      "tn": 14,
+      "fn": 0,
+      "recall": 1.0,
+      "false_positive_rate": 0.0,
+      "errors": [],
+      "early_denials": []
+    }
+  },
+  "timing": [
+    {
+      "engine": "stream",
+      "repeats": 3,
+      "bytes": 1024,
+      "workers": 1,
+      "rules": 32,
+      "scans": 512,
+      "ops_s": 9605.26,
+      "server_cpu_us_op": 49.812,
+      "server_rss_after_mib": 32.172,
+      "p50_us": 102.417,
+      "p95_us": 123.292,
+      "p99_us": 145.667
+    },
+    {
+      "engine": "stream",
+      "repeats": 3,
+      "bytes": 1024,
+      "workers": 8,
+      "rules": 32,
+      "scans": 512,
+      "ops_s": 15522.32,
+      "server_cpu_us_op": 80.247,
+      "server_rss_after_mib": 32.453,
+      "p50_us": 464.959,
+      "p95_us": 874.791,
+      "p99_us": 1249.708
+    },
+    {
+      "engine": "stream",
+      "repeats": 3,
+      "bytes": 65536,
+      "workers": 1,
+      "rules": 32,
+      "scans": 128,
+      "ops_s": 6684.09,
+      "server_cpu_us_op": 113.276,
+      "server_rss_after_mib": 32.469,
+      "p50_us": 145.041,
+      "p95_us": 180.375,
+      "p99_us": 214.75
+    },
+    {
+      "engine": "stream",
+      "repeats": 3,
+      "bytes": 65536,
+      "workers": 8,
+      "rules": 32,
+      "scans": 128,
+      "ops_s": 6757.46,
+      "server_cpu_us_op": 183.679,
+      "server_rss_after_mib": 33.406,
+      "p50_us": 1068.166,
+      "p95_us": 1814.541,
+      "p99_us": 2123.959
+    },
+    {
+      "engine": "stream",
+      "repeats": 3,
+      "bytes": 1048576,
+      "workers": 1,
+      "rules": 32,
+      "scans": 32,
+      "ops_s": 853.11,
+      "server_cpu_us_op": 1110.143,
+      "server_rss_after_mib": 34.5,
+      "p50_us": 1151.542,
+      "p95_us": 1309.584,
+      "p99_us": 1320.542
+    },
+    {
+      "engine": "stream",
+      "repeats": 3,
+      "bytes": 1048576,
+      "workers": 8,
+      "rules": 32,
+      "scans": 32,
+      "ops_s": 992.53,
+      "server_cpu_us_op": 1339.469,
+      "server_rss_after_mib": 48.797,
+      "p50_us": 7178.916,
+      "p95_us": 11512.208,
+      "p99_us": 11871.625
+    },
+    {
+      "engine": "pipelock",
+      "repeats": 3,
+      "bytes": 1024,
+      "workers": 1,
+      "rules": 32,
+      "scans": 512,
+      "ops_s": 2281.86,
+      "server_cpu_us_op": 445.794,
+      "server_rss_after_mib": 105.766,
+      "p50_us": 421.667,
+      "p95_us": 503.958,
+      "p99_us": 552.792
+    },
+    {
+      "engine": "pipelock",
+      "repeats": 3,
+      "bytes": 1024,
+      "workers": 8,
+      "rules": 32,
+      "scans": 512,
+      "ops_s": 9904.96,
+      "server_cpu_us_op": 512.079,
+      "server_rss_after_mib": 120.688,
+      "p50_us": 715.833,
+      "p95_us": 1346.667,
+      "p99_us": 1872.667
+    },
+    {
+      "engine": "pipelock",
+      "repeats": 3,
+      "bytes": 65536,
+      "workers": 1,
+      "rules": 32,
+      "scans": 128,
+      "ops_s": 111.51,
+      "server_cpu_us_op": 11013.955,
+      "server_rss_after_mib": 120.906,
+      "p50_us": 8817.25,
+      "p95_us": 9904.541,
+      "p99_us": 10598.875
+    },
+    {
+      "engine": "pipelock",
+      "repeats": 3,
+      "bytes": 65536,
+      "workers": 8,
+      "rules": 32,
+      "scans": 128,
+      "ops_s": 501.07,
+      "server_cpu_us_op": 13989.746,
+      "server_rss_after_mib": 155.812,
+      "p50_us": 14680.0,
+      "p95_us": 21178.875,
+      "p99_us": 24447.916
+    },
+    {
+      "engine": "pipelock",
+      "repeats": 3,
+      "bytes": 1048576,
+      "workers": 1,
+      "rules": 32,
+      "scans": 32,
+      "ops_s": 6.59,
+      "server_cpu_us_op": 191500.211,
+      "server_rss_after_mib": 156.469,
+      "p50_us": 151205.792,
+      "p95_us": 157764.083,
+      "p99_us": 168525.542
+    },
+    {
+      "engine": "pipelock",
+      "repeats": 3,
+      "bytes": 1048576,
+      "workers": 8,
+      "rules": 32,
+      "scans": 32,
+      "ops_s": 30.51,
+      "server_cpu_us_op": 222614.782,
+      "server_rss_after_mib": 373.766,
+      "p50_us": 246695.667,
+      "p95_us": 291723.625,
+      "p99_us": 302634.375
+    }
+  ]
+}

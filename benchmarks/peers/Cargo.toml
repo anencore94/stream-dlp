@@ -1,0 +1,15 @@
+[package]
+name = "stream-dlp-comparison"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[workspace]
+
+[dependencies]
+stream-dlp = { path = "../.." }
+patronus-ark-core = { version = "=0.1.20", default-features = false }
+siphon-core = { git = "https://github.com/oxide11/dlpscan-rs.git", rev = "7122cf28052d0a6603f8a0cbcfbd0365c21fe2f3", default-features = false }
+serde_json = "1"
+nix = { version = "0.32.0", features = ["resource"] }
+regex = "=1.13.2"

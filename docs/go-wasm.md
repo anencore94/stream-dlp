@@ -1,0 +1,152 @@
+# Embed Stream DLP in Go or JavaScript
+
+An agent reads a public README and sends it to a model. A later tool result ends with `DEMO-123456`. Let the first request through and refuse the second **before** dispatch, including when the caller wants a streamed response. The adapters use the same Rust scanner compiled to WebAssembly. Inspection runs locally without Python, cgo, WASI or an inspection service.
+
+Use this development preview when you build your own Go client. For an existing Bifrost server or a kagent deployment where you only control the model URL, see the [HTTP gateway](../integration/gateways.md) and [agent egress guide](../integration/agent-egress.md). This bundle does not change a running gateway, an agent binary or cluster policy.
+
+## Get the tested bundle
+
+Download `stream-dlp-go-wasm` from a trusted main run of [Go and WebAssembly](../.github/workflows/go-wasm.yml), or build from the repository root with stable Rust, Clippy, rustfmt, Node 24 and Go with toolchain downloads enabled. The test script uses Go 1.27.4 and fetches kagent at a pinned commit. Only tests need a C compiler for Go's race detector.
+
+```sh
+rustup target add wasm32-unknown-unknown
+./scripts/check-go-wasm.sh
+export DLP_DIR="$(cat dist/p2/bundle-path)"
+(cd "$DLP_DIR" && shasum -a 256 -c SHA256SUMS)
+```
+
+For a downloaded artifact, set `DLP_DIR` to its absolute extraction path and verify the sums. Keep the module and host code together. Checksums detect a damaged copy. Verify the build origin separately. Policies and private sources stay outside the bundle.
+
+## Use the Go scanner
+
+From your application's Go module, use a local replacement. No public Go module version is required. Use Go 1.25+ for the scanner or Go 1.27.4 for the pinned gateway examples. Go fetches third-party dependencies at build time.
+
+```sh
+sdk=github.com/anencore94/stream-dlp/bindings/go
+go mod edit "-require=$sdk@v0.0.0" "-replace=$sdk=$DLP_DIR/go"
+```
+
+Save as `main.go` in a new Go module to check a match spanning two reads. Run `go mod tidy && go run .` with `DLP_DIR` exported. Expect `blocked [0,11)`. At startup, fail the deployment if scanner construction fails. Reuse the engine and close it after all requests drain.
+
+```go
+package main
+
+import (
+    "context"
+    "fmt"
+    "log"
+    "os"
+    "path/filepath"
+    dlp "github.com/anencore94/stream-dlp/bindings/go"
+)
+
+func main() {
+    ctx := context.Background()
+    wasm, err := os.ReadFile(filepath.Join(os.Getenv("DLP_DIR"), "stream_dlp_wasm.wasm"))
+    if err != nil { log.Fatal(err) }
+    policy := []byte(`{"dlp_patterns":["DEMO-[0-9]{6}"]}`)
+    engine, err := dlp.New(ctx, wasm, policy, 2)
+    if err != nil { log.Fatal(err) }
+    defer engine.Close()
+
+    field, err := engine.Begin(ctx)
+    if err != nil { log.Fatal(err) }
+    defer field.Close()
+    for _, chunk := range []string{"DEMO-12", "3456"} {
+        if err := field.Push([]byte(chunk)); err != nil { log.Fatal(err) }
+    }
+    hit, err := field.Finish()
+    if err != nil { log.Fatal(err) }
+    if hit != nil {
+        fmt.Printf("blocked [%d,%d)\n", hit.Start, hit.End)
+        return
+    }
+    fmt.Println("allowed")
+}
+```
+
+`engine.ScanChunks(ctx, chunks...)` is the one-call equivalent. Keep one goroutine per field. Only a nil hit **and** nil error authorize release. Hold the full request until every field passes. Set a deadline on the request context. Each engine compiles the module once and allocates 1–32 isolated workers. Each has its own policy and up to 64 MiB of WASM linear memory. More callers wait for a worker. Host copies, runtime code and Go allocations count separately. A trap or cancelled scan invalidates the worker.
+
+## Bifrost Go client
+
+Add the adapter alongside the base replacement above. Bifrost core `v1.18.0` uses a fork of mcp-go. Go only applies replacements in the main module. Review any existing MCP dependency before using this pin.
+
+```sh
+go mod edit "-require=$sdk/bifrost@v0.0.0" "-replace=$sdk/bifrost=$DLP_DIR/go/bifrost"
+go mod edit -replace=github.com/mark3labs/mcp-go=github.com/maximhq/mcp-go@v0.0.0-20261201222051-03f9d89f8289
+```
+
+Import `bifrostdlp "github.com/anencore94/stream-dlp/bindings/go/bifrost"`. On a dedicated Chat Completions client, append the plugin **last**, after trusted rewrites and before starting the client. Run `go mod tidy` after adding the imports.
+
+```go
+cfg.LLMPlugins = append(cfg.LLMPlugins, &bifrostdlp.Plugin{Engine: engine})
+client, err := bifrost.Init(ctx, cfg)
+if err != nil { return err }
+defer client.Shutdown()
+```
+
+The [live Bifrost example](../bindings/go/bifrost/plugin_test.go) uses `schemas.LLMPlugin` and a loopback OpenAI provider with a fallback configured. The plugin returns a 403 short circuit with fallbacks disabled on a match or inspection error. It accepts structured text Chat requests and JSON function arguments. Raw bodies, extra parameters, content blocks, unsupported modalities and non-Chat operations are refused. Keep routing, plugins, provider serialization and headers trusted. A separate client or a later rewrite can bypass this check.
+
+## kagent Go model
+
+For custom kagent Go builds using the ADK v2 model interface, add the base replacement and the model module.
+
+```sh
+go mod edit "-require=$sdk/kagent@v0.0.0" "-replace=$sdk/kagent=$DLP_DIR/go/kagent"
+```
+
+Import `guard "github.com/anencore94/stream-dlp/bindings/go/kagent"`. Wrap the kagent model when constructing the agent and give the agent only the guarded model. Run `go mod tidy` after adding the imports.
+
+```go
+next, err := models.NewOpenAIModel(ctx, config)
+if err != nil { return err }
+guarded := &guard.Model{Engine: engine, Next: next}
+// Pass guarded as your agent's model.LLM. Never retry an error via next.
+```
+
+The [live kagent example](../integration/optional/kagent_wasm.go) exercises the OpenAI Chat model from kagent v1.0.1. The wrapper checks system instructions, contents, serialized config, function arguments and results when the caller begins iterating. It also joins text parts within a content item. It rejects unsupported media. An error ends the iterator before model dispatch. Use plain immutable ADK data until completion. Executable tool objects, their side effects, provider-added data and model responses are outside this check. Guard the tool itself to stop execution.
+
+## JavaScript host
+
+Run as an ES module beside the unpacked files with Node. In a browser, pass trusted WASM bytes to the same factory. Node is the tested host. This example must report a match from byte 0 to 11.
+
+```js
+import { readFile } from "node:fs/promises";
+import { createScanner } from "./stream-dlp.mjs";
+const bytes = await readFile(new URL("./stream_dlp_wasm.wasm", import.meta.url));
+const scanner = await createScanner(bytes, { dlp_patterns: ["DEMO-[0-9]{6}"] });
+const utf8 = new TextEncoder();
+scanner.begin();
+scanner.push(utf8.encode("DEMO-12"));
+scanner.push(utf8.encode("3456"));
+console.log(scanner.finish());
+```
+
+Keep one active field per scanner. Only `null` from `finish()` permits release. Reject on exceptions and replace the scanner. Feed bytes from one encoding stream to avoid splitting a UTF-16 surrogate pair across separate encodes. A client-controlled browser check alone cannot enforce outbound policy.
+
+## Contract and limits
+
+- A UTF-8 policy fits in 64 KiB. Supported keys are `dlp_patterns`, `dlp_proximity` (two keywords and a byte gap), `dlp_luhn` (zero-based pattern indexes), `dlp_code_sources` (inline strings), `dlp_code_width` (default 64 bytes) and `dlp_rename_tokens`. Use private trusted policy data. Empty policies, unknown keys and invalid rules fail initialization. Cross-turn sessions, comparison normalization, private callbacks and rewriting are outside this ABI.
+- Chunk boundaries preserve state within one field up to 16 MiB. The hit has a family (0 for patterns followed by proximity rules, 1 for exact code, 2 for renamed code), zero-based rule or source index and field-relative half-open byte range. The host compares the families' reported candidates by start, family and rule. No cross-field matching is implied.
+- Go `InspectJSON` checks decoded keys, string values and number lexemes independently, including valid embedded JSON objects and arrays. It rejects invalid UTF-8, duplicate keys and trailing values. Limits are 16 MiB per document, 32 MiB cumulative encoded input including recursive decoding, four embedded levels, depth 32 and 65,536 values. The SDK adapters marshal in memory before this check. Bound input sizes before constructing SDK objects. Broad patterns can also match metadata. No decoding of arbitrary encodings or reconstruction of the final network payload is attempted.
+- ABI v1 exports `memory`, `dlp_version()`, `dlp_buffer()` and the scanner operations below. Write at most 65,536 bytes to the buffer before `dlp_configure(len)` or `dlp_push(len)`. Use `dlp_begin()` once per field and `dlp_finish()` once after the last push. Check every status. Success is 0, a finish match is 1, errors are negative. Read `dlp_result(0..3)` immediately on a match for family, rule, start and end. Failed configuration discards the old policy. Refresh host memory views after calls. The staging buffer is cleared after use. This is no guarantee of secure erasure of heap data.
+
+## Verification and cost
+
+[Native Rust fixtures](../bindings/wasm/examples/oracle.rs) drive [Go](../bindings/go/engine_test.go) and [Node](../bindings/wasm/test.mjs) through 121 comparisons per host. The two live adapters count HTTP requests and body bytes on a local mock for ordinary and streamed responses. Each allowed call must arrive once. A late denial must add zero calls and zero bytes. These checks exercise SDK clients, without a production deployment or a Kubernetes cluster.
+
+[Go benchmark samples](../benchmarks/results/go-wasm.txt) on Apple M2, macOS arm64, Go 1.27.4, Rust 1.100.0. Each cell is the median of three benchmark **means** for one clean field with a warmed worker. This measures `ScanChunks` including copying and inspection, excluding startup, SDK serialization and HTTP. The baseline passes a single slice, which the host internally splits at 64 KiB. Mixed enables two patterns, Luhn, proximity, exact code and renamed code.
+
+| Field | One slice, pattern | 4 KiB chunks, pattern | One slice, mixed | 4 KiB chunks, mixed |
+| --- | ---: | ---: | ---: | ---: |
+| 1 KiB | 8.64 µs | — | 117.86 µs | — |
+| 64 KiB | 0.354 ms | 0.413 ms | 6.49 ms | 6.74 ms |
+| 1 MiB | 5.65 ms | 6.58 ms | 103.72 ms | 108.33 ms |
+
+For 1 MiB, Go allocations rose from 3,488 to 49,568 bytes per operation with smaller chunks in both policies. These numbers omit WASM linear memory and process RSS. Measure representative inputs before enabling code rules on large transcripts. The table makes no native speedup claim.
+
+```sh
+export STREAM_DLP_WASM="$DLP_DIR/stream_dlp_wasm.wasm"
+cd "$DLP_DIR/go"
+GOWORK=off GOTOOLCHAIN=go1.27.4 go test -mod=readonly -run '^$' -bench '^BenchmarkScan' -benchtime=250ms -count=3 -benchmem
+```

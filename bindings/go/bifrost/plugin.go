@@ -1,0 +1,65 @@
+// Package bifrostdlp implements a Bifrost core LLMPlugin for text Chat
+// Completions. Install last on a dedicated Chat client, after all rewrites.
+package bifrostdlp
+
+import (
+	"encoding/json"
+
+	dlp "github.com/anencore94/stream-dlp/bindings/go"
+	"github.com/maximhq/bifrost/core/schemas"
+)
+
+// Plugin borrows Engine. The application closes it after client shutdown.
+type Plugin struct{ Engine *dlp.Engine }
+
+var _ schemas.LLMPlugin = (*Plugin)(nil)
+
+func (*Plugin) GetName() string                                                       { return "stream-dlp" }
+func (*Plugin) Cleanup() error                                                        { return nil }
+func (*Plugin) PreRequestHook(*schemas.BifrostContext, *schemas.BifrostRequest) error { return nil }
+func (*Plugin) PostLLMHook(_ *schemas.BifrostContext, r *schemas.BifrostResponse, e *schemas.BifrostError) (*schemas.BifrostResponse, *schemas.BifrostError, error) {
+	return r, e, nil
+}
+
+func inspectable(ctx *schemas.BifrostContext, req *schemas.BifrostRequest) bool {
+	if req == nil || ctx == nil || (req.RequestType != schemas.ChatCompletionRequest && req.RequestType != schemas.ChatCompletionStreamRequest) {
+		return false
+	}
+	chat := req.ChatRequest
+	if chat == nil || len(chat.Input) == 0 || len(chat.RawRequestBody) != 0 || len(chat.GetExtraParams()) != 0 ||
+		ctx.Value(schemas.BifrostContextKeyUseRawRequestBody) == true || ctx.Value(schemas.BifrostContextKeyLargePayloadMode) == true ||
+		ctx.Value(schemas.BifrostContextKeyLargePayloadReader) != nil {
+		return false
+	}
+	for _, msg := range chat.Input {
+		if msg.Content != nil && msg.Content.ContentBlocks != nil {
+			return false
+		}
+		if a := msg.ChatAssistantMessage; a != nil {
+			if msg.ChatToolMessage != nil || a.Audio != nil || len(a.Images) > 0 {
+				return false
+			}
+			for _, tool := range a.ToolCalls {
+				if tool.Custom != nil || !json.Valid([]byte(tool.Function.Arguments)) {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+// PreLLMHook must return a short circuit. A plain hook error is non-blocking.
+func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostRequest) (*schemas.BifrostRequest, *schemas.LLMPluginShortCircuit, error) {
+	if p != nil && p.Engine != nil && inspectable(ctx, req) {
+		body, err := json.Marshal(req.ChatRequest)
+		if err == nil && p.Engine.InspectJSON(ctx, body) == nil {
+			return req, nil, nil
+		}
+	}
+	status, fallback := 403, false
+	return nil, &schemas.LLMPluginShortCircuit{Error: &schemas.BifrostError{
+		IsBifrostError: true, StatusCode: &status, AllowFallbacks: &fallback,
+		Error: &schemas.ErrorField{Message: dlp.ErrBlocked.Error()},
+	}}, nil
+}

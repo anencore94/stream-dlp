@@ -76,6 +76,18 @@ def findings(base, head, *, initial=False):
             continue
         if path.endswith((".py", ".pyi")) and stripped.startswith("#"):
             continue
+        if path.startswith("bindings/go/") and path.endswith(".go"):
+            package = f"Go ({Path(path).parent})"
+            if path.endswith("_test.go"):
+                if added:
+                    tested.add(package)
+            else:
+                runtime.setdefault(package, (path, number))
+        if (path.startswith("bindings/wasm/src/") and path.endswith(".rs")
+                or path == "bindings/wasm/stream-dlp.mjs"):
+            runtime.setdefault("WASM", (path, number))
+        if added and path == "bindings/wasm/test.mjs":
+            tested.add("WASM")
         if path.startswith(("bindings/hook-sdk/src/", "examples/private-policy/src/")) and path.endswith(".rs"):
             runtime.setdefault("Native hook", (path, number))
         if path.startswith("src/") and path.endswith(".rs"):
@@ -100,7 +112,9 @@ def findings(base, head, *, initial=False):
     for component, (path, line) in runtime.items():
         if component not in tested:
             target = {"Rust": "tests/*.rs", "Native hook": "integration/optional/test_native_hook.py",
-                      "Python": "integration/test_*.py or the relevant integration suite"}[component]
+                      "WASM": "bindings/wasm/test.mjs",
+                      "Python": "integration/test_*.py or the relevant integration suite"}.get(
+                          component, "a *_test.go file in the same package")
             yield path, line, f"Include a {component} scenario test in {target} with the observable outcome."
         if not docs:
             yield path, line, "Document the caller, input and expected outcome of this scenario in a user guide."

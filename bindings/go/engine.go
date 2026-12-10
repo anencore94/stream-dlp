@@ -1,0 +1,257 @@
+// Package streamdlp runs the Stream DLP Rust field scanner in isolated WASM
+// instances. It has no C, Python, WASI or remote inspection dependency.
+package streamdlp
+
+import (
+	"context"
+	"errors"
+	"sync"
+
+	"github.com/tetratelabs/wazero"
+	"github.com/tetratelabs/wazero/api"
+)
+
+var (
+	ErrBlocked     = errors.New("blocked by DLP policy")
+	ErrInvalid     = errors.New("invalid or unsupported DLP input")
+	ErrUnavailable = errors.New("DLP scanner unavailable")
+)
+
+const (
+	chunkSize     = 65536
+	MaxFieldBytes = 16 << 20
+)
+
+// Hit refers to the original field's byte offsets. End is exclusive.
+// Family is 0 for regex/proximity, 1 for code and 2 for consistent renames.
+type Hit struct{ Family, Rule, Start, End int }
+
+// Engine shares one compiled module. Each concurrent field has an exclusive
+// instance. Initialize it once at startup with trusted local artifacts.
+type Engine struct {
+	runtime  wazero.Runtime
+	compiled wazero.CompiledModule
+	policy   []byte
+	pool     chan *worker
+	done     chan struct{}
+	once     sync.Once
+}
+
+type worker struct {
+	module                      api.Module
+	offset                      uint32
+	begin, push, finish, result api.Function
+}
+
+func call(ctx context.Context, fn api.Function, args ...uint64) (int, error) {
+	if fn == nil {
+		return 0, ErrUnavailable
+	}
+	out, err := fn.Call(ctx, args...)
+	if err != nil || len(out) != 1 {
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
+		}
+		return 0, ErrUnavailable
+	}
+	return int(int32(out[0])), nil
+}
+
+// New validates policy and eagerly initializes workers. Each worker is capped
+// at 64 MiB of WASM linear memory. Limit concurrency according to the host budget.
+func New(ctx context.Context, wasm, policy []byte, workers int) (*Engine, error) {
+	if workers < 1 || workers > 32 || len(policy) == 0 || len(policy) > chunkSize {
+		return nil, ErrInvalid
+	}
+	r := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfig().WithMemoryLimitPages(1024).WithCloseOnContextDone(true))
+	compiled, err := r.CompileModule(ctx, wasm)
+	if err != nil {
+		r.Close(context.Background())
+		return nil, ErrUnavailable
+	}
+	e := &Engine{runtime: r, compiled: compiled, policy: append([]byte(nil), policy...), pool: make(chan *worker, workers), done: make(chan struct{})}
+	for i := 0; i < workers; i++ {
+		w, err := e.worker(ctx)
+		if err != nil {
+			e.Close()
+			return nil, err
+		}
+		e.pool <- w
+	}
+	return e, nil
+}
+
+func (e *Engine) worker(ctx context.Context) (*worker, error) {
+	m, err := e.runtime.InstantiateModule(ctx, e.compiled, wazero.NewModuleConfig().WithName(""))
+	if err != nil {
+		return nil, ErrUnavailable
+	}
+	ok := false
+	defer func() {
+		if !ok {
+			m.Close(context.Background())
+		}
+	}()
+	v, err := call(ctx, m.ExportedFunction("dlp_version"))
+	if err != nil || v != 1 || m.ExportedMemory("memory") == nil {
+		return nil, ErrUnavailable
+	}
+	ptr, err := call(ctx, m.ExportedFunction("dlp_buffer"))
+	if err != nil || ptr < 0 || !m.Memory().Write(uint32(ptr), e.policy) {
+		return nil, ErrUnavailable
+	}
+	status, err := call(ctx, m.ExportedFunction("dlp_configure"), uint64(len(e.policy)))
+	if err != nil {
+		return nil, err
+	}
+	if status != 0 {
+		return nil, ErrInvalid
+	}
+	w := &worker{module: m, offset: uint32(ptr), begin: m.ExportedFunction("dlp_begin"), push: m.ExportedFunction("dlp_push"), finish: m.ExportedFunction("dlp_finish"), result: m.ExportedFunction("dlp_result")}
+	if w.begin == nil || w.push == nil || w.finish == nil || w.result == nil {
+		return nil, ErrUnavailable
+	}
+	ok = true
+	return w, nil
+}
+
+// Close stops new work. Call after all callers have finished.
+func (e *Engine) Close() error {
+	var err error
+	e.once.Do(func() { close(e.done); err = e.runtime.Close(context.Background()) })
+	return err
+}
+
+// Field belongs to one goroutine. Always defer Close immediately after Begin.
+type Field struct {
+	ctx    context.Context
+	engine *Engine
+	worker *worker
+	length int
+}
+
+// Begin waits for a worker until the context expires or the engine is closed.
+func (e *Engine) Begin(ctx context.Context) (*Field, error) {
+	if e == nil || e.pool == nil {
+		return nil, ErrUnavailable
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	var w *worker
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-e.done:
+		return nil, ErrUnavailable
+	case w = <-e.pool:
+	}
+	if w == nil {
+		var err error
+		w, err = e.worker(ctx)
+		if err != nil {
+			e.pool <- nil
+			return nil, err
+		}
+	}
+	f := &Field{ctx: ctx, engine: e, worker: w}
+	v, err := call(ctx, w.begin)
+	if err != nil || v != 0 {
+		return nil, f.discard(err)
+	}
+	return f, nil
+}
+
+func (f *Field) discard(err error) error {
+	if f.worker != nil {
+		f.worker.module.Close(context.Background())
+		f.worker = nil
+		f.engine.pool <- nil // replace a trapped or cancelled instance on the next borrow
+	}
+	if err != nil {
+		return err
+	}
+	return ErrUnavailable
+}
+
+// Push stages bytes. Only a successful Finish can authorize release.
+func (f *Field) Push(data []byte) error {
+	if f.worker == nil {
+		return ErrUnavailable
+	}
+	if len(data) > MaxFieldBytes-f.length {
+		return f.discard(ErrInvalid)
+	}
+	if f.ctx.Err() != nil {
+		return f.discard(f.ctx.Err())
+	}
+	f.length += len(data)
+	for len(data) > 0 {
+		size := min(len(data), chunkSize)
+		if !f.worker.module.Memory().Write(f.worker.offset, data[:size]) {
+			return f.discard(nil)
+		}
+		v, err := call(f.ctx, f.worker.push, uint64(size))
+		if err != nil || v != 0 {
+			return f.discard(err)
+		}
+		data = data[size:]
+	}
+	return nil
+}
+
+// Finish ends a field and releases its worker. A nil hit and nil error allow the field.
+func (f *Field) Finish() (*Hit, error) {
+	if f.worker == nil {
+		return nil, ErrUnavailable
+	}
+	if f.ctx.Err() != nil {
+		return nil, f.discard(f.ctx.Err())
+	}
+	w := f.worker
+	v, err := call(f.ctx, w.finish)
+	if err != nil || (v != 0 && v != 1) {
+		return nil, f.discard(err)
+	}
+	var hit *Hit
+	if v == 1 {
+		var m [4]int
+		for i := range m {
+			m[i], err = call(f.ctx, w.result, uint64(i))
+			if err != nil || m[i] < 0 {
+				return nil, f.discard(err)
+			}
+		}
+		if m[0] > 2 || m[2] >= m[3] || m[3] > f.length {
+			return nil, f.discard(nil)
+		}
+		hit = &Hit{m[0], m[1], m[2], m[3]}
+	}
+	f.worker = nil
+	f.engine.pool <- w
+	return hit, nil
+}
+
+// Close abandons an incomplete field without authorizing it. Safe after Finish.
+func (f *Field) Close() error {
+	if f.worker == nil {
+		return nil
+	}
+	_, err := f.Finish()
+	return err
+}
+
+// ScanChunks treats all chunks as one logical field.
+func (e *Engine) ScanChunks(ctx context.Context, chunks ...[]byte) (*Hit, error) {
+	f, err := e.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	for _, chunk := range chunks {
+		if err := f.Push(chunk); err != nil {
+			return nil, err
+		}
+	}
+	return f.Finish()
+}

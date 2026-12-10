@@ -1,0 +1,23 @@
+#!/bin/sh
+# Test the exact examples from the guide with only the staged bundle available.
+set -eu
+export DLP_DIR="$1"
+(cd "$DLP_DIR" && shasum -a 256 -c SHA256SUMS)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+example() {
+    awk -v lang="$1" '$0 == "```" lang { found=1; next } found && $0 == "```" { exit } found { print }' "$DLP_DIR/go-wasm.md"
+}
+example go > main.go
+go mod init example.invalid/localagent
+sdk=github.com/anencore94/stream-dlp/bindings/go
+go mod edit "-require=$sdk@v0.0.0" "-replace=$sdk=$DLP_DIR/go"
+go mod tidy
+result=$(CGO_ENABLED=0 go run .)
+test "$result" = 'blocked [0,11)'
+cp "$DLP_DIR/stream-dlp.mjs" "$DLP_DIR/stream_dlp_wasm.wasm" .
+example js > example.mjs
+result=$(node example.mjs)
+test "$result" = '{ family: 0, rule: 0, start: 0, end: 11 }'
+echo "Bundled Go and Node examples blocked [0,11)"

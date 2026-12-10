@@ -44,6 +44,18 @@ class ReviewTests(unittest.TestCase):
         self.assertIn("Automated review", (self.repo / "summary").read_text())
         return result.stdout
 
+    def test_embedding_requires_tests_in_each_host(self):
+        self.commit({"bindings/go/kagent/model.go": "package guard",
+                     "bindings/go/bifrost/plugin_test.go": "package plugin",
+                     "bindings/wasm/stream-dlp.mjs": "export function check() {}",
+                     "docs/go-wasm.md": SCENARIO})
+        findings = self.review(fails=True)
+        self.assertIn("same package", findings)
+        self.assertIn("bindings/wasm/test.mjs", findings)
+        self.commit({"bindings/go/kagent/model_test.go": "package guard",
+                     "bindings/wasm/test.mjs": "assert.equal(check(), false)"})
+        self.review()
+
     def test_allowed_gateway_with_scenario_and_test(self):
         self.commit({GATEWAY: "def inspect(): return False\n", "integration/README.md": SCENARIO,
                      "integration/test_gateway.py": TEST})

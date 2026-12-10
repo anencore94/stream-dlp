@@ -11,6 +11,8 @@ A contributor changes the model gateway to reject a late identifier. The diff sh
 | Rust core under `src/` | An updated Rust test under `tests/` |
 | Rust bindings in `bindings/python/src/` or Python runtime under `bindings/python/python/` | An updated `integration/**/test_*.py`, integration verifier or Bifrost runtime check |
 | Private SDK or example Rust source | Update `integration/optional/test_native_hook.py` to exercise the installed extension |
+| Go scanner or adapter under `bindings/go/` | Update a `*_test.go` file in the same package |
+| WASM Rust runtime or JavaScript host | Update `bindings/wasm/test.mjs` |
 | Any runtime, including a removal | A user scenario in the main or Python README, an integration guide, or a user guide under `docs/` |
 | Added lines in text files | No recognizable private key marker or common API token pattern. Findings omit source lines. Remove and rotate exposed credentials. |
 | Added GitHub Actions configuration | No privileged PR target trigger or blanket write access. Pin external actions by commit SHA and container actions by digest. |

@@ -1,6 +1,6 @@
 # Stream DLP
 
-Stream DLP is a local data loss prevention engine for AI agents. Its first users are teams running coding agents that read repositories, call tools and send selected context to external models. The Rust core and Python bindings let a runtime check bytes at the tool boundary. A gateway can enforce the same rules on the assembled request before the provider sees it.
+Stream DLP is a local data loss prevention engine for AI agents. Its first users are teams running coding agents that read repositories, call tools and send selected context to external models. The Rust core and its Python, Go and JavaScript bindings let a runtime check bytes at the tool boundary. A gateway can enforce the same rules on the assembled request before the provider sees it.
 
 For example, an agent reads a file to debug a build. A public example can go into the next model request. If the tool returns a protected implementation with different indentation, the runtime can stop the upload and report the matching source number and byte range without logging the excerpt.
 
@@ -17,6 +17,7 @@ For agents running on Kubernetes, see [kagent and Agent Substrate](integration/a
 | Private Rust checks and transforms | [Build a separate Rust hook](docs/native-hooks.md) · [Python vs Rust callback measurements](benchmarks/native-hooks.md) |
 | Python or Rust agent runtime | [Local tool checks](#try-a-coding-agent-locally) and [incremental Rust scans](#protect-an-excerpt-in-rust) |
 | LiteLLM proxy | [Install the pre-call hook](integration/gateways.md#litellm-in-process) or run the front proxy |
+| Go agent, Bifrost Go SDK, kagent model or JavaScript runtime | [Embed the Rust scanner via WebAssembly](docs/go-wasm.md) |
 | Bifrost HTTP gateway | [Run the front proxy](integration/gateways.md#start-the-front-proxy) with a scoped virtual key |
 | MCP tool service, kagent or Agent Substrate | [Service wrappers, network policy examples and Envoy processor](integration/agent-egress.md) |
 | Teams evaluating adoption | [Coverage, alternatives and gaps](docs/scope.md) · [Benchmark scorecard](benchmarks/SCORECARD.md) · [Automatic review](docs/review.md) |
@@ -173,6 +174,7 @@ Rust 1.85 or newer is required for the core. Run `cargo test --locked --release 
 
 | Usage scenario | Expected outcome | Executable test |
 | --- | --- | --- |
+| A Go or JavaScript agent scans split fields. Bifrost or kagent sends a tool transcript. | Decisions and byte ranges agree with native Rust. Clean Chat requests arrive once. Denied ordinary and streaming calls add zero provider bytes. | [Go and WASM scenarios](scripts/check-go-wasm.sh) · [Setup and cost](docs/go-wasm.md) |
 | A file reader returns a card-shaped order ID, consistently renamed code or pieces of a protected combination. | Allow the invalid checksum. A valid test number, renamed snippet or complete group adds zero provider calls and body bytes. | [Usage](docs/precision.md) · [Installed API](integration/test_precision.py) · [Live proxy](integration/test_agent_wire.py) |
 | A build log repeats thousands of near misses for fixed-format IDs. | Return the same earliest rule and byte range as the reference on every tested split. Track latency, CPU, memory and throughput. | [Oracle](tests/precision.rs) · [Measurements](benchmarks/peers/precision.md) |
 | A team chooses between an embedded scan and an HTTP service before sending tool output. | Check 62 shared controls, reject incomplete measurements and report all misses and false alarms. Verify which request triggers a denial in 28 split sessions. | [Acceptance tests](benchmarks/peers/test_peers.py) · [Live scanner CI](.github/workflows/peer-comparison.yml) |
@@ -223,6 +225,8 @@ To run it locally, put Rust and Python 3.12 on your PATH. Set `STREAM_DLP_TEST_P
 
 ## Continuous verification
 
+[Go and WebAssembly](.github/workflows/go-wasm.yml) compares the compiled scanner against native Rust in Go and Node. It exercises the actual Bifrost and kagent Go clients against loopback providers and retains a private [installation bundle](docs/go-wasm.md) for 30 days.
+
 [Feature scenarios](.github/workflows/scenarios.yml) run on PRs and pushes to main. They exercise installed packages, both gateways, the kagent Go client, MCP and the Substrate mTLS protocol. A separate job runs Rust formatting, Clippy, Python lint and benchmark consistency checks. A small synthetic HTTP run reports timing in the CI summary. Delivery invariants are mandatory. Timing on shared runners is informational.
 
 [Automatic review](docs/review.md) annotates missing scenario evidence, likely secrets and risky workflow additions. It uses read-only access and deterministic rules. Semantic correctness still requires human review. Changes to package sources on main also trigger [macOS and Linux wheel builds](.github/workflows/candidate-wheels.yml), with Python 3.10 and 3.12 installation checks and private artifacts retained for 30 days.
@@ -233,7 +237,7 @@ To run it locally, put Rust and Python 3.12 on your PATH. Set `STREAM_DLP_TEST_P
 
 1. **P0 · baseline, implemented.** [Synthetic comparison and CI](benchmarks/peers/README.md) cover field classification, session splits and resource costs. Keep these fixtures public-safe. Operators should replay representative private traces locally before adopting a policy.
 2. **P1 · precision and cost, implemented in development.** [Opt-in checksum checks, renamed code and recent signal groups](docs/precision.md) run through installed bindings and live gateway scenarios. The [paired measurements](benchmarks/peers/precision.md) cover near misses, session memory and extra code inspection cost. Test representative private traces before enforcing these controls.
-3. **P2 · extend embedding options, planned.** Evaluate Go and WebAssembly callers against the same cases. Require identical decisions and byte ranges across chunk splits, bounded memory and explicit handling of unsupported input before marking either supported.
+3. **P2 · Go and WebAssembly, development preview.** [Embed a field scanner](docs/go-wasm.md) in Go or JavaScript. Bifrost and kagent Go clients can inspect text and tools before dispatch. CI checks byte ranges, limits and failure handling. Session tracking and normalization remain outside this ABI.
 
 ### Phase status
 

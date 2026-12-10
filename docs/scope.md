@@ -7,6 +7,7 @@ Stream DLP helps a team decide which bytes a coding agent may send to a tool or 
 | Who owns the boundary? | Integration and use | Important limit |
 | --- | --- | --- |
 | Rust application | [`Policy` and `CodeIndex`](../README.md#protect-an-excerpt-in-rust) for field bytes and approved references | Decode the protocol first. Start a fresh scan for each field. |
+| Go or JavaScript developer | [Embedded WebAssembly](go-wasm.md) for fields, Bifrost Chat clients and kagent Go models | Enforce before dispatch and hold all bytes. One field per scan, with no cross-turn state. |
 | Python agent | [`AgentPolicy`](../bindings/python/README.md#guard-a-tool-call-and-its-result) before dispatch and before adding the result to context | Host code must honor the verdict after every rewrite. |
 | Operator of an MCP tool | [`McpGuard`](../integration/agent-egress.md#wrap-the-tool-service) before execution and before releasing a result | The service is inside the trust boundary. A blocked result cannot undo side effects. |
 | LiteLLM operator | [`StreamDlp` pre-call hook](../integration/gateways.md#litellm-in-process) in the existing proxy | Lower integration overhead. Only sees the parsed request at its position in the hook chain. |

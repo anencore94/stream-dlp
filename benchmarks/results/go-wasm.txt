@@ -1,0 +1,36 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/anencore94/stream-dlp/bindings/go
+cpu: Apple M2
+BenchmarkScan/pattern/1024B/1024B-4         	   34521	      8620 ns/op	 118.79 MB/s	     608 B/op	      14 allocs/op
+BenchmarkScan/pattern/1024B/1024B-4         	   34666	      8640 ns/op	 118.52 MB/s	     608 B/op	      14 allocs/op
+BenchmarkScan/pattern/1024B/1024B-4         	   34341	      8669 ns/op	 118.13 MB/s	     608 B/op	      14 allocs/op
+BenchmarkScan/pattern/65536B/65536B-4       	     830	    353719 ns/op	 185.28 MB/s	     608 B/op	      14 allocs/op
+BenchmarkScan/pattern/65536B/65536B-4       	     848	    354006 ns/op	 185.13 MB/s	     608 B/op	      14 allocs/op
+BenchmarkScan/pattern/65536B/65536B-4       	     850	    352865 ns/op	 185.73 MB/s	     608 B/op	      14 allocs/op
+BenchmarkScan/pattern/65536B/4096B-4        	     741	    412339 ns/op	 158.94 MB/s	    3488 B/op	      89 allocs/op
+BenchmarkScan/pattern/65536B/4096B-4        	     738	    412881 ns/op	 158.73 MB/s	    3488 B/op	      89 allocs/op
+BenchmarkScan/pattern/65536B/4096B-4        	     741	    412759 ns/op	 158.78 MB/s	    3488 B/op	      89 allocs/op
+BenchmarkScan/pattern/1048576B/1048576B-4   	      54	   5642999 ns/op	 185.82 MB/s	    3488 B/op	      89 allocs/op
+BenchmarkScan/pattern/1048576B/1048576B-4   	      54	   5688836 ns/op	 184.32 MB/s	    3488 B/op	      89 allocs/op
+BenchmarkScan/pattern/1048576B/1048576B-4   	      54	   5645254 ns/op	 185.74 MB/s	    3488 B/op	      89 allocs/op
+BenchmarkScan/pattern/1048576B/4096B-4      	      45	   6626335 ns/op	 158.24 MB/s	   49568 B/op	    1289 allocs/op
+BenchmarkScan/pattern/1048576B/4096B-4      	      45	   6361413 ns/op	 164.83 MB/s	   49579 B/op	    1289 allocs/op
+BenchmarkScan/pattern/1048576B/4096B-4      	      44	   6575643 ns/op	 159.46 MB/s	   49568 B/op	    1289 allocs/op
+BenchmarkScan/mixed/1024B/1024B-4           	    2494	    121053 ns/op	   8.46 MB/s	     609 B/op	      14 allocs/op
+BenchmarkScan/mixed/1024B/1024B-4           	    2566	    117862 ns/op	   8.69 MB/s	     611 B/op	      14 allocs/op
+BenchmarkScan/mixed/1024B/1024B-4           	    2558	    117519 ns/op	   8.71 MB/s	     608 B/op	      14 allocs/op
+BenchmarkScan/mixed/65536B/65536B-4         	      46	   6436590 ns/op	  10.18 MB/s	     608 B/op	      14 allocs/op
+BenchmarkScan/mixed/65536B/65536B-4         	      46	   6486474 ns/op	  10.10 MB/s	     608 B/op	      14 allocs/op
+BenchmarkScan/mixed/65536B/65536B-4         	      45	   6508373 ns/op	  10.07 MB/s	     608 B/op	      14 allocs/op
+BenchmarkScan/mixed/65536B/4096B-4          	      43	   6737288 ns/op	   9.73 MB/s	    3488 B/op	      89 allocs/op
+BenchmarkScan/mixed/65536B/4096B-4          	      44	   6776516 ns/op	   9.67 MB/s	    3488 B/op	      89 allocs/op
+BenchmarkScan/mixed/65536B/4096B-4          	      44	   6715370 ns/op	   9.76 MB/s	    3488 B/op	      89 allocs/op
+BenchmarkScan/mixed/1048576B/1048576B-4     	       3	 103317569 ns/op	  10.15 MB/s	    3488 B/op	      89 allocs/op
+BenchmarkScan/mixed/1048576B/1048576B-4     	       3	 103722403 ns/op	  10.11 MB/s	    3488 B/op	      89 allocs/op
+BenchmarkScan/mixed/1048576B/1048576B-4     	       3	 103952736 ns/op	  10.09 MB/s	    3488 B/op	      89 allocs/op
+BenchmarkScan/mixed/1048576B/4096B-4        	       3	 108329944 ns/op	   9.68 MB/s	   49568 B/op	    1289 allocs/op
+BenchmarkScan/mixed/1048576B/4096B-4        	       3	 107972222 ns/op	   9.71 MB/s	   49568 B/op	    1289 allocs/op
+BenchmarkScan/mixed/1048576B/4096B-4        	       3	 108628097 ns/op	   9.65 MB/s	   49568 B/op	    1289 allocs/op
+PASS
+ok  	github.com/anencore94/stream-dlp/bindings/go	12.543s

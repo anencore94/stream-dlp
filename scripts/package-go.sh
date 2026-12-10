@@ -22,7 +22,8 @@ for part in . bifrost kagent; do
     mkdir -p "$out/go/$part"
     cp "bindings/go/$part/go.mod" "bindings/go/$part/go.sum" "$out/go/$part/"
 done
-for src in engine.go engine_test.go json.go profile_test.go native_disabled.go native_disabled_test.go \
+for src in engine.go engine_test.go json.go json_borrow.go json_compat.go json_test.go json_borrow_test.go \
+    profile_test.go native_disabled.go native_disabled_test.go \
     native_cgo.go native_cgo_test.go bifrost/plugin.go bifrost/plugin_test.go kagent/model.go kagent/model_test.go; do
     cp "bindings/go/$src" "$out/go/$src"
 done

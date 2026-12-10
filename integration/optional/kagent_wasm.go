@@ -104,7 +104,13 @@ func main() {
 		if n == 0 || calls.Load() != start+1 {
 			panic("clean request missing")
 		}
-		for _, tc := range [][2]string{{"DEMO-123456", "public README"}, {"README.md", strings.Repeat("x", 65535) + "DEMO-123456"}, {"README.md", `{"nested":"DEMO-\u003123456"}`}} {
+		denied := [][2]string{
+			{"DEMO-123456", "public README"},
+			{"README.md", strings.Repeat("x", 65535) + "DEMO-123456"},
+			{"README.md", `{"nested":"DEMO-\u003123456"}`},
+			{"README.md", strings.Repeat("x", (1<<20)-11) + "DEMO-123456"},
+		}
+		for _, tc := range denied {
 			if err := send(stream, tc[0], tc[1]); !errors.Is(err, dlp.ErrBlocked) {
 				panic(fmt.Errorf("expected denial: %v", err))
 			}
@@ -112,6 +118,6 @@ func main() {
 				panic("blocked input reached provider")
 			}
 		}
-		fmt.Printf("kagent stream=%v: clean allowed once, 3 denials added 0 requests and 0 body bytes\n", stream)
+		fmt.Printf("kagent stream=%v: clean allowed once, %d denials added 0 requests and 0 body bytes\n", stream, len(denied))
 	}
 }

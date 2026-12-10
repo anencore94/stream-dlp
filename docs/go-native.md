@@ -64,6 +64,10 @@ For a live stream, use `field, err := engine.Begin(ctx)`, check the error, immed
 2. Construct `engine` with `NewNative` above. Register `&bifrostdlp.Plugin{Engine: engine}` after trusted rewrites or give the agent `&guard.Model{Engine: engine, Next: next}`. Build the application with `CGO_ENABLED=1 go build -tags streamdlp_native .`.
 3. Use the [Bifrost integration test](../bindings/go/bifrost/plugin_test.go) and [kagent probe](../integration/optional/kagent_wasm.go) as examples. They assert zero additional HTTP calls and body bytes for blocked ordinary and streamed requests. Both exercise SDK clients against loopback providers. Stock gateway binaries, other routes, downstream rewrites and tool execution require separate controls.
 
+## Inspect a Chat document
+
+For an already serialized request, call `engine.InspectJSON(ctx, body)` and allow dispatch only on a nil error. Keep the request bytes immutable until the call returns. The same method runs inside both Go adapters. On the tested Go 1.27.4 build the decoder reads plain strings and numeric tokens directly from the input. Escaped strings use document-local storage. The adapters still serialize their SDK objects first. See [JSON measurements](../benchmarks/go-json.md) and [input limits](go-wasm.md#contract-and-limits).
+
 ## Lifetime and limits
 
 - The [policy schema and input limits](go-wasm.md#contract-and-limits) match the WASM host. A policy must fit in 64 KiB and each field in 16 MiB. Invalid or unsupported policies fail at construction. Stay within trusted local policy data.

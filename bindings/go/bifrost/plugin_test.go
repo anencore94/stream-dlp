@@ -126,24 +126,30 @@ data: [DONE]
 	if !sawResponse || before <= first || calls.Load() != 2 {
 		t.Fatalf("unexpected allow count %d", calls.Load())
 	}
-	for _, stream := range []bool{false, true} {
-		req := chat(strings.Repeat("x", 65535) + " DEMO-123456")
-		c, stop := schemas.NewBifrostContextWithCancel(context.Background())
-		var failure *schemas.BifrostError
-		if stream {
-			_, failure = client.ChatCompletionStreamRequest(c, req)
-		} else {
-			_, failure = client.ChatCompletionRequest(c, req)
-		}
-		stop()
-		if failure == nil || failure.StatusCode == nil || *failure.StatusCode != 403 {
-			t.Fatalf("expected DLP denial, stream=%v: %+v", stream, failure)
-		}
-		if received.Load() != before || calls.Load() != 2 {
-			t.Fatal("provider received a denied request")
+	for _, text := range []string{
+		strings.Repeat("x", 65535) + " DEMO-123456",
+		strings.Repeat("x", (1<<20)-11) + "DEMO-123456",
+		`{"path":"DEMO-\u003123456"}`,
+	} {
+		for _, stream := range []bool{false, true} {
+			req := chat(text)
+			c, stop := schemas.NewBifrostContextWithCancel(context.Background())
+			var failure *schemas.BifrostError
+			if stream {
+				_, failure = client.ChatCompletionStreamRequest(c, req)
+			} else {
+				_, failure = client.ChatCompletionRequest(c, req)
+			}
+			stop()
+			if failure == nil || failure.StatusCode == nil || *failure.StatusCode != 403 {
+				t.Fatalf("expected DLP denial, stream=%v: %+v", stream, failure)
+			}
+			if received.Load() != before || calls.Load() != 2 {
+				t.Fatal("provider received a denied request")
+			}
 		}
 	}
-	t.Log("Bifrost core: regular and stream allows each reached provider once, blocked regular and stream requests added 0 calls and 0 bytes")
+	t.Log("Bifrost core: regular and stream allows each reached provider once, 6 denials added 0 calls and 0 bytes")
 }
 
 func TestEscapedToolArgumentsAndFailClosed(t *testing.T) {

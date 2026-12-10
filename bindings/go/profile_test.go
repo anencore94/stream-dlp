@@ -89,11 +89,14 @@ func BenchmarkInspect(b *testing.B) {
 	ctx := context.Background()
 	e := newEngine(b, 1)
 	for _, size := range []int{1024, 65536, 1 << 20} {
-		for _, blocked := range []bool{false, true} {
-			label := "allow"
+		for _, label := range []string{"allow", "deny", "escaped"} {
+			blocked := label == "deny"
 			text := bytes.Repeat([]byte("Logs OK."), size/8)
+			if label == "escaped" {
+				// Same decoded size, with a line break every eight bytes.
+				text = bytes.Repeat([]byte(`Logs OK\n`), size/8)
+			}
 			if blocked {
-				label = "deny"
 				copy(text[len(text)-11:], "DEMO-123456")
 			}
 			doc := []byte(fmt.Sprintf(`{"model":"demo","messages":[{"role":"user","content":"read the file"},{"role":"assistant","tool_calls":[{"function":{"name":"read_file","arguments":"{\"path\":\"README.md\"}"}}]},{"role":"tool","content":"%s"}]}`, text))
@@ -130,15 +133,24 @@ func TestFieldLoad(t *testing.T) {
 		t.Fatal("bad input")
 	}
 	e := newEngine(t, n)
-	var chunks [][]byte
-	for len(data) > 0 {
-		k := min(len(data), 4096)
-		chunks = append(chunks, data[:k])
-		data = data[k:]
-	}
-	scan := func() {
-		if hit, err := e.ScanChunks(context.Background(), chunks...); err != nil || hit != nil {
-			panic("unexpected verdict")
+	var scan func()
+	if os.Getenv("STREAM_DLP_LOAD_JSON") == "1" {
+		scan = func() {
+			if err := e.InspectJSON(context.Background(), data); err != nil {
+				panic("unexpected Chat verdict")
+			}
+		}
+	} else {
+		var chunks [][]byte
+		for len(data) > 0 {
+			k := min(len(data), 4096)
+			chunks = append(chunks, data[:k])
+			data = data[k:]
+		}
+		scan = func() {
+			if hit, err := e.ScanChunks(context.Background(), chunks...); err != nil || hit != nil {
+				panic("unexpected verdict")
+			}
 		}
 	}
 	scan()

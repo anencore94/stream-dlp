@@ -4,6 +4,10 @@ For agent DLP comparisons, use the [isolated peer benchmark](peers/README.md). I
 
 Run the commands below from the repository root. The checked-in results describe synthetic fixtures on one host. See the [benchmark scorecard](SCORECARD.md) for the measured trade-offs and [full results](results/README.md) for host and fixture details.
 
+## Chat JSON inspection in Go
+
+[Compare JSON readers](go-json.md) on both Go backends with `./scripts/bench-go-json.sh`. It fixes the Rust engine and policy across the two builds and measures the cost of plain, escaped and late-denied tool results.
+
 ## Go backend comparison
 
 [Go with WASM and native Rust](go-native.md) uses the same test binary, with separate timings for field scanning and Chat JSON inspection. Run `./scripts/bench-go-native.sh` to include throughput, CPU and RSS for one and four workers.

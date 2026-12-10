@@ -1,5 +1,7 @@
 # Go field scans and Chat inspection
 
+These measurements predate the [Go JSON reader optimization](go-json.md). The newer benchmark isolates that change and uses the same field scanner.
+
 A coding agent reads a file in 4 KiB chunks. Before publishing a tool result it must catch a restricted ID even if the last byte completes the match. The [native Go binding](../docs/go-native.md) links Rust with cgo. The [portable Go binding](../docs/go-wasm.md) runs the same scanner in a SIMD-enabled WASM module. Both use the same Go field and JSON interfaces.
 
 ## Reproduce

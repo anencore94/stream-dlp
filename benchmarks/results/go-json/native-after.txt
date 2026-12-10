@@ -1,0 +1,42 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/anencore94/stream-dlp/bindings/go
+cpu: Apple M2
+BenchmarkInspect/allow/1024B-4         	   26713	     16875 ns/op	  73.07 MB/s	    2296 B/op	      70 allocs/op
+BenchmarkInspect/deny/1024B-4          	   23168	     15231 ns/op	  80.95 MB/s	    2328 B/op	      71 allocs/op
+BenchmarkInspect/escaped/1024B-4       	   24920	     14432 ns/op	  94.30 MB/s	    3576 B/op	      71 allocs/op
+BenchmarkInspect/allow/65536B-4        	    6139	     52116 ns/op	1261.52 MB/s	    2296 B/op	      70 allocs/op
+BenchmarkInspect/deny/65536B-4         	    6865	     51458 ns/op	1277.63 MB/s	    2328 B/op	      71 allocs/op
+BenchmarkInspect/escaped/65536B-4      	    2290	    159103 ns/op	 464.71 MB/s	   84233 B/op	      71 allocs/op
+BenchmarkInspect/allow/1048576B-4      	     562	    684066 ns/op	1533.16 MB/s	    2297 B/op	      70 allocs/op
+BenchmarkInspect/deny/1048576B-4       	     541	    647075 ns/op	1620.81 MB/s	    2329 B/op	      71 allocs/op
+BenchmarkInspect/escaped/1048576B-4    	     148	   2405516 ns/op	 490.48 MB/s	 1190391 B/op	      72 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/anencore94/stream-dlp/bindings/go
+cpu: Apple M2
+BenchmarkInspect/allow/1024B-4         	   28279	     12827 ns/op	  96.13 MB/s	    2296 B/op	      70 allocs/op
+BenchmarkInspect/deny/1024B-4          	   24176	     15161 ns/op	  81.32 MB/s	    2328 B/op	      71 allocs/op
+BenchmarkInspect/escaped/1024B-4       	   25258	     14508 ns/op	  93.81 MB/s	    3576 B/op	      71 allocs/op
+BenchmarkInspect/allow/65536B-4        	    6975	     52793 ns/op	1245.33 MB/s	    2296 B/op	      70 allocs/op
+BenchmarkInspect/deny/65536B-4         	    7117	     53281 ns/op	1233.93 MB/s	    2328 B/op	      71 allocs/op
+BenchmarkInspect/escaped/65536B-4      	    1984	    166080 ns/op	 445.19 MB/s	   84233 B/op	      71 allocs/op
+BenchmarkInspect/allow/1048576B-4      	     562	    729572 ns/op	1437.53 MB/s	    2298 B/op	      70 allocs/op
+BenchmarkInspect/deny/1048576B-4       	     537	    682392 ns/op	1536.93 MB/s	    2329 B/op	      71 allocs/op
+BenchmarkInspect/escaped/1048576B-4    	     100	   4485755 ns/op	 263.02 MB/s	 1190499 B/op	      72 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/anencore94/stream-dlp/bindings/go
+cpu: Apple M2
+BenchmarkInspect/allow/1024B-4         	   27650	     12516 ns/op	  98.51 MB/s	    2296 B/op	      70 allocs/op
+BenchmarkInspect/deny/1024B-4          	   24571	     14357 ns/op	  85.88 MB/s	    2328 B/op	      71 allocs/op
+BenchmarkInspect/escaped/1024B-4       	   24730	     14653 ns/op	  92.88 MB/s	    3576 B/op	      71 allocs/op
+BenchmarkInspect/allow/65536B-4        	    7035	     50834 ns/op	1293.34 MB/s	    2296 B/op	      70 allocs/op
+BenchmarkInspect/deny/65536B-4         	    6913	     51266 ns/op	1282.43 MB/s	    2328 B/op	      71 allocs/op
+BenchmarkInspect/escaped/65536B-4      	    2221	    165971 ns/op	 445.48 MB/s	   84234 B/op	      71 allocs/op
+BenchmarkInspect/allow/1048576B-4      	     548	    680915 ns/op	1540.26 MB/s	    2297 B/op	      70 allocs/op
+BenchmarkInspect/deny/1048576B-4       	     523	    666574 ns/op	1573.40 MB/s	    2329 B/op	      71 allocs/op
+BenchmarkInspect/escaped/1048576B-4    	     141	   2535909 ns/op	 465.26 MB/s	 1190399 B/op	      72 allocs/op
+PASS

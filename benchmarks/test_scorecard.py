@@ -12,6 +12,19 @@ class ScorecardTests(unittest.TestCase):
     def test_reference_tables_match(self):
         self.assertEqual(scorecard.render(), scorecard.CARD.read_text(encoding="utf-8"))
 
+    def test_go_json_evidence(self):
+        card = scorecard.JSON_CARD
+        self.assertEqual(scorecard.render(card), card.read_text(encoding="utf-8"))
+        samples = (scorecard.DATA / "go-json/native-after.txt").read_text().splitlines()
+        row = next(s for s in samples if s.startswith("BenchmarkInspect/"))
+        for lines in ([s for s in samples if s != row], samples + [row]):
+            with self.assertRaises(ValueError):
+                scorecard.go_inspect_samples(lines)
+        report = json.loads((scorecard.DATA / "go-json/load.json").read_bytes())
+        report["measurements"][-1] = report["measurements"][0]
+        with self.assertRaises(ValueError):
+            scorecard.go_json_load(report)
+
     def test_sidecar_rejects_leaks_and_incomplete_samples(self):
         report = json.loads((scorecard.DATA / "gateway.json").read_bytes())
         case = report["cases"][0]

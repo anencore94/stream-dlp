@@ -1,6 +1,6 @@
 # Go Chat JSON inspection
 
-A coding agent sends a Chat request containing a user message, JSON function arguments and a file as a tool result. Measure the time between receiving the serialized document and deciding whether the caller can dispatch it. The [Go reader](../bindings/go/json_borrow.go) now borrows plain strings and numeric tokens. It decodes escapes into storage local to that document. A nested object gets its own decoder so it cannot overwrite its parent's token.
+A coding agent sends a Chat request containing a user message, JSON function arguments and a file as a tool result. Measure the time between receiving the serialized document and deciding whether the caller can dispatch it. The [Go reader](../bindings/go/internal/inspect/json_borrow.go) now borrows plain strings and numeric tokens. It decodes escapes into storage local to that document. A nested object gets its own decoder so it cannot overwrite its parent's token.
 
 ## Reproduce the comparison
 
@@ -64,7 +64,7 @@ The [load driver](go_json.py) repeatedly checks the same prebuilt Chat document 
 
 ## Correctness checks
 
-[Storage tests](../bindings/go/json_borrow_test.go) check actual slice addresses for an unescaped 1 MiB string and a number. [Scenario tests](../bindings/go/json_test.go) exercise decoded duplicate keys, escaped identifiers, surrogate handling, cancellation, input reuse and size limits. The differential fuzz target compares both decoders through the shared policy walker. The recorded local 30-second run completed 309,361 executions without a mismatch. CI replays the seeds and runs the compatibility build. Shared-runner timings are informational.
+[Storage tests](../bindings/go/internal/inspect/json_borrow_test.go) check actual slice addresses for an unescaped 1 MiB string and a number. [Scenario tests](../bindings/go/json_test.go) exercise decoded duplicate keys, escaped identifiers, surrogate handling, cancellation, input reuse and size limits. The differential fuzz target compares both decoders through the shared policy walker. The recorded local 30-second run completed 309,361 executions without a mismatch. CI replays the seeds and runs the compatibility build. Shared-runner timings are informational.
 
 To repeat fuzzing after the native build, run from `bindings/go`.
 

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	dlp "github.com/anencore94/stream-dlp/bindings/go"
+	"github.com/anencore94/stream-dlp/bindings/go/internal/sdk"
 	bifrost "github.com/maximhq/bifrost/core"
 	"github.com/maximhq/bifrost/core/schemas"
 )
@@ -59,6 +60,19 @@ func chat(text string) *schemas.BifrostChatRequest {
 		Input:     []schemas.ChatMessage{{Role: schemas.ChatMessageRoleUser, Content: &schemas.ChatMessageContent{ContentStr: &text}}}}
 }
 
+// Check the actual request at the SDK hook boundary, after any SDK rewrites.
+type livePlugin struct {
+	*Plugin
+	direct atomic.Int64
+}
+
+func (p *livePlugin) PreLLMHook(ctx *schemas.BifrostContext, r *schemas.BifrostRequest) (*schemas.BifrostRequest, *schemas.LLMPluginShortCircuit, error) {
+	if inspectable(ctx, r) && project(r.ChatRequest, &sdk.View{}) {
+		p.direct.Add(1)
+	}
+	return p.Plugin.PreLLMHook(ctx, r)
+}
+
 func TestLiveCore(t *testing.T) {
 	var calls, received atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -90,7 +104,7 @@ data: [DONE]
 		io.WriteString(w, `{"id":"test","object":"chat.completion","created":1,"model":"gpt-4o-mini","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`)
 	}))
 	defer srv.Close()
-	plugin := &Plugin{Engine: engine(t)}
+	plugin := &livePlugin{Plugin: &Plugin{Engine: engine(t)}}
 	client, err := bifrost.Init(context.Background(), schemas.BifrostConfig{
 		Account: account{srv.URL}, Logger: bifrost.NewNoOpLogger(), LLMPlugins: []schemas.LLMPlugin{plugin},
 	})
@@ -148,6 +162,9 @@ data: [DONE]
 				t.Fatal("provider received a denied request")
 			}
 		}
+	}
+	if n := plugin.direct.Load(); n != 8 {
+		t.Fatalf("direct SDK cases %d, want 8", n)
 	}
 	t.Log("Bifrost core: regular and stream allows each reached provider once, 6 denials added 0 calls and 0 bytes")
 }

@@ -87,6 +87,19 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
           done
+      - name: Compare SDK serialization and direct inspection
+        run: |
+          for adapter in bifrost kagent; do
+            (cd "bindings/go/$adapter" && go test -tags streamdlp_native -mod=readonly -run '^$' \
+              -bench '^BenchmarkSDK$/^(allow|deny|escaped)$/^1048576B$' -benchtime 100ms -benchmem .) > "dist/native/$adapter.txt"
+            {
+              echo "### $adapter native Go SDK inspection"
+              echo 'Each arm checks the same prebuilt request. Timings are informational.'
+              echo '```'
+              cat "dist/native/$adapter.txt"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          done
       - name: Collect the tested native SDK and notices
         run: mv "$(cat dist/native/bundle-path)" dist/verified-go-native
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

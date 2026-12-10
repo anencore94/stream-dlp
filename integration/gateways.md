@@ -11,7 +11,7 @@ A coding agent reads a file, receives a tool result and sends a transcript to th
 
 The Python examples use development build `0.2.0.dev7`. Run commands from the repository root in an activated Python 3.10+ virtual environment with Rust installed, or replace the source path with a matching development wheel and extra. The public 0.1.3 package only supports the [earlier plain-text hook](README.md).
 
-For Bifrost, pass either a [WASM engine](../docs/go-wasm.md) or a [native Rust engine](../docs/go-native.md#use-in-an-agent-or-gateway) to the same Go plugin. Set the constructor at startup and fail closed if it returns an error.
+For Bifrost, pass either a [WASM engine](../docs/go-wasm.md) or a [native Rust engine](../docs/go-native.md#use-in-an-agent-or-gateway) to the same Go plugin. Set the constructor at startup and fail closed if it returns an error. The plugin automatically uses [direct field inspection](../docs/go-sdk.md) on supported Chat requests.
 
 ## One local policy
 

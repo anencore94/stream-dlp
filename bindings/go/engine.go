@@ -7,19 +7,20 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/anencore94/stream-dlp/bindings/go/internal/inspect"
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
 )
 
 var (
 	ErrBlocked     = errors.New("blocked by DLP policy")
-	ErrInvalid     = errors.New("invalid or unsupported DLP input")
+	ErrInvalid     = inspect.ErrInvalid
 	ErrUnavailable = errors.New("DLP scanner unavailable")
 )
 
 const (
 	chunkSize     = 65536
-	MaxFieldBytes = 16 << 20
+	MaxFieldBytes = inspect.MaxBytes
 )
 
 // Hit refers to the original field's byte offsets. End is exclusive.

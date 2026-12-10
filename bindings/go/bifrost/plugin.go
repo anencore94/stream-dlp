@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 
 	dlp "github.com/anencore94/stream-dlp/bindings/go"
+	"github.com/anencore94/stream-dlp/bindings/go/internal/sdk"
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
@@ -40,7 +41,7 @@ func inspectable(ctx *schemas.BifrostContext, req *schemas.BifrostRequest) bool 
 				return false
 			}
 			for _, tool := range a.ToolCalls {
-				if tool.Custom != nil || !json.Valid([]byte(tool.Function.Arguments)) {
+				if tool.Custom != nil || !json.Valid(sdk.Bytes(tool.Function.Arguments)) {
 					return false
 				}
 			}
@@ -52,8 +53,7 @@ func inspectable(ctx *schemas.BifrostContext, req *schemas.BifrostRequest) bool 
 // PreLLMHook must return a short circuit. A plain hook error is non-blocking.
 func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostRequest) (*schemas.BifrostRequest, *schemas.LLMPluginShortCircuit, error) {
 	if p != nil && p.Engine != nil && inspectable(ctx, req) {
-		body, err := json.Marshal(req.ChatRequest)
-		if err == nil && p.Engine.InspectJSON(ctx, body) == nil {
+		if inspectChat(ctx, p.Engine, req.ChatRequest) == nil {
 			return req, nil, nil
 		}
 	}

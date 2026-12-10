@@ -66,7 +66,7 @@ For a live stream, use `field, err := engine.Begin(ctx)`, check the error, immed
 
 ## Inspect a Chat document
 
-For an already serialized request, call `engine.InspectJSON(ctx, body)` and allow dispatch only on a nil error. Keep the request bytes immutable until the call returns. The same method runs inside both Go adapters. On the tested Go 1.27.4 build the decoder reads plain strings and numeric tokens directly from the input. Escaped strings use document-local storage. The adapters still serialize their SDK objects first. See [JSON measurements](../benchmarks/go-json.md) and [input limits](go-wasm.md#contract-and-limits).
+For an already serialized request, call `engine.InspectJSON(ctx, body)` and allow dispatch only on a nil error. Keep the request bytes immutable until the call returns. Both Go adapters [inspect common SDK objects directly](go-sdk.md) and use this method on their compatibility path. On the tested Go 1.27.4 build the decoder reads plain strings and numeric tokens directly from the input. Escaped strings use document-local storage. Direct inspection still leaves the SDK responsible for final provider serialization. See [JSON measurements](../benchmarks/go-json.md) and [input limits](go-wasm.md#contract-and-limits).
 
 ## Lifetime and limits
 

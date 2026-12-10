@@ -3,11 +3,10 @@ package kagentdlp
 
 import (
 	"context"
-	"encoding/json"
 	"iter"
-	"strings"
 
 	dlp "github.com/anencore94/stream-dlp/bindings/go"
+	"github.com/anencore94/stream-dlp/bindings/go/internal/sdk"
 	"google.golang.org/adk/v2/model"
 	"google.golang.org/genai"
 )
@@ -27,7 +26,7 @@ func checkContent(engine *dlp.Engine, ctx context.Context, c *genai.Content) err
 	if c == nil || len(c.Parts) == 0 {
 		return dlp.ErrInvalid
 	}
-	var joined strings.Builder
+	var size int
 	for _, p := range c.Parts {
 		if p == nil || p.InlineData != nil || p.FileData != nil || p.ExecutableCode != nil || p.CodeExecutionResult != nil ||
 			p.ToolCall != nil || p.ToolResponse != nil || len(p.ThoughtSignature) != 0 ||
@@ -37,13 +36,24 @@ func checkContent(engine *dlp.Engine, ctx context.Context, c *genai.Content) err
 		if p.Text == "" && p.FunctionCall == nil && p.FunctionResponse == nil {
 			return dlp.ErrInvalid
 		}
-		if len(p.Text) > dlp.MaxFieldBytes-joined.Len() {
+		if len(p.Text) > dlp.MaxFieldBytes-size {
 			return dlp.ErrInvalid
 		}
-		joined.WriteString(p.Text)
+		size += len(p.Text)
 	}
-	if len(c.Parts) > 1 && joined.Len() > 0 {
-		hit, err := engine.ScanChunks(ctx, []byte(joined.String()))
+	if len(c.Parts) > 1 && size > 0 {
+		// Keep cross-part matches without building another copy of the text.
+		field, err := engine.Begin(ctx)
+		if err != nil {
+			return err
+		}
+		defer field.Close()
+		for _, part := range c.Parts {
+			if err := field.Push(sdk.Bytes(part.Text)); err != nil {
+				return err
+			}
+		}
+		hit, err := field.Finish()
 		if err != nil {
 			return err
 		}
@@ -54,7 +64,7 @@ func checkContent(engine *dlp.Engine, ctx context.Context, c *genai.Content) err
 	return nil
 }
 
-func (m *Model) check(ctx context.Context, req *model.LLMRequest) error {
+func (m *Model) validate(ctx context.Context, req *model.LLMRequest) error {
 	if m == nil || m.Next == nil || m.Engine == nil || req == nil || len(req.Contents) == 0 {
 		return dlp.ErrInvalid
 	}
@@ -68,12 +78,19 @@ func (m *Model) check(ctx context.Context, req *model.LLMRequest) error {
 			return err
 		}
 	}
-	// Tools contains executable objects. ADK serializes their declarations in Config.
-	data, err := json.Marshal(req)
-	if err != nil {
-		return dlp.ErrInvalid
+	return nil
+}
+
+func (m *Model) check(ctx context.Context, req *model.LLMRequest) error {
+	if err := m.validate(ctx, req); err != nil {
+		return err
 	}
-	return m.Engine.InspectJSON(ctx, data)
+	// Tools contains executable objects. ADK serializes their declarations in Config.
+	var fields sdk.View
+	if project(req, &fields) {
+		return fields.Check(ctx, m.Engine)
+	}
+	return sdk.Serialized(ctx, m.Engine, req)
 }
 
 func (m *Model) GenerateContent(ctx context.Context, req *model.LLMRequest, stream bool) iter.Seq2[*model.LLMResponse, error] {

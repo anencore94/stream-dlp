@@ -7,6 +7,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/anencore94/stream-dlp/bindings/go/internal/inspect"
 )
 
 func TestJSONToolResults(t *testing.T) {
@@ -119,7 +121,7 @@ func FuzzInspectJSON(f *testing.F) {
 		}
 		original := bytes.Clone(doc)
 		got := e.InspectJSON(context.Background(), doc)
-		want := e.inspectJSON(context.Background(), original, newCompatTokens)
+		want := e.inspectJSON(context.Background(), original, inspect.CompatTokens)
 		if !bytes.Equal(original, doc) || !errors.Is(got, want) {
 			t.Fatalf("want %v, got %v or mutated input", want, got)
 		}

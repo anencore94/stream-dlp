@@ -12,7 +12,7 @@ mkdir -p "$work"
 out=$(mktemp -d "$root/dist/go-$1.XXXXXXXX")
 rev=$(git rev-parse HEAD)
 cp LICENSE bindings/python/licenses/RUST-STANDARD-LIBRARY-COPYRIGHT.html "$out/"
-for guide in go-wasm go-native; do
+for guide in go-wasm go-native go-sdk; do
     sed "s|](\.\./|](https://github.com/anencore94/stream-dlp/blob/$rev/|g" "docs/$guide.md" > "$out/$guide.md"
 done
 cargo metadata --locked --offline --manifest-path bindings/wasm/Cargo.toml --format-version 1 > "$work/metadata.json"
@@ -22,7 +22,11 @@ for part in . bifrost kagent; do
     mkdir -p "$out/go/$part"
     cp "bindings/go/$part/go.mod" "bindings/go/$part/go.sum" "$out/go/$part/"
 done
-for src in engine.go engine_test.go json.go json_borrow.go json_compat.go json_test.go json_borrow_test.go \
+mkdir -p "$out/go/internal/inspect" "$out/go/internal/sdk" "$out/go/internal/sdktest" "$out/go/internal/loadtest"
+for src in engine.go engine_test.go json.go json_test.go \
+    internal/inspect/json.go internal/inspect/json_borrow.go internal/inspect/json_compat.go internal/inspect/json_borrow_test.go \
+    internal/sdktest/suite.go internal/sdktest/suite_test.go internal/loadtest/load.go internal/loadtest/load_test.go \
+    internal/sdk/view.go internal/sdk/view_test.go bifrost/fields.go bifrost/fields_test.go kagent/fields.go kagent/fields_test.go \
     profile_test.go native_disabled.go native_disabled_test.go \
     native_cgo.go native_cgo_test.go bifrost/plugin.go bifrost/plugin_test.go kagent/model.go kagent/model_test.go; do
     cp "bindings/go/$src" "$out/go/$src"
@@ -32,10 +36,10 @@ if [ "$1" = native ]; then
     cp bindings/go/lib/libstream_dlp_go.a "$out/go/lib/"
     cp bindings/go/native_stamp.go "$out/go/"
     printf '%s %s %s\n' "$rev" "$(go env GOOS)" "$(go env GOARCH)" > "$out/BUILD"
-    (cd "$out" && shasum -a 256 BUILD go/lib/*.a go/*.go go/go.* go/*/*.go go/*/go.* > SHA256SUMS)
+    (cd "$out" && shasum -a 256 BUILD go/lib/*.a go/internal/*/*.go go/*.go go/go.* go/*/*.go go/*/go.* > SHA256SUMS)
 else
     cp "$STREAM_DLP_WASM" bindings/wasm/stream-dlp.mjs "$out/"
-    (cd "$out" && shasum -a 256 stream_dlp_wasm.wasm stream-dlp.mjs go/*.go go/go.* go/*/*.go go/*/go.* > SHA256SUMS)
+    (cd "$out" && shasum -a 256 stream_dlp_wasm.wasm stream-dlp.mjs go/internal/*/*.go go/*.go go/go.* go/*/*.go go/*/go.* > SHA256SUMS)
 fi
 ./scripts/check-embedding-examples.sh "$out" "$1"
 printf '%s\n' "$out" > "$work/bundle-path"

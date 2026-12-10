@@ -4,6 +4,10 @@ For agent DLP comparisons, use the [isolated peer benchmark](peers/README.md). I
 
 Run the commands below from the repository root. The checked-in results describe synthetic fixtures on one host. See the [benchmark scorecard](SCORECARD.md) for the measured trade-offs and [full results](results/README.md) for host and fixture details.
 
+## SDK objects in Go
+
+[Compare direct field inspection and marshaled JSON](go-sdk.md) with `./scripts/bench-go-sdk.sh`. Measure Bifrost and kagent separately, including validation, prebuilt tool results, both Go backends and concurrent callers.
+
 ## Chat JSON inspection in Go
 
 [Compare JSON readers](go-json.md) on both Go backends with `./scripts/bench-go-json.sh`. It fixes the Rust engine and policy across the two builds and measures the cost of plain, escaped and late-denied tool results.

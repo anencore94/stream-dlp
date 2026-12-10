@@ -1,6 +1,6 @@
 //go:build go1.27 && goexperiment.jsonv2
 
-package streamdlp
+package inspect
 
 import (
 	"bytes"
@@ -13,7 +13,7 @@ type borrowedTokens struct {
 	scratch []byte
 }
 
-func newJSONTokens(doc []byte) jsonTokens {
+func NewTokens(doc []byte) Tokens {
 	// jsontext reads a bytes.Buffer directly. InspectJSON already rejected
 	// invalid input bytes. Preserve encoding/json's treatment of escaped
 	// lone surrogates and check decoded duplicate names in the common walker.

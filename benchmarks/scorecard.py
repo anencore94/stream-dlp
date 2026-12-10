@@ -14,6 +14,7 @@ import compare
 DATA = HERE / "results"
 CARD = HERE / "SCORECARD.md"
 JSON_CARD = HERE / "go-json.md"
+SDK_CARD = HERE / "go-sdk.md"
 MIB = 1024**2
 
 
@@ -192,21 +193,73 @@ def go_json_load(report):
     return table(["Backend", "Workers", "Version", "Docs/s", "p50 ms", "p95 ms", "p99 ms", "CPU ms/doc", "Peak RSS MiB"], rows)
 
 
+def sdk_samples(lines):
+    samples = defaultdict(list)
+    for line in lines:
+        if not line.startswith("BenchmarkSDK/"):
+            continue
+        parts = line.split()
+        _, case, size, path = parts[0].split("/")
+        if parts[3::2] != ["ns/op", "MB/s", "B/op", "allocs/op"]:
+            raise ValueError("unexpected SDK benchmark units")
+        samples[case, int(size.removesuffix("B")), path.split("-")[0]].append((float(parts[2]), int(parts[6])))
+    expected = {(case, n, path) for case in ("allow", "deny", "escaped") for n in (1024, 65536, MIB)
+                for path in ("json", "direct")}
+    if set(samples) != expected or any(len(group) != 3 for group in samples.values()):
+        raise ValueError("incomplete SDK benchmark")
+    return {key: tuple(map(median, zip(*group))) for key, group in samples.items()}
+
+
+def sdk_timings():
+    rows = []
+    for adapter in ("bifrost", "kagent"):
+        for backend in ("native", "wasm"):
+            samples = sdk_samples((DATA / "go-sdk" / f"{adapter}-{backend}.txt").read_text().splitlines())
+            for case, n, label in (("allow", 1024, "1 KiB"), ("allow", 65536, "64 KiB"),
+                                   ("allow", MIB, "1 MiB"), ("escaped", MIB, "1 MiB escaped"),
+                                   ("deny", MIB, "1 MiB deny")):
+                old, old_bytes = samples[case, n, "json"]
+                new, new_bytes = samples[case, n, "direct"]
+                rows.append([adapter, backend, label, f"{old/1e6:.4f}", f"{new/1e6:.4f}",
+                             f"{old/new:.2f}×", f"{old_bytes:,}", f"{new_bytes:,}"])
+    return table(["SDK", "Backend", "Result", "JSON ms", "Direct ms", "Speedup", "JSON B/op", "Direct B/op"], rows)
+
+
+def sdk_load(report):
+    keys = [(sdk, host, n, path) for sdk in ("bifrost", "kagent") for host in ("native", "wasm")
+            for n in (1, 4) for path in ("json", "direct")]
+    samples = {(r["adapter"], r["backend"], r["workers"], r["path"]): r for r in report["measurements"]}
+    if (report["tool_result_bytes"] != MIB or report["seconds"] != 3 or set(samples) != set(keys)
+            or len(report["measurements"]) != len(keys)):
+        raise ValueError("incomplete or changed SDK load matrix")
+    rows = []
+    for key in keys:
+        m = samples[key]
+        if not 0 < m["latency_samples"] <= m["operations"]:
+            raise ValueError("missing SDK latency samples")
+        rows.append([*key, f"{m['ops_s']:,.0f}",
+                     *(f"{m[k]/1000:.3f}" for k in ("p50_us", "p95_us", "p99_us", "cpu_us_op")),
+                     f"{m['sampled_peak_rss_bytes']/MIB:.1f}"])
+    return table(["SDK", "Host", "Workers", "Path", "Checks/s", "p50 ms", "p95 ms", "p99 ms", "CPU ms", "RSS MiB"], rows)
+
+
 def render(card=CARD):
     def read(filename):
         return json.loads((DATA / filename).read_bytes())
 
     output = card.read_text(encoding="utf-8")
-    sections = (
-        ("gateway", gateway(read("gateway.json"))),
-        ("hooks", hooks(hook_rows())),
-        ("load", load()),
-        ("code", code(read("code-excerpts.json"))),
-        ("uploads", uploads(read("spool-latency.json"), read("spool-memory.json"))),
-    ) if card == CARD else (
-        ("go-inspect", go_inspect()),
-        ("go-json-load", go_json_load(read("go-json/load.json"))),
-    )
+    if card == SDK_CARD:
+        sections = (("sdk-timing", sdk_timings()), ("sdk-load", sdk_load(read("go-sdk/load.json"))))
+    elif card == JSON_CARD:
+        sections = (("go-inspect", go_inspect()), ("go-json-load", go_json_load(read("go-json/load.json"))))
+    else:
+        sections = (
+            ("gateway", gateway(read("gateway.json"))),
+            ("hooks", hooks(hook_rows())),
+            ("load", load()),
+            ("code", code(read("code-excerpts.json"))),
+            ("uploads", uploads(read("spool-latency.json"), read("spool-memory.json"))),
+        )
     for key, content in sections:
         before, start, rest = output.partition(f"<!-- {key} -->")
         _, end, after = rest.partition(f"<!-- /{key} -->")
@@ -221,7 +274,7 @@ if __name__ == "__main__":
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--check", action="store_true")
     modes.add_argument("--write", action="store_true")
-    pages = {card: render(card) for card in (CARD, JSON_CARD)}
+    pages = {card: render(card) for card in (CARD, JSON_CARD, SDK_CARD)}
     if parser.parse_args().write:
         for card, output in pages.items():
             card.write_text(output, encoding="utf-8")

@@ -20,6 +20,8 @@ for side in before after; do
     fi
     mkdir -p "$stage/examples"
     cp examples/load.rs "$stage/examples/"
+    mkdir -p "$stage/bindings/go/internal/loadtest"
+    cp bindings/go/internal/loadtest/load.go "$stage/bindings/go/internal/loadtest/"
     cp bindings/go/profile_test.go "$stage/bindings/go/"
     # The historical WASM-only revision lacks the optional constructor.
     if [ ! -e "$stage/bindings/go/native_disabled.go" ]; then

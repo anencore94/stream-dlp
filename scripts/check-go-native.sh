@@ -20,7 +20,7 @@ export STREAM_DLP_WASM="$root/bindings/wasm/target/wasm32-unknown-unknown/releas
 unset STREAM_DLP_WASM
 # Exercise the compatibility decoder used on older Go toolchains.
 (cd bindings/go && GOEXPERIMENT=nojsonv2 go test -tags streamdlp_native -mod=readonly -count=1 -run '^(TestJSON|FuzzInspectJSON)' .)
-(cd bindings/go && GOEXPERIMENT=cgocheck2 go test -tags streamdlp_native -mod=readonly -count=1 -run '^Test(JSONToolResults|NativeOwnershipAndShutdown|EveryCut|StagingOwnsReadsAndFlushesFinalByte)$' .)
+(cd bindings/go && GOEXPERIMENT=cgocheck2 go test -tags streamdlp_native -mod=readonly -count=1 -run '^Test(BorrowedNativeString|JSONToolResults|NativeOwnershipAndShutdown|EveryCut|StagingOwnsReadsAndFlushesFinalByte)$' . ./internal/sdk)
 (cd bindings/go && CGO_ENABLED=0 go test -tags streamdlp_native -mod=readonly -run '^TestNativeRequiresExplicitBuild$' .)
 for adapter in bifrost kagent; do
     (cd "bindings/go/$adapter" && go test -tags streamdlp_native -mod=readonly -count=1 -v -timeout 240s ./...)

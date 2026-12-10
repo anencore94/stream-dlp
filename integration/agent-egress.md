@@ -2,7 +2,7 @@
 
 A coding agent can reach a file tool and a model. A destination grant lets it contact each service. Stream DLP checks the data on those connections. A client may read `README.md`, but a matching argument must stop before dispatch. A read of `private.txt` may run and return a restricted result. In that case the tool service withholds the result. The model service checks the complete transcript independently.
 
-If you build your own Go model, [wrap the kagent model](../docs/go-wasm.md#kagent-go-model) using WASM or [native Rust via cgo](../docs/go-native.md#use-in-an-agent-or-gateway). It checks tool arguments and results before model dispatch. Keep tool execution and network controls separate.
+If you build your own Go model, [wrap the kagent model](../docs/go-wasm.md#kagent-go-model) using WASM or [native Rust via cgo](../docs/go-native.md#use-in-an-agent-or-gateway). It checks tool arguments and results before model dispatch. The model wrapper can [inspect plain tool results directly](../docs/go-sdk.md) without marshaling a second request body. Keep tool execution and network controls separate.
 
 This development preview targets kagent and Agent Substrate **v1.0.1**. Build the current checkout. The public 0.1.3 wheel predates these adapters.
 

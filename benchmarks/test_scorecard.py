@@ -12,6 +12,16 @@ class ScorecardTests(unittest.TestCase):
     def test_reference_tables_match(self):
         self.assertEqual(scorecard.render(), scorecard.CARD.read_text(encoding="utf-8"))
 
+    def test_sdk_evidence(self):
+        self.assertEqual(scorecard.render(scorecard.SDK_CARD), scorecard.SDK_CARD.read_text(encoding="utf-8"))
+        lines = (scorecard.DATA / "go-sdk/bifrost-native.txt").read_text().splitlines()
+        with self.assertRaises(ValueError):
+            scorecard.sdk_samples([line for line in lines if "/direct-" not in line])
+        report = json.loads((scorecard.DATA / "go-sdk/load.json").read_bytes())
+        report["measurements"][1] = report["measurements"][0]
+        with self.assertRaises(ValueError):
+            scorecard.sdk_load(report)
+
     def test_go_json_evidence(self):
         card = scorecard.JSON_CARD
         self.assertEqual(scorecard.render(card), card.read_text(encoding="utf-8"))

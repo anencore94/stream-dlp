@@ -2,7 +2,7 @@
 
 Use the row that corresponds to the deployment boundary. Each section comes from its own synthetic run on macOS arm64, CPython 3.12.11 and Rust release builds. The local load driver reported eight logical CPUs. Network tests used a loopback mock provider. These are historical fixtures. The data here make no speed comparison across gateways.
 
-Go agents can also [compare Chat JSON readers](go-json.md) on native Rust and WASM. CI regenerates both JSON tables alongside this scorecard.
+Go agents can also [compare Chat JSON readers](go-json.md) on native Rust and WASM. For checks starting from a typed SDK request, see the [Bifrost and kagent measurements](go-sdk.md). CI verifies both reports against their raw results.
 
 ## What does a separate HTTP sidecar add?
 

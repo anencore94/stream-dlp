@@ -1,0 +1,59 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/anencore94/stream-dlp/bindings/go/bifrost
+cpu: Apple M2
+BenchmarkSDK/allow/1024B/json-4         	    7650	     32783 ns/op	  31.24 MB/s	   10140 B/op	     145 allocs/op
+BenchmarkSDK/allow/1024B/json-4         	    7830	     32288 ns/op	  31.71 MB/s	   10384 B/op	     145 allocs/op
+BenchmarkSDK/allow/1024B/json-4         	    7376	     30281 ns/op	  33.82 MB/s	   10395 B/op	     145 allocs/op
+BenchmarkSDK/allow/1024B/direct-4       	   10000	     21195 ns/op	  48.31 MB/s	    3993 B/op	      84 allocs/op
+BenchmarkSDK/allow/1024B/direct-4       	   10000	     21448 ns/op	  47.74 MB/s	    3993 B/op	      84 allocs/op
+BenchmarkSDK/allow/1024B/direct-4       	   10000	     21588 ns/op	  47.43 MB/s	    3993 B/op	      84 allocs/op
+BenchmarkSDK/escaped/1024B/json-4       	    7107	     33697 ns/op	  30.39 MB/s	   12299 B/op	     146 allocs/op
+BenchmarkSDK/escaped/1024B/json-4       	    7362	     33953 ns/op	  30.16 MB/s	   12341 B/op	     146 allocs/op
+BenchmarkSDK/escaped/1024B/json-4       	    7348	     34323 ns/op	  29.83 MB/s	   12220 B/op	     146 allocs/op
+BenchmarkSDK/escaped/1024B/direct-4     	   10000	     21107 ns/op	  48.52 MB/s	    3993 B/op	      84 allocs/op
+BenchmarkSDK/escaped/1024B/direct-4     	   10000	     21596 ns/op	  47.42 MB/s	    3993 B/op	      84 allocs/op
+BenchmarkSDK/escaped/1024B/direct-4     	   10000	     22580 ns/op	  45.35 MB/s	    3993 B/op	      84 allocs/op
+BenchmarkSDK/deny/1024B/json-4          	    7762	     30724 ns/op	  33.33 MB/s	    9895 B/op	     128 allocs/op
+BenchmarkSDK/deny/1024B/json-4          	    7630	     30545 ns/op	  33.52 MB/s	    9925 B/op	     128 allocs/op
+BenchmarkSDK/deny/1024B/json-4          	    8313	     29464 ns/op	  34.75 MB/s	    9790 B/op	     128 allocs/op
+BenchmarkSDK/deny/1024B/direct-4        	   10000	     20718 ns/op	  49.43 MB/s	    3633 B/op	      71 allocs/op
+BenchmarkSDK/deny/1024B/direct-4        	   10000	     20670 ns/op	  49.54 MB/s	    3633 B/op	      71 allocs/op
+BenchmarkSDK/deny/1024B/direct-4        	   10000	     20574 ns/op	  49.77 MB/s	    3633 B/op	      71 allocs/op
+BenchmarkSDK/allow/65536B/json-4        	    1516	    154945 ns/op	 422.96 MB/s	  333093 B/op	     147 allocs/op
+BenchmarkSDK/allow/65536B/json-4        	    1531	    153909 ns/op	 425.81 MB/s	  336294 B/op	     147 allocs/op
+BenchmarkSDK/allow/65536B/json-4        	    1542	    155876 ns/op	 420.44 MB/s	  337141 B/op	     148 allocs/op
+BenchmarkSDK/allow/65536B/direct-4      	    8574	     28655 ns/op	2287.03 MB/s	    3993 B/op	      84 allocs/op
+BenchmarkSDK/allow/65536B/direct-4      	    8535	     29526 ns/op	2219.59 MB/s	    3993 B/op	      84 allocs/op
+BenchmarkSDK/allow/65536B/direct-4      	    8490	     29152 ns/op	2248.11 MB/s	    3993 B/op	      84 allocs/op
+BenchmarkSDK/escaped/65536B/json-4      	     598	    402378 ns/op	 162.87 MB/s	  477025 B/op	     150 allocs/op
+BenchmarkSDK/escaped/65536B/json-4      	     595	    399526 ns/op	 164.03 MB/s	  471393 B/op	     150 allocs/op
+BenchmarkSDK/escaped/65536B/json-4      	     600	    418613 ns/op	 156.56 MB/s	  471635 B/op	     150 allocs/op
+BenchmarkSDK/escaped/65536B/direct-4    	    7699	     38086 ns/op	1720.72 MB/s	    3993 B/op	      84 allocs/op
+BenchmarkSDK/escaped/65536B/direct-4    	    7786	     30902 ns/op	2120.74 MB/s	    3993 B/op	      84 allocs/op
+BenchmarkSDK/escaped/65536B/direct-4    	    7746	     30162 ns/op	2172.82 MB/s	    3993 B/op	      84 allocs/op
+BenchmarkSDK/deny/65536B/json-4         	     802	    300597 ns/op	 218.02 MB/s	  331732 B/op	     131 allocs/op
+BenchmarkSDK/deny/65536B/json-4         	     817	    292738 ns/op	 223.87 MB/s	  336013 B/op	     131 allocs/op
+BenchmarkSDK/deny/65536B/json-4         	     814	    665336 ns/op	  98.50 MB/s	  334934 B/op	     131 allocs/op
+BenchmarkSDK/deny/65536B/direct-4       	    1183	    182832 ns/op	 358.45 MB/s	    3633 B/op	      71 allocs/op
+BenchmarkSDK/deny/65536B/direct-4       	    1426	    223609 ns/op	 293.08 MB/s	    3633 B/op	      71 allocs/op
+BenchmarkSDK/deny/65536B/direct-4       	    1285	    182783 ns/op	 358.55 MB/s	    3634 B/op	      71 allocs/op
+BenchmarkSDK/allow/1048576B/json-4      	     111	   2046719 ns/op	 512.32 MB/s	 6029138 B/op	     169 allocs/op
+BenchmarkSDK/allow/1048576B/json-4      	     100	   2021145 ns/op	 518.80 MB/s	 5989364 B/op	     168 allocs/op
+BenchmarkSDK/allow/1048576B/json-4      	     100	   2023162 ns/op	 518.29 MB/s	 6029092 B/op	     169 allocs/op
+BenchmarkSDK/allow/1048576B/direct-4    	    1508	    154595 ns/op	6782.72 MB/s	    3993 B/op	      84 allocs/op
+BenchmarkSDK/allow/1048576B/direct-4    	    1556	    154917 ns/op	6768.62 MB/s	    3993 B/op	      84 allocs/op
+BenchmarkSDK/allow/1048576B/direct-4    	    1558	    154702 ns/op	6778.05 MB/s	    3993 B/op	      84 allocs/op
+BenchmarkSDK/escaped/1048576B/json-4    	      37	   5790491 ns/op	 181.09 MB/s	10315050 B/op	     173 allocs/op
+BenchmarkSDK/escaped/1048576B/json-4    	      40	   5788099 ns/op	 181.16 MB/s	10328863 B/op	     173 allocs/op
+BenchmarkSDK/escaped/1048576B/json-4    	      39	   5890582 ns/op	 178.01 MB/s	10301421 B/op	     171 allocs/op
+BenchmarkSDK/escaped/1048576B/direct-4  	    1448	    165589 ns/op	6332.39 MB/s	    3993 B/op	      84 allocs/op
+BenchmarkSDK/escaped/1048576B/direct-4  	    1442	    166308 ns/op	6305.04 MB/s	    3993 B/op	      84 allocs/op
+BenchmarkSDK/escaped/1048576B/direct-4  	    1443	    167160 ns/op	6272.87 MB/s	    3993 B/op	      84 allocs/op
+BenchmarkSDK/deny/1048576B/json-4       	      48	   4823916 ns/op	 217.37 MB/s	 6001417 B/op	     150 allocs/op
+BenchmarkSDK/deny/1048576B/json-4       	      51	   4765551 ns/op	 220.03 MB/s	 6031976 B/op	     151 allocs/op
+BenchmarkSDK/deny/1048576B/json-4       	      52	   4704587 ns/op	 222.88 MB/s	 6023841 B/op	     150 allocs/op
+BenchmarkSDK/deny/1048576B/direct-4     	      81	   2930658 ns/op	 357.80 MB/s	    3642 B/op	      71 allocs/op
+BenchmarkSDK/deny/1048576B/direct-4     	      81	   2920290 ns/op	 359.07 MB/s	    3642 B/op	      71 allocs/op
+BenchmarkSDK/deny/1048576B/direct-4     	      81	   2908601 ns/op	 360.51 MB/s	    3642 B/op	      71 allocs/op
+PASS

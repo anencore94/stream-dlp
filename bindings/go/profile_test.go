@@ -8,12 +8,9 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
-	"strconv"
-	"sync"
-	"sync/atomic"
 	"testing"
-	"time"
+
+	"github.com/anencore94/stream-dlp/bindings/go/internal/loadtest"
 )
 
 // Only tests choose the backend from the environment. Applications select
@@ -117,81 +114,32 @@ func BenchmarkInspect(b *testing.B) {
 // Match the native load driver's ready line and CSV result. The sampler uses
 // an isolated process for each arm, excluding startup and policy compilation.
 func TestFieldLoad(t *testing.T) {
-	if os.Getenv("STREAM_DLP_LOAD") == "" {
-		t.Skip("run benchmarks/embedding.py")
-	}
-	n, err := strconv.Atoi(os.Getenv("STREAM_DLP_LOAD"))
-	if err != nil || n < 1 || n > 32 {
-		t.Fatal("bad worker count")
-	}
-	duration, err := time.ParseDuration(os.Getenv("STREAM_DLP_DURATION"))
-	if err != nil || duration <= 0 {
-		t.Fatal("bad duration")
-	}
-	data, err := io.ReadAll(os.Stdin)
-	if err != nil || len(data) == 0 {
-		t.Fatal("bad input")
-	}
-	e := newEngine(t, n)
-	var scan func()
-	if os.Getenv("STREAM_DLP_LOAD_JSON") == "1" {
-		scan = func() {
-			if err := e.InspectJSON(context.Background(), data); err != nil {
-				panic("unexpected Chat verdict")
+	loadtest.Run(t, func(n int) func() {
+		data, err := io.ReadAll(os.Stdin)
+		if err != nil || len(data) == 0 {
+			t.Fatal("bad input")
+		}
+		e := newEngine(t, n)
+		var scan func()
+		if os.Getenv("STREAM_DLP_LOAD_JSON") == "1" {
+			scan = func() {
+				if err := e.InspectJSON(context.Background(), data); err != nil {
+					panic("unexpected Chat verdict")
+				}
+			}
+		} else {
+			var chunks [][]byte
+			for len(data) > 0 {
+				k := min(len(data), 4096)
+				chunks = append(chunks, data[:k])
+				data = data[k:]
+			}
+			scan = func() {
+				if hit, err := e.ScanChunks(context.Background(), chunks...); err != nil || hit != nil {
+					panic("unexpected verdict")
+				}
 			}
 		}
-	} else {
-		var chunks [][]byte
-		for len(data) > 0 {
-			k := min(len(data), 4096)
-			chunks = append(chunks, data[:k])
-			data = data[k:]
-		}
-		scan = func() {
-			if hit, err := e.ScanChunks(context.Background(), chunks...); err != nil || hit != nil {
-				panic("unexpected verdict")
-			}
-		}
-	}
-	scan()
-	var stop atomic.Bool
-	var wg sync.WaitGroup
-	ready := make(chan struct{})
-	samples := make([][]int64, n)
-	counts := make([]int, n)
-	for i := 0; i < n; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			ring := make([]int64, 16384)
-			<-ready
-			count := 0
-			for !stop.Load() {
-				start := time.Now()
-				scan()
-				ring[count%len(ring)] = time.Since(start).Nanoseconds()
-				count++
-			}
-			samples[i] = ring[:min(len(ring), count)]
-			counts[i] = count
-		}()
-	}
-	fmt.Println("ready")
-	time.Sleep(100 * time.Millisecond)
-	start := time.Now()
-	close(ready)
-	time.Sleep(duration)
-	stop.Store(true)
-	wg.Wait()
-	wall := time.Since(start).Seconds()
-	var values []int64
-	total := 0
-	for i, v := range samples {
-		values = append(values, v...)
-		total += counts[i]
-	}
-	slices.Sort(values)
-	percentile := func(p int) int64 { return values[(len(values)*p+99)/100-1] }
-	fmt.Printf("%d,%f,%d,%d,%d,%d\n", total, wall, len(values), percentile(50), percentile(95), percentile(99))
-	time.Sleep(100 * time.Millisecond)
+		return scan
+	})
 }

@@ -6,6 +6,7 @@ import math
 from stream_dlp_native import normalize_for_match
 
 from ._chat_policy import UNSUPPORTED_FIELDS
+from .sessions import SignalPolicy
 
 _UNSUPPORTED = (set(UNSUPPORTED_FIELDS) - {"tools", "tool_choice"}) | {
     "attachments", "files", "images", "image_url", "audio", "input_audio",
@@ -184,11 +185,16 @@ def _message_fields(message):
 class AgentPolicy:
     """Check outbound agent fields locally. True blocks, False allows, ValueError rejects unsupported input."""
 
-    def __init__(self, scanner, *, code_index=None, normalize=False, cross_turn=False):
+    def __init__(self, scanner, *, code_index=None, normalize=False, cross_turn=False,
+                 rename_index=None, signal_policy=None):
         if type(normalize) is not bool:
             raise ValueError("normalize must be a boolean")
         if type(cross_turn) is not bool:
             raise ValueError("cross_turn must be a boolean")
+        if signal_policy is not None and (not cross_turn or not isinstance(signal_policy, SignalPolicy)):
+            raise ValueError("a transcript signal policy requires cross_turn=True")
+        self.signal_policy = signal_policy
+        self.rename_index = rename_index
         self.cross_turn = cross_turn
         self.normalize = normalize
         self.scanner = scanner
@@ -207,6 +213,8 @@ class AgentPolicy:
                 if view != text and self.scanner.scan_chunks([view.encode()]) is not None:
                     return True
             if self.code_index is not None and self.code_index.scan_chunks(chunks) is not None:
+                return True
+            if self.rename_index is not None and self.rename_index.scan_chunks(chunks) is not None:
                 return True
         return False
 
@@ -234,15 +242,21 @@ class AgentPolicy:
         # Only the submitted transcript is trusted here. Never key shared
         # history on a header, model alias or caller-supplied session string.
         history = self.scanner.turn_scan()
-        comparison = [] if self.normalize or self.code_index is not None else None
+        signals = ()
+        comparison = [] if self.normalize or self.code_index is not None or self.rename_index is not None else None
         for message in messages:
             if message["role"] not in ("user", "tool"):
                 continue
             text = message["content"]
             if isinstance(text, list):
                 text = "".join(block["text"] for block in text)
-            if history.inspect(text.encode()):
+            data = text.encode()
+            if history.inspect(data):
                 return True
+            if self.signal_policy is not None:
+                denied, signals = self.signal_policy.propose(signals, data)
+                if denied:
+                    return True
             if comparison is not None:
                 comparison.append(text)
         return bool(comparison and len(comparison) > 1 and self._matches(["".join(comparison)]))

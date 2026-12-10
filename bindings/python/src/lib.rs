@@ -20,21 +20,28 @@ struct Scanner(Arc<Policy>);
 #[pymethods]
 impl Scanner {
     #[new]
-    #[pyo3(signature = (patterns, proximity, *, reference = false))]
+    #[pyo3(signature = (patterns, proximity, *, reference = false, luhn = None))]
     fn new(
         patterns: Vec<String>,
         proximity: Vec<(String, String, usize)>,
         reference: bool,
+        luhn: Option<Vec<usize>>,
     ) -> PyResult<Self> {
         let patterns: Vec<_> = patterns.iter().map(String::as_str).collect();
         let proximity: Vec<_> = proximity
             .iter()
             .map(|(a, b, gap)| (a.as_str(), b.as_str(), *gap))
             .collect();
+        let indices = luhn.unwrap_or_default();
+        if reference && !indices.is_empty() {
+            return Err(PyValueError::new_err(
+                "Luhn validation requires the production matcher",
+            ));
+        }
         let policy = if reference {
             Policy::compile_reference(&patterns, &proximity)
         } else {
-            Policy::compile(&patterns, &proximity)
+            Policy::compile_with_luhn(&patterns, &proximity, &indices)
         };
         policy
             .map(|policy| Self(Arc::new(policy)))
@@ -110,7 +117,32 @@ impl CodeIndex {
     }
 }
 
+/// Optional token windows for consistently renamed code.
+#[pyclass(frozen, module = "stream_dlp_native")]
+struct RenameIndex(Arc<stream_dlp::RenameIndex>);
+
+#[pymethods]
+impl RenameIndex {
+    #[new]
+    #[pyo3(signature = (sources, *, tokens = 24))]
+    fn new(py: Python<'_>, sources: Vec<Bound<'_, PyBytes>>, tokens: usize) -> PyResult<Self> {
+        let sources: Vec<_> = sources.iter().map(|s| s.as_bytes()).collect();
+        py.detach(|| stream_dlp::RenameIndex::compile(&sources, tokens))
+            .map(|index| Self(Arc::new(index)))
+            .map_err(|err| PyValueError::new_err(err.to_string()))
+    }
+
+    fn scan(&self) -> FieldScan {
+        FieldScan(Some(ActiveScan::Rename(self.0.scan())))
+    }
+
+    fn scan_chunks(&self, py: Python<'_>, chunks: Vec<Bound<'_, PyBytes>>) -> Option<HitTuple> {
+        inspect_chunks(py, ActiveScan::Rename(self.0.scan()), chunks)
+    }
+}
+
 enum ActiveScan<'a> {
+    Rename(stream_dlp::RenameScan),
     Rules(Scan<'a>),
     Code(CodeScan<'a>),
 }
@@ -120,6 +152,7 @@ impl ActiveScan<'_> {
         match self {
             Self::Rules(scan) => scan.push(bytes),
             Self::Code(scan) => scan.push(bytes),
+            Self::Rename(scan) => scan.push(bytes),
         }
     }
 
@@ -127,6 +160,7 @@ impl ActiveScan<'_> {
         match self {
             Self::Rules(scan) => scan.finish(),
             Self::Code(scan) => scan.finish(),
+            Self::Rename(scan) => scan.finish(),
         }
     }
 }
@@ -205,6 +239,7 @@ fn stream_dlp_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Scanner>()?;
     module.add_class::<TurnScan>()?;
     module.add_class::<CodeIndex>()?;
+    module.add_class::<RenameIndex>()?;
     module.add_class::<FieldScan>()?;
     module.add_class::<ChatStream>()
 }

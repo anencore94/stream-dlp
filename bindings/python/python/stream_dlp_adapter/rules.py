@@ -2,10 +2,14 @@
 
 from pathlib import Path
 
-from stream_dlp_native import CodeIndex, Scanner
+from stream_dlp_native import CodeIndex, RenameIndex, Scanner
 
 from ._chat_policy import DEFAULT_PATTERNS, DEFAULT_PROXIMITY
 from .agent import AgentPolicy, _load_json
+from .sessions import SignalPolicy
+
+_FIELDS = {"dlp_patterns", "dlp_proximity", "dlp_code_files", "dlp_code_width", "dlp_normalize",
+           "dlp_cross_turn", "dlp_luhn", "dlp_rename_tokens", "dlp_signals"}
 
 
 def load_agent_policy(path) -> AgentPolicy:
@@ -18,8 +22,7 @@ def load_agent_policy(path) -> AgentPolicy:
         data = _load_json(raw.decode("utf-8"))
     except (OSError, ValueError):
         raise ValueError("expected a readable UTF-8 JSON policy up to 1 MiB") from None
-    fields = {"dlp_patterns", "dlp_proximity", "dlp_code_files", "dlp_code_width", "dlp_normalize", "dlp_cross_turn"}
-    if not isinstance(data, dict) or data.keys() - fields:
+    if not isinstance(data, dict) or data.keys() - _FIELDS:
         raise ValueError("unexpected agent policy field")
     patterns = data.setdefault("dlp_patterns", [])
     pairs = data.setdefault("dlp_proximity", [])
@@ -36,7 +39,7 @@ def load_agent_policy(path) -> AgentPolicy:
         raise ValueError("invalid DLP rule or reference file") from None
 
 
-def _load_code_index(files, width):
+def _load_code_index(files, width, tokens):
     if not isinstance(files, list) or not files:
         raise ValueError("dlp_code_files must be a non-empty list of absolute paths")
     if type(width) is not int or not 32 <= width <= 1024:
@@ -58,7 +61,7 @@ def _load_code_index(files, width):
         if remaining < 0:
             raise ValueError("code references exceed 1 MiB")
         sources.append(source)
-    return CodeIndex(sources, width=width)
+    return CodeIndex(sources, width=width), RenameIndex(sources, tokens=tokens) if tokens else None
 
 
 def _compile_rules(params):
@@ -70,7 +73,7 @@ def _compile_rules(params):
             raise ValueError("dlp_policy_file must be an absolute path")
         return load_agent_policy(path)
 
-    allowed = {"dlp_patterns", "dlp_proximity", "dlp_agent_mode", "dlp_code_files", "dlp_code_width", "dlp_normalize", "dlp_cross_turn"}
+    allowed = _FIELDS | {"dlp_agent_mode"}
     if any(key.startswith("dlp_") and key not in allowed for key in params if isinstance(key, str)):
         raise ValueError("unknown StreamDlp rule setting")
     agent = params.get("dlp_agent_mode", False)
@@ -82,18 +85,33 @@ def _compile_rules(params):
     cross_turn = params.get("dlp_cross_turn", False)
     if type(cross_turn) is not bool or (cross_turn and not agent):
         raise ValueError("dlp_cross_turn requires agent mode and a boolean")
-    code_index = None
-    if "dlp_code_files" in params or "dlp_code_width" in params:
+    signal_policy = None
+    if "dlp_signals" in params:
+        settings = params["dlp_signals"]
+        if (not cross_turn or not isinstance(settings, dict) or "patterns" not in settings
+                or settings.keys() - {"patterns", "threshold", "window", "groups"}):
+            raise ValueError("expected dlp_signals settings and dlp_cross_turn")
+        signal_policy = SignalPolicy(**settings)
+    tokens = params.get("dlp_rename_tokens")
+    if "dlp_rename_tokens" in params and (type(tokens) is not int or not 12 <= tokens <= 128):
+        raise ValueError("expected 12 to 128 rename tokens")
+    code_index = rename_index = None
+    if "dlp_code_files" in params or "dlp_code_width" in params or tokens is not None:
         if not agent:
             raise ValueError("code references require dlp_agent_mode")
-        code_index = _load_code_index(params.get("dlp_code_files"), params.get("dlp_code_width", 64))
+        code_index, rename_index = _load_code_index(
+            params.get("dlp_code_files"), params.get("dlp_code_width", 64), tokens)
     patterns = params.get("dlp_patterns")
     proximity = params.get("dlp_proximity")
     patterns = DEFAULT_PATTERNS if patterns is None else patterns
     proximity = DEFAULT_PROXIMITY if proximity is None else proximity
-    if not patterns and not proximity and code_index is None:
+    indices = params.get("dlp_luhn", [])
+    if not isinstance(indices, list) or any(type(i) is not int or not 0 <= i < len(patterns) for i in indices):
+        raise ValueError("expected zero-based regex indices for dlp_luhn")
+    if not patterns and not proximity and code_index is None and signal_policy is None:
         raise ValueError("at least one DLP rule is required")
-    scanner = Scanner(patterns, [tuple(rule) for rule in proximity])
+    scanner = Scanner(patterns, [tuple(rule) for rule in proximity], luhn=indices)
     if not agent:
         return scanner
-    return AgentPolicy(scanner, code_index=code_index, normalize=normalize, cross_turn=cross_turn)
+    return AgentPolicy(scanner, code_index=code_index, rename_index=rename_index,
+                       normalize=normalize, cross_turn=cross_turn, signal_policy=signal_policy)

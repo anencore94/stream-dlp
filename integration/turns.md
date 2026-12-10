@@ -2,6 +2,8 @@
 
 A file reader emits `DEMO-12` and later emits `3456`. Neither fragment alone matches a six-digit identifier. Denying the second upload limits further disclosure. It cannot retract the first upload.
 
+For specific combinations use [SignalPolicy](../docs/precision.md#combine-signals-within-a-limited-history). A host can require postal and birth markers within the last three accepted fields, including the proposal. Unrelated markers and expired observations stay clear. [Replay tests](test_precision.py) cover repeated names, denials and isolation.
+
 ## Pick the source of history
 
 | Available input | Interface | Lifecycle |

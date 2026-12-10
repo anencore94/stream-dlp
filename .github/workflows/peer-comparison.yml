@@ -3,6 +3,7 @@ on:
   pull_request:
     paths: &inputs
       - 'benchmarks/peers/**'
+      - 'benchmarks/code_excerpts.py'
       - 'benchmarks/results/peers/**'
       - 'benchmarks/requirements.txt'
       - 'src/**'
@@ -50,6 +51,8 @@ jobs:
         run: |
           args=(--smoke)
           if [[ "$FULL" == "true" ]]; then args=(); fi
+          python -I integration/test_precision.py -v
+          python -E -s benchmarks/peers/precision.py "${args[@]}" > dist/comparison/precision.json
           python -E -s benchmarks/peers/run.py "${args[@]}" > dist/comparison/native.json
           python -E -s benchmarks/peers/scan_api.py --pipelock dist/comparison/pipelock "${args[@]}" > dist/comparison/http.json
           python -E -s benchmarks/peers/check.py dist/comparison/{native,http}.json >> "$GITHUB_STEP_SUMMARY"

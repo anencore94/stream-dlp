@@ -1,0 +1,104 @@
+//! A tool log contains plausible order IDs and a real checksum-valid test number.
+use std::sync::Arc;
+use stream_dlp::{Hit, Policy};
+
+const CARD: &str = r"\b4[0-9]{3}(?:[ -]?[0-9]{4}){3}\b";
+
+fn scan(p: &Policy, bytes: &[u8], width: usize) -> Option<Hit> {
+    let mut s = p.scan();
+    for piece in bytes.chunks(width) {
+        s.push(piece);
+    }
+    s.finish()
+}
+
+#[test]
+fn checksum_keeps_later_overlapping_and_tied_matches() {
+    let policy = Arc::new(Policy::compile_with_luhn(&[CARD], &[], &[0]).unwrap());
+    let bad = b"4111111111111119";
+    assert!(scan(&Policy::compile(&[CARD], &[]).unwrap(), bad, 1).is_some());
+    assert!(scan(&policy, bad, 1).is_none());
+    for text in [
+        "4111111111111111",
+        "4242-4242-4242-4242",
+        "4111 1111 1111 1111",
+    ] {
+        for cut in 0..=text.len() {
+            let mut turns = policy.turn_scan();
+            if cut < text.len() {
+                assert!(!turns.inspect(&text.as_bytes()[..cut]));
+                assert!(turns.inspect(&text.as_bytes()[cut..]));
+            }
+        }
+        let mut data = vec![b' '; 16360];
+        data.extend_from_slice(bad);
+        data.push(b' ');
+        let start = data.len();
+        data.extend_from_slice(text.as_bytes());
+        for chunk in [1, 13, 16384, data.len()] {
+            assert_eq!(
+                scan(&policy, &data, chunk),
+                Some(Hit {
+                    rule: 0,
+                    start,
+                    end: data.len()
+                })
+            );
+        }
+    }
+    for (extra, start) in [(r"4111", 0), (r"1119", 12)] {
+        let other = Policy::compile_with_luhn(&[CARD, extra], &[], &[0]).unwrap();
+        assert_eq!(
+            scan(&other, bad, 1),
+            Some(Hit {
+                rule: 1,
+                start,
+                end: start + 4
+            })
+        );
+    }
+    for indices in [&[1][..], &[0, 0], &[usize::MAX]] {
+        assert!(Policy::compile_with_luhn(&[CARD], &[], indices).is_err());
+    }
+    let odd = Policy::compile_with_luhn(&[r"[0-9]{15}"], &[], &[0]).unwrap();
+    assert!(scan(&odd, b"378282246310005", 1).is_some());
+    assert!(scan(&odd, b"378282246310006", 1).is_none());
+}
+
+#[test]
+fn identifier_layouts_follow_the_per_rule_oracle() {
+    for delimiter in ["-", "_", ":", "/", "#"] {
+        for n in [1, 6, 64] {
+            let a = format!(r"\bA_1{delimiter}[0-9]{{{n}}}\b");
+            let b = format!(r"\bAz2{delimiter}[0-9]{{{n}}}\b");
+            let dup = b.to_ascii_lowercase();
+            let rules = [a.as_str(), b.as_str(), dup.as_str()];
+            let fast = Policy::compile(&rules, &[]).unwrap();
+            let oracle = Policy::compile_reference(&rules, &[]).unwrap();
+            let value = format!("aZ2{delimiter}{}", "7".repeat(n));
+            for case in [
+                value.clone(),
+                format!("x{value}"),
+                format!("{value}_"),
+                format!("{value}1"),
+                format!(" {value}!"),
+                format!(" {value}x A_1{delimiter}{}", "0".repeat(n)),
+                format!(" {value}x {}.", value.replace('7', "z")),
+            ] {
+                let mut data = vec![b' '; 16382];
+                data.extend_from_slice(case.as_bytes());
+                let expected = scan(&oracle, &data, data.len());
+                for chunk in [1, 127, data.len()] {
+                    assert_eq!(scan(&fast, &data, chunk), expected, "{case}");
+                }
+            }
+        }
+    }
+    let mixed = [r"\bFOO-[0-9]{3}\b", r"\bB.R-[0-9]{3}\b"];
+    assert_eq!(
+        scan(&Policy::compile(&mixed, &[]).unwrap(), b"bar-123", 1)
+            .unwrap()
+            .rule,
+        1
+    );
+}

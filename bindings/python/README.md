@@ -2,6 +2,25 @@
 
 Stream DLP checks AI agent tool arguments and results locally before they leave your runtime. It scans bytes for bounded regular expressions, nearby keywords and excerpts of protected source code. The optional LiteLLM adapter checks the assembled Chat Completions request. It requires CPython 3.10 or later. Wheels are available for macOS arm64 and Linux x86_64 with glibc. Building from source requires a compatible Rust toolchain. The macOS wheel targets Apple Silicon on macOS 11 or later. The Linux wheel targets x86_64 with glibc 2.17 or later.
 
+## Optional precision controls in 0.2.0.dev7
+
+A log can contain both an order ID and a checksum-valid test card. Select only the card regex for validation. To inspect consistently renamed source, pair the byte index with a token index.
+
+~~~python
+from stream_dlp_native import CodeIndex, RenameIndex, Scanner
+from stream_dlp_adapter.agent import AgentPolicy
+
+reference = [b"def estimate_quota(units): return units * 137 + 1234567"]
+policy = AgentPolicy(Scanner([r"\b4[0-9]{15}\b"], [], luhn=[0]),
+                     code_index=CodeIndex(reference, width=48),
+                     rename_index=RenameIndex(reference, tokens=12))
+assert not policy.inspect_tool_result("4111111111111119")
+assert policy.inspect_tool_result("4111111111111111")
+assert policy.inspect_tool_result("def cost(n): return n*137+1234567")
+~~~
+
+Use complete number patterns with 13–19 digits. A rename window requires a repeated identifier. Evaluate similar public code for false alarms. See the [policy guide and session examples](https://github.com/anencore94/stream-dlp/blob/main/docs/precision.md).
+
 ## Local agents and cross-turn inputs
 
 Run `stream-dlp-tool-hook --print-config /absolute/path/to/policy.json` in a dedicated virtual environment. Review and merge the POSIX PreToolUse hook into Claude Code settings or Codex hooks.json. Trust it in Codex before relying on it. Generic denials block matched arguments. An empty JSON object preserves existing permissions. Host-level launch failures can still bypass hooks.
@@ -23,7 +42,7 @@ Use authenticated host IDs and ordered turns from zero. Refuse dispatch on excep
 Install the development wheel with the `gateway` extra. In an activated environment with the wheel in `./wheels`, run the following commands after setting `STREAM_DLP_CLIENT_TOKEN` and `STREAM_DLP_UPSTREAM_TOKEN` to different secrets. The latter is your Bifrost virtual key or LiteLLM proxy key.
 
 ```sh
-python -m pip install --find-links ./wheels 'stream-dlp[gateway]==0.2.0.dev6'
+python -m pip install --find-links ./wheels 'stream-dlp[gateway]==0.2.0.dev7'
 printf '%s\n' '{"dlp_patterns":["DEMO-[0-9]{6}"]}' > policy.json
 stream-dlp-gateway --gateway bifrost --base-url http://127.0.0.1:8080 --model openai/gpt-4o-mini --policy policy.json
 ```
@@ -47,7 +66,7 @@ The optional `[substrate]` extra installs the gRPC and Envoy protobuf dependenci
 For the development build, place the wheel for your platform in a directory named `wheels`. Install it in a Python virtual environment. The public 0.1.3 release supports regex and proximity scanning. Agent and code APIs require the development build.
 
 ```sh
-python -m pip install --find-links ./wheels 'stream-dlp==0.2.0.dev6'
+python -m pip install --find-links ./wheels 'stream-dlp==0.2.0.dev7'
 ```
 
 ```python
@@ -135,7 +154,7 @@ A caller building its own gateway can open a `scanner.chat_stream()` session and
 Install the adapter extra in the proxy's Python environment. The development scenario suite uses LiteLLM 1.113.0.
 
 ```sh
-python -m pip install --find-links ./wheels 'stream-dlp[litellm]==0.2.0.dev6'
+python -m pip install --find-links ./wheels 'stream-dlp[litellm]==0.2.0.dev7'
 ```
 
 Save this as `litellm.yaml`.

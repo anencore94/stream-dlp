@@ -17,13 +17,63 @@ class _Session:
     turn: int = -1
     digest: bytes = field(default=b"", repr=False)
     denied: bool = False
-    signals: int = 0
+    signals: tuple[int, ...] = ()
 
 
 def _key(tenant, session):
     if any(not isinstance(s, str) or not s.strip() or len(s) > 256 for s in (tenant, session)):
         raise ValueError("expected bounded nonempty tenant and session IDs")
     return tenant, session
+
+
+class SignalPolicy:
+    """Match selected groups or a count of distinct signals in recent accepted fields.
+
+    A window includes the proposed field. State contains only remaining lifetimes.
+    Never commit a denied proposal. The caller owns tenant and session isolation.
+    """
+
+    def __init__(self, patterns, *, groups=None, threshold=None, window=None):
+        if (not isinstance(patterns, (tuple, list)) or not 1 <= len(patterns) <= 32
+                or any(not isinstance(s, str) for s in patterns) or len(set(patterns)) != len(patterns)):
+            raise ValueError("expected 1 to 32 distinct signal patterns")
+        if window is not None and (type(window) is not int or not 1 <= window <= 4096):
+            raise ValueError("expected a signal window of 1 to 4096 accepted fields")
+        if (threshold is None) == (groups is None):
+            raise ValueError("select either threshold or groups")
+        masks = []
+        if groups is not None:
+            if not isinstance(groups, (tuple, list)) or not 1 <= len(groups) <= 32:
+                raise ValueError("expected 1 to 32 signal groups")
+            for group in groups:
+                if (not isinstance(group, (tuple, list)) or not 1 <= len(group) <= len(patterns)
+                        or any(type(i) is not int or not 0 <= i < len(patterns) for i in group)
+                        or len(set(group)) != len(group)):
+                    raise ValueError("expected distinct signal indices in each group")
+                masks.append(sum(1 << i for i in group))
+        elif type(threshold) is not int or not 1 <= threshold <= len(patterns):
+            raise ValueError("invalid signal threshold")
+        self._patterns = tuple(Scanner([p], []) for p in patterns)
+        self._masks = tuple(masks)
+        self._threshold = threshold
+        self._window = window
+
+    def propose(self, previous, data):
+        """Return (denied, new state). A denied field returns the original state."""
+        remaining = []
+        bits = 0
+        for i, pattern in enumerate(self._patterns):
+            age = previous[i] if previous else 0
+            if self._window is not None:
+                age = max(0, age - 1)
+            if (not age or self._window is not None) and pattern.scan_chunks([data]) is not None:
+                age = self._window or 1
+            if age:
+                bits |= 1 << i
+            remaining.append(age)
+        deny = (bits.bit_count() >= self._threshold if self._threshold is not None
+                else any(bits & mask == mask for mask in self._masks))
+        return (True, previous) if deny else (False, tuple(remaining))
 
 
 class SessionGuard:
@@ -34,18 +84,20 @@ class SessionGuard:
     Treat exceptions as a refusal to dispatch. Call close() at session end.
     """
 
-    def __init__(self, scanner, *, capacity=1024, ttl=300, signals=(), threshold=None):
+    def __init__(self, scanner, *, capacity=1024, ttl=300, signals=(), threshold=None, signal_policy=None):
         if not isinstance(scanner, Scanner) or type(capacity) is not int or capacity < 1:
             raise ValueError("expected a scanner and positive capacity")
         if type(ttl) not in (int, float) or not math.isfinite(ttl) or ttl <= 0:
             raise ValueError("expected a positive finite idle lifetime")
-        if (not isinstance(signals, (tuple, list)) or len(signals) > 32
-                or any(not isinstance(s, str) for s in signals) or len(set(signals)) != len(signals)
-                or (signals and (type(threshold) is not int or not 1 <= threshold <= len(signals)))
-                or (not signals and threshold is not None)):
-            raise ValueError("expected distinct signal patterns and a valid threshold")
-        self._signals = [Scanner([pattern], []) for pattern in signals]
-        self._threshold = threshold
+        if not isinstance(signals, (tuple, list)):
+            raise ValueError("expected signal patterns")
+        if signal_policy is not None and not isinstance(signal_policy, SignalPolicy):
+            raise ValueError("expected SignalPolicy")
+        if signals or threshold is not None:
+            if signal_policy is not None:
+                raise ValueError("configure signal_policy or signals, not both")
+            signal_policy = SignalPolicy(signals, threshold=threshold)
+        self._policy = signal_policy
         self._scanner = scanner
         self._capacity = capacity
         self._ttl = ttl
@@ -72,14 +124,12 @@ class SessionGuard:
                 return state.denied
             if turn != state.turn + 1:
                 raise ValueError("conflicting or out-of-order turn")
-            bits = state.signals
-            for index, signal in enumerate(self._signals):
-                if not bits & (1 << index) and signal.scan_chunks([data]) is not None:
-                    bits |= 1 << index
-            combined = self._threshold is not None and bits.bit_count() >= self._threshold
+            combined, proposed = False, state.signals
+            if self._policy is not None:
+                combined, proposed = self._policy.propose(state.signals, data)
             state.denied = combined or state.scan.inspect(data)
             if not state.denied:
-                state.signals = bits
+                state.signals = proposed
             state.turn, state.digest, state.expires = turn, digest, now + self._ttl
             self._states[key] = state
             self._states.move_to_end(key)

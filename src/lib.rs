@@ -26,9 +26,13 @@
 
 #![warn(missing_docs)]
 
+mod checksum;
 mod code;
 pub mod hooks;
+mod identifiers;
+mod renames;
 pub use code::{CodeIndex, CodeScan};
+pub use renames::{RenameIndex, RenameScan};
 
 use regex::bytes::{Regex, RegexBuilder};
 use regex_automata::{Input, meta::Regex as MultiRegex, util::syntax};
@@ -83,10 +87,12 @@ impl Error for PolicyError {}
 /// Compiled rules shared by one or more independent field scans.
 pub struct Policy {
     matcher: Matcher,
+    checked: Option<Box<checksum::Checked>>,
     overlap: usize,
 }
 
 enum Matcher {
+    Identifiers(identifiers::Identifiers),
     Multiple(Box<MultiRegex>),
     Separate(Vec<Regex>),
 }
@@ -94,6 +100,7 @@ enum Matcher {
 impl Matcher {
     fn find(&self, bytes: &[u8], cursor: usize) -> Option<Hit> {
         match self {
+            Matcher::Identifiers(ids) => ids.find(bytes, cursor),
             Matcher::Multiple(regex) => {
                 let m = regex.find(Input::new(bytes).range(cursor..))?;
                 Some(Hit {
@@ -134,7 +141,7 @@ impl Policy {
         patterns: &[&str],
         proximity: &[(&str, &str, usize)],
     ) -> Result<Self, PolicyError> {
-        Self::build(patterns, proximity, true)
+        Self::build(patterns, proximity, true, &[])
     }
 
     /// Compile the original per-rule matcher for differential tests and benchmarks.
@@ -142,16 +149,39 @@ impl Policy {
         patterns: &[&str],
         proximity: &[(&str, &str, usize)],
     ) -> Result<Self, PolicyError> {
-        Self::build(patterns, proximity, false)
+        Self::build(patterns, proximity, false, &[])
+    }
+
+    /// Require a Luhn checksum for the selected zero-based regex indices.
+    /// Each selected match must contain 13–19 ASCII digits with only spaces
+    /// or hyphens as separators. Supply a pattern for the complete number.
+    /// The regex chooses one candidate per start, using its usual greediness.
+    /// A failed checksum never suppresses a different rule at the same offset.
+    pub fn compile_with_luhn(
+        patterns: &[&str],
+        proximity: &[(&str, &str, usize)],
+        indices: &[usize],
+    ) -> Result<Self, PolicyError> {
+        Self::build(patterns, proximity, true, indices)
     }
 
     fn build(
         patterns: &[&str],
         proximity: &[(&str, &str, usize)],
         combine: bool,
+        indices: &[usize],
     ) -> Result<Self, PolicyError> {
         if patterns.len().saturating_add(proximity.len()) > MAX_RULES {
             return Err(PolicyError("too many rules"));
+        }
+        let mut mask = 0u128;
+        for &index in indices {
+            if index >= patterns.len() || mask & (1 << index) != 0 {
+                return Err(PolicyError(
+                    "expected distinct regex indices for Luhn validation",
+                ));
+            }
+            mask |= 1 << index;
         }
         let mut rules = Vec::new();
         let mut overlap = 1;
@@ -199,6 +229,21 @@ impl Policy {
             rules.push(rule);
             sources.push(pattern);
         }
+        let checked = (mask != 0).then(|| {
+            Box::new(checksum::Checked {
+                rules: rules.clone(),
+                mask,
+            })
+        });
+        if combine && rules.len() > 1 && mask == 0 {
+            if let Some(ids) = identifiers::Identifiers::compile(&sources) {
+                return Ok(Self {
+                    matcher: Matcher::Identifiers(ids),
+                    checked,
+                    overlap,
+                });
+            }
+        }
         let combined = if combine && rules.len() > 1 {
             MultiRegex::builder()
                 .configure(MultiRegex::config().nfa_size_limit(Some(2 * 1024 * 1024)))
@@ -217,7 +262,11 @@ impl Policy {
             Some(regex) => Matcher::Multiple(Box::new(regex)),
             None => Matcher::Separate(rules),
         };
-        Ok(Self { matcher, overlap })
+        Ok(Self {
+            matcher,
+            checked,
+            overlap,
+        })
     }
 
     /// Start an inspection with zero-based offsets for a new field.
@@ -370,6 +419,10 @@ impl<'a> Scan<'a> {
             .as_ref()
             .matcher
             .find(&self.window, self.cursor)?;
+        let hit = match &self.policy.as_ref().checked {
+            Some(checked) => checked.verify(&self.window, hit)?,
+            None => hit,
+        };
         (hit.start < before).then(|| Hit {
             rule: hit.rule,
             start: self.base + hit.start,

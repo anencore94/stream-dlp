@@ -21,7 +21,7 @@ For agents running on Kubernetes, see [kagent and Agent Substrate](integration/a
 | MCP tool service, kagent or Agent Substrate | [Service wrappers, network policy examples and Envoy processor](integration/agent-egress.md) |
 | Teams evaluating adoption | [Coverage, alternatives and gaps](docs/scope.md) · [Benchmark scorecard](benchmarks/SCORECARD.md) · [Automatic review](docs/review.md) |
 
-**Development preview.** This checkout builds Python `0.2.0.dev6` with pre-tool hooks, bounded cross-turn checks, Rust comparison normalization, optional Chat output inspection and separately installed Rust hooks. The published Python `0.1.3` and Rust `0.1.1` releases cover earlier scanner APIs. Build the current checkout or use a tested private wheel. The CI builds do not publish to a registry.
+**Development preview.** This checkout builds Python `0.2.0.dev7` with pre-tool hooks, bounded cross-turn checks, Rust comparison normalization, optional Chat output inspection and separately installed Rust hooks. The published Python `0.1.3` and Rust `0.1.1` releases cover earlier scanner APIs. Build the current checkout or use a tested private wheel. The CI builds do not publish to a registry.
 
 For an existing gateway, set distinct `STREAM_DLP_CLIENT_TOKEN` and `STREAM_DLP_UPSTREAM_TOKEN` secrets. Run one command below after installing the extra. Clients use the exact configured model, the client token and base URL `http://127.0.0.1:8787/v1`. The example policy contains synthetic patterns.
 
@@ -54,7 +54,7 @@ The host controls tool permissions, sandboxing, destination policy and network a
 
 ## Try a coding agent locally
 
-The agent APIs are in the development checkout (Python `0.2.0.dev6`, Rust `0.2.0-dev.4`). Build the extension from this repository with Rust and Python 3.10+ in a virtual environment.
+The agent APIs are in the development checkout (Python `0.2.0.dev7`, Rust `0.2.0-dev.5`). Build the extension from this repository with Rust and Python 3.10+ in a virtual environment.
 
 ```sh
 python -m pip install ./bindings/python
@@ -130,6 +130,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## Policy limits
 
+[Precision controls](docs/precision.md) add checksum validation for selected regexes, token windows for consistent renames and bounded combinations of recent signals. These features are available in the development build and disabled by default.
+
 | Property | Behavior |
 | --- | --- |
 | Input | Arbitrary bytes, including invalid UTF-8. The scanner stages up to 16 KiB of input per active field. |
@@ -171,6 +173,8 @@ Rust 1.85 or newer is required for the core. Run `cargo test --locked --release 
 
 | Usage scenario | Expected outcome | Executable test |
 | --- | --- | --- |
+| A file reader returns a card-shaped order ID, consistently renamed code or pieces of a protected combination. | Allow the invalid checksum. A valid test number, renamed snippet or complete group adds zero provider calls and body bytes. | [Usage](docs/precision.md) · [Installed API](integration/test_precision.py) · [Live proxy](integration/test_agent_wire.py) |
+| A build log repeats thousands of near misses for fixed-format IDs. | Return the same earliest rule and byte range as the reference on every tested split. Track latency, CPU, memory and throughput. | [Oracle](tests/precision.rs) · [Measurements](benchmarks/peers/precision.md) |
 | A team chooses between an embedded scan and an HTTP service before sending tool output. | Check 62 shared controls, reject incomplete measurements and report all misses and false alarms. Verify which request triggers a denial in 28 split sessions. | [Acceptance tests](benchmarks/peers/test_peers.py) · [Live scanner CI](.github/workflows/peer-comparison.yml) |
 | A Korean assistant receives legacy inputs, obfuscated tool data and low-quality translations. | Mask the fictional account, reject ambiguous or sensitive requests before provider egress, and test output checks, bounded fallback and one audit outcome in a separate host. | [Usage guide](integration/financial-assistant.md) · [Scenario tests](integration/test_finance_hooks.py) · [Live LiteLLM](integration/test_gateway.py) |
 | A Rust tool rewrites a label before returning a field. | An unchanged field stays borrowed. A replacement that matches the policy or protected index, exceeds limits or fails a private check cannot be released. | [Rust hook scenarios](tests/hooks.rs) |
@@ -227,9 +231,9 @@ To run it locally, put Rust and Python 3.12 on your PATH. Set `STREAM_DLP_TEST_P
 
 ### Current priorities for agent deployments
 
-1. **Establish a baseline.** [Synthetic comparison and CI](benchmarks/peers/README.md) cover field classification, session splits and resource costs. Keep these fixtures public-safe. Operators should replay representative private traces locally before adopting a policy.
-2. **Improve precision and streaming costs.** Measure checksum validation on card-like identifiers, edited code versus boilerplate, and false alarms from unrelated turns. Track near-match latency, memory per active session and the cost of holding output until the final decision. Require release tests for the final chunk and zero downstream bytes on a blocked request.
-3. **Extend embedding options.** Evaluate Go and WebAssembly callers against the same cases. Require identical decisions and byte ranges across chunk splits, bounded memory and explicit handling of unsupported input before marking either supported.
+1. **P0 · baseline, implemented.** [Synthetic comparison and CI](benchmarks/peers/README.md) cover field classification, session splits and resource costs. Keep these fixtures public-safe. Operators should replay representative private traces locally before adopting a policy.
+2. **P1 · precision and cost, implemented in development.** [Opt-in checksum checks, renamed code and recent signal groups](docs/precision.md) run through installed bindings and live gateway scenarios. The [paired measurements](benchmarks/peers/precision.md) cover near misses, session memory and extra code inspection cost. Test representative private traces before enforcing these controls.
+3. **P2 · extend embedding options, planned.** Evaluate Go and WebAssembly callers against the same cases. Require identical decisions and byte ranges across chunk splits, bounded memory and explicit handling of unsupported input before marking either supported.
 
 ### Phase status
 

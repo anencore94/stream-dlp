@@ -45,7 +45,12 @@ class AgentWireTests(unittest.TestCase):
         fixture = Path(stack.enter_context(TemporaryDirectory())).resolve() / "protected.py"
         fixture.write_text("# synthetic fixture\n" + SOURCE + "\n", encoding="utf-8")
         cls.port, cls.mock, cls.probe = stack.enter_context(live_gateway(
-            policy_settings={"dlp_agent_mode": True, "dlp_code_files": [str(fixture)], "dlp_code_width": WIDTH},
+            policy_settings={
+                "dlp_agent_mode": True, "dlp_code_files": [str(fixture)], "dlp_code_width": WIDTH,
+                "dlp_rename_tokens": 12, "dlp_patterns": [r"\bWHEEL-[0-9]{6}\b", r"\b4[0-9]{15}\b"],
+                "dlp_luhn": [1], "dlp_cross_turn": True,
+                "dlp_signals": {"patterns": ["postal=", "birth="], "groups": [[0, 1]], "window": 2},
+            },
             spool_thresholds={"disk": 64},
         ))
 
@@ -57,6 +62,20 @@ class AgentWireTests(unittest.TestCase):
         self.assertIn(b"Request matched DLP policy", reply)
         self.assertEqual(self.probe.entered - entries, int(mode == "baseline" or downstream))
         self.assertEqual(self.mock.snapshot(), before)
+
+    def test_precision_rules_stop_provider_egress(self):
+        data = json.loads(transcript(result="birth=2000"))
+        data["messages"][0]["content"] = "postal=A"
+        for mode in ("baseline", "stream"):
+            for raw in (transcript(result="4111111111111111"),
+                        transcript(result="def cost(n): return n * 137 + 1234567"), json.dumps(data).encode()):
+                with self.subTest(mode=mode):
+                    self.assert_denied([raw[:-6], raw[-6:]], mode)
+            before, size = self.mock.snapshot()
+            status, reply = post(self.port, [transcript(result="4111111111111119")], mode)
+            self.assertEqual(status, 200, reply[:400])
+            self.assertEqual(self.mock.snapshot()[0], before + 1)
+            self.assertGreater(self.mock.snapshot()[1], size)
 
     def test_clean_tool_round_trip(self):
         for mode in ("baseline", "stream"):

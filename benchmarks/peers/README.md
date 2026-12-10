@@ -4,6 +4,8 @@ A local file reader returns a build log. Can a team stop a private identifier at
 
 For these fixtures, embedding the scanner kept the 64 KiB clean check under 8 µs at the median. Near matches raised that to 90 µs. If the runtime already has the whole field and only needs a boolean, include a precompiled RegexSet in the decision. A service may still be appropriate when another team needs to administer policy centrally.
 
+The [follow-up evaluation](precision.md) measures checksum precision, renamed source, scoped signal groups and the fixed-format ID optimization. The tables below preserve the original baseline.
+
 ## What passed and what failed
 
 - **Shared controls.** Each of Stream DLP, Rust RegexSet, Siphon and Pipelock passed 62/62 cases across 1, 32 and 128 case-insensitive rules. The fixture checks the first, middle and last configured IDs, lowercase matches, extra digits, boundaries and an unconfigured ID. It samples the rule set. Ark is only in the coverage profile.

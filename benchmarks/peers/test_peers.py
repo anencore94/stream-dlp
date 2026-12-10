@@ -67,6 +67,26 @@ class ComparisonTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 scan_api.verdict(client, "test", b"{}")
 
+    def test_recorded_precision_matrix_and_controls(self):
+        data = json.loads((RESULTS / "precision.json").read_text())
+        self.assertFalse(data["smoke"])
+        self.assertEqual(data["corpus_sha256"], corpus.fingerprint())
+        self.assertEqual(data["coverage"]["luhn"]["tp"], 24)
+        self.assertEqual(data["coverage"]["luhn"]["errors"], [])
+        self.assertEqual(data["sessions"]["group_window"]["errors"], [])
+        self.assertEqual(data["excerpts"]["by_category"]["renamed"]["combined"], 16)
+        expected = {(n, size, workers, kind) for n in (32, 128) for size in (1024, 65536, 1048576)
+                    for workers in (1, 8) for kind in ("clean", "near", "late")}
+        for row in data["timing"]:
+            key = row["rules"], row["bytes"], row["workers"], row["workload"]
+            self.assertIn(key, expected)
+            expected.remove(key)
+            self.assertEqual(row["repeats"], 5)
+            for arm in ("generic", "specialized"):
+                self.assertTrue(all(row[arm][k] > 0 for k in run.METRICS))
+                self.assertLessEqual(row[arm]["p50_us"], row[arm]["p95_us"])
+        self.assertFalse(expected)
+
     def test_checked_in_reports_and_missing_measurement(self):
         native, http = [json.loads((RESULTS / f"{name}.json").read_text()) for name in ("native", "http")]
         self.assertFalse(native["smoke"])

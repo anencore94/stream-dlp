@@ -1,6 +1,6 @@
 [package]
 name = "stream-dlp"
-version = "0.2.0-dev.4"
+version = "0.2.0-dev.5"
 edition = "2024"
 rust-version = "1.85"
 description = "Inspect AI agent byte streams for protected code, bounded regexes and nearby keywords"
@@ -17,6 +17,7 @@ exclude = ["bindings/hook-sdk", "examples/private-policy"]
 default-members = ["."]
 
 [dependencies]
+memchr = "2.8.3"
 regex = "1.13.1"
 regex-automata = "0.4.18"
 regex-syntax = "0.8.11"

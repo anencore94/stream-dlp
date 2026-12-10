@@ -23,11 +23,7 @@ const policy = `{
 
 func newEngine(t testing.TB, n int) *Engine {
 	t.Helper()
-	code, err := os.ReadFile(os.Getenv("STREAM_DLP_WASM"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	e, err := New(context.Background(), code, []byte(policy), n)
+	e, err := fixtureEngine(context.Background(), []byte(policy), n)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,12 +170,8 @@ func TestJSONAndIsolation(t *testing.T) {
 }
 
 func TestBadConfig(t *testing.T) {
-	code, err := os.ReadFile(os.Getenv("STREAM_DLP_WASM"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, p := range []string{`{}`, `{"dlp_patterns":["x*"]}`, `{"dlp_patterns":["x"],"dlp_cross_turn":true}`, `{"dlp_patterns":["x"],"dlp_patterns":[]}`} {
-		if e, err := New(context.Background(), code, []byte(p), 1); err == nil {
+		if e, err := fixtureEngine(context.Background(), []byte(p), 1); err == nil {
 			e.Close()
 			t.Fatal("accepted invalid policy")
 		}
@@ -188,14 +180,10 @@ func TestBadConfig(t *testing.T) {
 
 func BenchmarkScan(b *testing.B) {
 	ctx := context.Background()
-	wasm, err := os.ReadFile(os.Getenv("STREAM_DLP_WASM"))
-	if err != nil {
-		b.Fatal(err)
-	}
 	for _, cfg := range []struct{ name, json string }{
 		{"pattern", `{"dlp_patterns":["DEMO-[0-9]{6}"]}`}, {"mixed", policy},
 	} {
-		e, err := New(ctx, wasm, []byte(cfg.json), 1)
+		e, err := fixtureEngine(ctx, []byte(cfg.json), 1)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -244,12 +232,8 @@ func TestNativeOracle(t *testing.T) {
 	if err = json.Unmarshal(data, &fixture); err != nil || len(fixture.Cases) != 33 {
 		t.Fatal("bad oracle", err)
 	}
-	wasm, err := os.ReadFile(os.Getenv("STREAM_DLP_WASM"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	ctx := context.Background()
-	e, err := New(ctx, wasm, fixture.Policy, 1)
+	e, err := fixtureEngine(ctx, fixture.Policy, 1)
 	if err != nil {
 		t.Fatal(err)
 	}

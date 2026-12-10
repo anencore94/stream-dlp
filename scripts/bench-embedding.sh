@@ -6,7 +6,7 @@ root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 cd "$root"
 mkdir -p dist
 out=$(mktemp -d "$root/dist/embedding.XXXXXXXX")
-export GOWORK=off GOTOOLCHAIN=go1.27.4
+export GOWORK=off GOTOOLCHAIN=go1.27.4 STREAM_DLP_TEST_BACKEND=wasm
 git rev-parse --verify "${BASELINE:-c691fe7}^{commit}" > "$out/baseline"
 for side in before after; do
     stage="$out/$side"
@@ -21,6 +21,10 @@ for side in before after; do
     mkdir -p "$stage/examples"
     cp examples/load.rs "$stage/examples/"
     cp bindings/go/profile_test.go "$stage/bindings/go/"
+    # The historical WASM-only revision lacks the optional constructor.
+    if [ ! -e "$stage/bindings/go/native_disabled.go" ]; then
+        cp bindings/go/native_disabled.go "$stage/bindings/go/"
+    fi
     (
         cd "$stage"
         cargo build --release --locked --example load

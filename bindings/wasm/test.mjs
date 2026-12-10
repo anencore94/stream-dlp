@@ -46,7 +46,12 @@ function stage(bytes) {
   new Uint8Array(abi.memory.buffer, ptr, bytes.length).set(bytes);
   return bytes.length;
 }
+// The new native host shares Rust's Field implementation. The WASM host
+// must still reject oversized pushes, drop the failed field and recover.
 assert.equal(abi.dlp_configure(stage(Buffer.from(JSON.stringify(reference.policy)))), 0);
+assert.equal(abi.dlp_begin(), 0);
+assert.equal(abi.dlp_push(65537), -1);
+assert.equal(abi.dlp_finish(), -1);
 for (const { padding, text, hit } of reference.cases) {
   const data = Buffer.from(" ".repeat(padding) + text);
   for (const width of [511, 4096, 65536]) {

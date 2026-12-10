@@ -2,6 +2,8 @@
 
 An agent reads a public README and sends it to a model. A later tool result ends with `DEMO-123456`. Let the first request through and refuse the second **before** dispatch, including when the caller wants a streamed response. The adapters use the same Rust scanner compiled to WebAssembly. Inspection runs locally without Python, cgo, WASI or an inspection service.
 
+For lower scan latency in a Go application that can use cgo, [link the same scanner natively](go-native.md). Both constructors work with the adapters below. JavaScript uses the WASM build.
+
 Use this development preview when you build your own Go client. For an existing Bifrost server or a kagent deployment where you only control the model URL, see the [HTTP gateway](../integration/gateways.md) and [agent egress guide](../integration/agent-egress.md). This bundle does not change a running gateway, an agent binary or cluster policy.
 
 ## Get the tested bundle

@@ -24,11 +24,18 @@ import (
 func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	wasm, err := os.ReadFile(os.Getenv("STREAM_DLP_WASM"))
-	if err != nil {
-		panic(err)
+	policy := []byte(`{"dlp_patterns":["DEMO-[0-9]{6}"]}`)
+	var e *dlp.Engine
+	var err error
+	if os.Getenv("STREAM_DLP_TEST_BACKEND") == "native" {
+		e, err = dlp.NewNative(ctx, policy, 2)
+	} else {
+		var wasm []byte
+		wasm, err = os.ReadFile(os.Getenv("STREAM_DLP_WASM"))
+		if err == nil {
+			e, err = dlp.New(ctx, wasm, policy, 2)
+		}
 	}
-	e, err := dlp.New(ctx, wasm, []byte(`{"dlp_patterns":["DEMO-[0-9]{6}"]}`), 2)
 	if err != nil {
 		panic(err)
 	}

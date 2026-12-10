@@ -1,5 +1,5 @@
-// Package streamdlp runs the Stream DLP Rust field scanner in isolated WASM
-// instances. It has no C, Python, WASI or remote inspection dependency.
+// Package streamdlp runs the Rust scanner locally. New uses isolated WASM
+// instances. NewNative opts into a statically linked Rust engine via cgo.
 package streamdlp
 
 import (
@@ -26,8 +26,8 @@ const (
 // Family is 0 for regex/proximity, 1 for code and 2 for consistent renames.
 type Hit struct{ Family, Rule, Start, End int }
 
-// Engine shares one compiled module. Each concurrent field has an exclusive
-// instance. Initialize it once at startup with trusted local artifacts.
+// Engine gives each active field an exclusive worker. Construct once at
+// startup with a trusted policy. Close the engine when the application stops.
 type Engine struct {
 	runtime  wazero.Runtime
 	compiled wazero.CompiledModule
@@ -35,9 +35,21 @@ type Engine struct {
 	pool     chan *worker
 	done     chan struct{}
 	once     sync.Once
+	native   []nativeWorker
+}
+
+// Implemented only by the optional tagged build. Never choose a backend
+// from request data or retry a failed scan on the other backend.
+type nativeWorker interface {
+	begin() error
+	push(context.Context, []byte) error
+	finish() (*Hit, error)
+	reset()
+	close()
 }
 
 type worker struct {
+	native                      nativeWorker
 	module                      api.Module
 	offset                      uint32
 	begin, push, finish, result api.Function
@@ -118,12 +130,24 @@ func (e *Engine) worker(ctx context.Context) (*worker, error) {
 // Close stops new work. Call after all callers have finished.
 func (e *Engine) Close() error {
 	var err error
-	e.once.Do(func() { close(e.done); err = e.runtime.Close(context.Background()) })
+	e.once.Do(func() {
+		close(e.done)
+		if e.runtime != nil {
+			err = e.runtime.Close(context.Background())
+		}
+		for _, w := range e.native {
+			w.close()
+		}
+	})
 	return err
 }
 
 // Field belongs to one goroutine. Always defer Close immediately after Begin.
-type Field struct {
+type Field struct{ *fieldState }
+
+// Copies of a Field share its lease, so a stale copy cannot return a
+// previously released worker to the pool a second time.
+type fieldState struct {
 	ctx     context.Context
 	engine  *Engine
 	worker  *worker
@@ -155,7 +179,16 @@ func (e *Engine) Begin(ctx context.Context) (*Field, error) {
 			return nil, err
 		}
 	}
-	f := &Field{ctx: ctx, engine: e, worker: w}
+	f := &Field{&fieldState{ctx: ctx, engine: e, worker: w}}
+	if w.native != nil {
+		if err := w.native.begin(); err != nil {
+			return nil, f.discard(err)
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, f.discard(err)
+		}
+		return f, nil
+	}
 	v, err := call(ctx, w.begin)
 	if err != nil || v != 0 {
 		return nil, f.discard(err)
@@ -165,9 +198,15 @@ func (e *Engine) Begin(ctx context.Context) (*Field, error) {
 
 func (f *Field) discard(err error) error {
 	if f.worker != nil {
-		f.worker.module.Close(context.Background())
+		w := f.worker
 		f.worker = nil
-		f.engine.pool <- nil // replace a trapped or cancelled instance on the next borrow
+		if w.native != nil {
+			w.native.reset()
+			f.engine.pool <- w
+		} else {
+			w.module.Close(context.Background())
+			f.engine.pool <- nil // replace a trapped or cancelled instance on the next borrow
+		}
 	}
 	if err != nil {
 		return err
@@ -177,7 +216,7 @@ func (f *Field) discard(err error) error {
 
 // Push stages bytes. Only a successful Finish can authorize release.
 func (f *Field) Push(data []byte) error {
-	if f.worker == nil {
+	if f == nil || f.fieldState == nil || f.worker == nil {
 		return ErrUnavailable
 	}
 	if len(data) > MaxFieldBytes-f.length {
@@ -187,6 +226,12 @@ func (f *Field) Push(data []byte) error {
 		return f.discard(f.ctx.Err())
 	}
 	f.length += len(data)
+	if f.worker.native != nil {
+		if err := f.worker.native.push(f.ctx, data); err != nil {
+			return f.discard(err)
+		}
+		return nil
+	}
 	for len(data) > 0 {
 		// Copy immediately into the exclusive module's staging area. Coalesce
 		// small reads without retaining the caller's slice or a second buffer.
@@ -216,11 +261,26 @@ func (f *Field) flush() error {
 
 // Finish ends a field and releases its worker. A nil hit and nil error allow the field.
 func (f *Field) Finish() (*Hit, error) {
-	if f.worker == nil {
+	if f == nil || f.fieldState == nil || f.worker == nil {
 		return nil, ErrUnavailable
 	}
 	if f.ctx.Err() != nil {
 		return nil, f.discard(f.ctx.Err())
+	}
+	if w := f.worker; w.native != nil {
+		hit, err := w.native.finish()
+		if err != nil {
+			return nil, f.discard(err)
+		}
+		if err := f.ctx.Err(); err != nil {
+			return nil, f.discard(err)
+		}
+		if hit != nil && (hit.Family < 0 || hit.Family > 2 || hit.Rule < 0 || hit.Start < 0 || hit.Start >= hit.End || hit.End > f.length) {
+			return nil, f.discard(nil)
+		}
+		f.worker = nil
+		f.engine.pool <- w
+		return hit, nil
 	}
 	if f.pending != 0 {
 		if err := f.flush(); err != nil {
@@ -253,7 +313,7 @@ func (f *Field) Finish() (*Hit, error) {
 
 // Close abandons an incomplete field without authorizing it. Safe after Finish.
 func (f *Field) Close() error {
-	if f.worker == nil {
+	if f == nil || f.fieldState == nil || f.worker == nil {
 		return nil
 	}
 	_, err := f.Finish()

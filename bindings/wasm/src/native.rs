@@ -1,0 +1,184 @@
+//! Private static ABI for the Go host. One opaque handle per pooled worker.
+//! The host serializes every operation on a handle, including destruction.
+//! Borrowed input is valid only for the call and is never retained.
+use super::{CAP, Field, MAX_FIELD, Rules};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::{ptr, slice, sync::Arc};
+
+#[cfg(panic = "abort")]
+compile_error!("native bindings require panic=unwind (use --profile native)");
+
+struct Worker {
+    rules: Arc<Rules>,
+    field: Option<Field>,
+}
+
+impl Worker {
+    fn allocate(rules: Arc<Rules>) -> *mut Self {
+        Box::into_raw(Box::new(Self { rules, field: None }))
+    }
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct Verdict {
+    status: i32,
+    family: u32,
+    rule: u32,
+    start: u32,
+    end: u32,
+}
+
+// Return no pointer on a rejected configuration or panic. Go validates the
+// lengths first, and the ABI repeats these checks before constructing slices.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn sdlp_v1_new(data: *const u8, len: usize) -> *mut Worker {
+    if data.is_null() || !(1..=CAP).contains(&len) {
+        return ptr::null_mut();
+    }
+    catch_unwind(|| {
+        // SAFETY: cgo lends a readable, nonempty policy for this call.
+        Rules::compile(unsafe { slice::from_raw_parts(data, len) })
+            .map(|rules| Worker::allocate(Arc::new(rules)))
+            .unwrap_or(ptr::null_mut())
+    })
+    .unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn sdlp_v1_clone(handle: *const Worker) -> *mut Worker {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the first worker is still exclusively held during startup.
+        unsafe { handle.as_ref() }
+            .map(|w| Worker::allocate(Arc::clone(&w.rules)))
+            .unwrap_or(ptr::null_mut())
+    }))
+    .unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn sdlp_v1_begin(handle: *mut Worker) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the Go worker holds the handle lock for the entire call.
+        let Some(w) = (unsafe { handle.as_mut() }) else {
+            return -1;
+        };
+        if w.field.take().is_some() {
+            return -1;
+        }
+        w.field = Some(w.rules.begin());
+        0
+    }))
+    .unwrap_or(-1)
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn sdlp_v1_push(handle: *mut Worker, data: *const u8, len: usize) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the host serializes access, including cancellation and free.
+        let Some(w) = (unsafe { handle.as_mut() }) else {
+            return -1;
+        };
+        let Some(field) = w.field.as_mut() else {
+            return -1;
+        };
+        if data.is_null() || !(1..=CAP).contains(&len) || len > MAX_FIELD - field.len {
+            w.field = None;
+            return -1;
+        }
+        // SAFETY: Go lends len bytes without pointers, and Rust's scanners
+        // copy any retained overlap before returning to Go.
+        field.push(unsafe { slice::from_raw_parts(data, len) });
+        0
+    }))
+    .unwrap_or(-1)
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn sdlp_v1_finish(handle: *mut Worker) -> Verdict {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: exclusive live handle. Taking the field consumes it once.
+        let field = unsafe { handle.as_mut() }?.field.take()?;
+        Some(match field.finish() {
+            None => Verdict::default(),
+            Some((family, hit)) => Verdict {
+                status: 1,
+                family,
+                rule: hit.rule as u32,
+                start: hit.start as u32,
+                end: hit.end as u32,
+            },
+        })
+    }))
+    .ok()
+    .flatten()
+    .unwrap_or(Verdict {
+        status: -1,
+        ..Default::default()
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn sdlp_v1_reset(handle: *mut Worker) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: cancellation owns the unfinished field until reset.
+        if let Some(w) = unsafe { handle.as_mut() } {
+            w.field = None;
+        }
+    }));
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn sdlp_v1_free(handle: *mut Worker) {
+    if !handle.is_null() {
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            // SAFETY: Go frees each Box exactly once and clears its pointer.
+            drop(unsafe { Box::from_raw(handle) });
+        }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn workers_share_only_immutable_policy_and_reject_invalid_transitions() {
+        // Calls on one handle are exclusive but can move between OS threads.
+        fn send<T: Send>() {}
+        send::<Worker>();
+        let config = br#"{"dlp_patterns":["DEMO-[0-9]{6}"]}"#;
+        let input = b"DEMO-123456";
+        // SAFETY: each live allocation has a single owner here. Never pass
+        // invalid storage as a readable input or access a freed handle.
+        unsafe {
+            assert!(sdlp_v1_new(ptr::null(), 0).is_null());
+            let a = sdlp_v1_new(config.as_ptr(), config.len());
+            assert!(!a.is_null());
+            let b = sdlp_v1_clone(a);
+            assert!(!b.is_null());
+            assert_eq!(sdlp_v1_finish(a).status, -1);
+            assert_eq!(sdlp_v1_push(a, input.as_ptr(), input.len()), -1);
+            assert_eq!(sdlp_v1_begin(a), 0);
+            assert_eq!(sdlp_v1_begin(a), -1);
+            assert_eq!(sdlp_v1_finish(a).status, -1);
+            assert_eq!(sdlp_v1_begin(a), 0);
+            assert_eq!(sdlp_v1_push(a, ptr::null(), 1), -1);
+            assert_eq!(sdlp_v1_finish(a).status, -1);
+            assert_eq!(sdlp_v1_begin(a), 0);
+            assert_eq!(sdlp_v1_push(a, input.as_ptr(), 5), 0);
+            sdlp_v1_free(a);
+            assert_eq!(sdlp_v1_begin(b), 0);
+            assert_eq!(sdlp_v1_push(b, input[5..].as_ptr(), 6), 0);
+            assert_eq!(sdlp_v1_finish(b).status, 0);
+            assert_eq!(sdlp_v1_begin(b), 0);
+            assert_eq!(sdlp_v1_push(b, input.as_ptr(), input.len()), 0);
+            let v = sdlp_v1_finish(b);
+            assert_eq!(
+                (v.status, v.family, v.rule, v.start, v.end),
+                (1, 0, 0, 0, 11)
+            );
+            sdlp_v1_free(b);
+        }
+    }
+}

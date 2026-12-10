@@ -22,11 +22,18 @@ func (s *spy) GenerateContent(context.Context, *model.LLMRequest, bool) iter.Seq
 
 func TestNoDispatchBeforeVerdict(t *testing.T) {
 	ctx := context.Background()
-	wasm, err := os.ReadFile(os.Getenv("STREAM_DLP_WASM"))
-	if err != nil {
-		t.Fatal(err)
+	policy := []byte(`{"dlp_patterns":["DEMO-[0-9]{6}"]}`)
+	var e *dlp.Engine
+	var err error
+	if os.Getenv("STREAM_DLP_TEST_BACKEND") == "native" {
+		e, err = dlp.NewNative(ctx, policy, 1)
+	} else {
+		var wasm []byte
+		wasm, err = os.ReadFile(os.Getenv("STREAM_DLP_WASM"))
+		if err == nil {
+			e, err = dlp.New(ctx, wasm, policy, 1)
+		}
 	}
-	e, err := dlp.New(ctx, wasm, []byte(`{"dlp_patterns":["DEMO-[0-9]{6}"]}`), 1)
 	if err != nil {
 		t.Fatal(err)
 	}

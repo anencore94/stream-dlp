@@ -6,14 +6,24 @@ export DLP_DIR="$1"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
+mode=${2:-wasm}
 example() {
-    awk -v lang="$1" '$0 == "```" lang { found=1; next } found && $0 == "```" { exit } found { print }' "$DLP_DIR/go-wasm.md"
+    awk -v lang="$1" '$0 == "```" lang { found=1; next } found && $0 == "```" { exit } found { print }' "$DLP_DIR/go-$mode.md"
 }
 example go > main.go
 go mod init example.invalid/localagent
 sdk=github.com/anencore94/stream-dlp/bindings/go
 go mod edit "-require=$sdk@v0.0.0" "-replace=$sdk=$DLP_DIR/go"
 go mod tidy
+if [ "$mode" = native ]; then
+    test ! -e "$DLP_DIR/stream_dlp_wasm.wasm"
+    CGO_ENABLED=1 go build -tags streamdlp_native -o agent .
+    # A static Rust archive is required at link time only.
+    result=$(./agent)
+    test "$result" = 'blocked [0,11)'
+    echo "Standalone native Go example blocked [0,11) without a WASM file"
+    exit 0
+fi
 result=$(CGO_ENABLED=0 go run .)
 test "$result" = 'blocked [0,11)'
 cp "$DLP_DIR/stream-dlp.mjs" "$DLP_DIR/stream_dlp_wasm.wasm" .

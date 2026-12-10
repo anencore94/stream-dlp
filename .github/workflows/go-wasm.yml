@@ -28,7 +28,7 @@ jobs:
           GOWORK: "off"
         run: |
           export STREAM_DLP_WASM="$(cat dist/p2/bundle-path)/stream_dlp_wasm.wasm"
-          (cd bindings/go && go test -mod=readonly -run '^$' -bench '^Benchmark(Families|Scan)$' -benchtime 100ms -benchmem) > dist/p2/benchmark.txt
+          (cd bindings/go && go test -mod=readonly -run '^$' -bench '^Benchmark(Families|Scan|Inspect)$' -benchtime 100ms -benchmem) > dist/p2/benchmark.txt
           {
             echo '### Go and WASM field costs'
             echo 'Shared runner measurements are informational. The benchmark fails on an unexpected verdict.'
@@ -42,5 +42,52 @@ jobs:
         with:
           name: stream-dlp-go-wasm
           path: dist/verified-go-wasm/
+          if-no-files-found: error
+          retention-days: 30
+
+  native:
+    name: Native Go (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: '1.100.0'
+      GOTOOLCHAIN: go1.27.4
+      GOWORK: 'off'
+      CGO_ENABLED: '1'
+      STREAM_DLP_TEST_BACKEND: native
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt,llvm-tools-preview --target wasm32-unknown-unknown
+      - run: ./scripts/check-go-native.sh
+      - name: Compare field and Chat JSON costs in the same binary
+        run: |
+          export STREAM_DLP_WASM="$PWD/bindings/wasm/target/wasm32-unknown-unknown/release/stream_dlp_wasm.wasm"
+          (cd bindings/go && go test -tags streamdlp_native -mod=readonly -c -o "$GITHUB_WORKSPACE/dist/native/bench" .)
+          for backend in wasm native; do
+            STREAM_DLP_TEST_BACKEND="$backend" dist/native/bench -test.run '^$' \
+              -test.bench '^Benchmark(Families|Scan|Inspect)$' -test.benchtime 100ms -test.benchmem > "dist/native/$backend.txt"
+            {
+              echo "### Go with $backend"
+              echo 'Shared runner timings are informational. Allocations measure the Go heap only.'
+              echo '```'
+              cat "dist/native/$backend.txt"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Collect the tested native SDK and notices
+        run: mv "$(cat dist/native/bundle-path)" dist/verified-go-native
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stream-dlp-go-native-${{ runner.os }}-${{ runner.arch }}
+          path: dist/verified-go-native/
           if-no-files-found: error
           retention-days: 30

@@ -4,6 +4,10 @@ For agent DLP comparisons, use the [isolated peer benchmark](peers/README.md). I
 
 Run the commands below from the repository root. The checked-in results describe synthetic fixtures on one host. See the [benchmark scorecard](SCORECARD.md) for the measured trade-offs and [full results](results/README.md) for host and fixture details.
 
+## Go backend comparison
+
+[Go with WASM and native Rust](go-native.md) uses the same test binary, with separate timings for field scanning and Chat JSON inspection. Run `./scripts/bench-go-native.sh` to include throughput, CPU and RSS for one and four workers.
+
 ## Native Rust and embedded WebAssembly
 
 [Compare both hosts](embedding.md) on the same clean log and source with near misses. Run `./scripts/bench-embedding.sh` to collect paired timings, Go allocations, throughput, latency, CPU and process RSS against the previous implementation.

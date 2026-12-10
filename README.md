@@ -17,7 +17,7 @@ For agents running on Kubernetes, see [kagent and Agent Substrate](integration/a
 | Private Rust checks and transforms | [Build a separate Rust hook](docs/native-hooks.md) · [Python vs Rust callback measurements](benchmarks/native-hooks.md) |
 | Python or Rust agent runtime | [Local tool checks](#try-a-coding-agent-locally) and [incremental Rust scans](#protect-an-excerpt-in-rust) |
 | LiteLLM proxy | [Install the pre-call hook](integration/gateways.md#litellm-in-process) or run the front proxy |
-| Go agent, Bifrost Go SDK, kagent model or JavaScript runtime | [Embed the Rust scanner via WebAssembly](docs/go-wasm.md) |
+| Go agent, Bifrost Go SDK, kagent model or JavaScript runtime | [WebAssembly](docs/go-wasm.md) or [native Rust via cgo](docs/go-native.md) for Go |
 | Bifrost HTTP gateway | [Run the front proxy](integration/gateways.md#start-the-front-proxy) with a scoped virtual key |
 | MCP tool service, kagent or Agent Substrate | [Service wrappers, network policy examples and Envoy processor](integration/agent-egress.md) |
 | Teams evaluating adoption | [Coverage, alternatives and gaps](docs/scope.md) · [Benchmark scorecard](benchmarks/SCORECARD.md) · [Automatic review](docs/review.md) |
@@ -162,6 +162,8 @@ The [peer comparison](benchmarks/peers/README.md) evaluates the same synthetic f
 
 [The benchmark scorecard](benchmarks/SCORECARD.md) separates field scans, Python overhead, callback cost, source matching and a full HTTP hop. On a local synthetic 64 KiB workload with one client, the development proxy raised median round-trip latency from 0.655 to 1.448 ms and reduced throughput from 1,420 to 668 requests/s. This measures an extra process and HTTP hop in front of a mock. Prefer an in-process check where that cost matters. The raw data include p95, p99, concurrency, CPU and memory where available.
 
+On an Apple M2, scanning a synthetic 1 MiB log with a mixed policy took 3.45 ms in Go with WASM and 0.13 ms with native Rust. Including Chat JSON inspection, the same field took 5.00 ms and 1.80 ms. See the [paired benchmark and resource measurements](benchmarks/go-native.md) for workload limits and reproduction.
+
 The [agent benchmark](benchmarks/results/README.md#coding-agent-file-reads) compares code detection with exact matching and measures the incremental cost of checking clean tool results.
 
 The original hook benchmark uses a single live LiteLLM worker with randomized no-op, per-rule and combined-matcher arms. For 64 KiB of synthetic text with no keyword candidates and 64 rules, median incremental hook time was 475 µs with per-rule scans and 19 µs with a combined search. Both backends use Rust. Candidate density and proximity distance affect the result.
@@ -175,6 +177,7 @@ Rust 1.85 or newer is required for the core. Run `cargo test --locked --release 
 | Usage scenario | Expected outcome | Executable test |
 | --- | --- | --- |
 | A coding agent streams a large public file, then sends a protected excerpt split across two reads. | The scanner skips only regions that cannot match. Exact and renamed code retain the same verdict, rule and original byte range across reads. | [Differential tests](tests/fast_paths.rs) · [Load and allocation measurements](benchmarks/embedding.md) |
+| A Go agent links Rust directly and reuses input buffers across reads. | Native and WASM verdicts and spans agree. A cancelled field cannot affect the next one. Blocked Bifrost and kagent requests add zero bytes. A build without native support refuses `NewNative`. | [Native build and live checks](scripts/check-go-native.sh) · [Ownership and parity tests](bindings/go/native_cgo_test.go) · [Installation](docs/go-native.md) |
 | A Go or JavaScript agent scans split fields. Bifrost or kagent sends a tool transcript. | Decisions and byte ranges agree with native Rust. Clean Chat requests arrive once. Denied ordinary and streaming calls add zero provider bytes. | [Go and WASM scenarios](scripts/check-go-wasm.sh) · [Setup and cost](docs/go-wasm.md) |
 | A file reader returns a card-shaped order ID, consistently renamed code or pieces of a protected combination. | Allow the invalid checksum. A valid test number, renamed snippet or complete group adds zero provider calls and body bytes. | [Usage](docs/precision.md) · [Installed API](integration/test_precision.py) · [Live proxy](integration/test_agent_wire.py) |
 | A build log repeats thousands of near misses for fixed-format IDs. | Return the same earliest rule and byte range as the reference on every tested split. Track latency, CPU, memory and throughput. | [Oracle](tests/precision.rs) · [Measurements](benchmarks/peers/precision.md) |
@@ -226,7 +229,7 @@ To run it locally, put Rust and Python 3.12 on your PATH. Set `STREAM_DLP_TEST_P
 
 ## Continuous verification
 
-[Go and WebAssembly](.github/workflows/go-wasm.yml) compares the compiled scanner against native Rust in Go and Node. It reports scan time and Go allocations, exercises Bifrost and kagent Go clients against loopback providers and retains a private [installation bundle](docs/go-wasm.md) for 30 days.
+[Go and WebAssembly](.github/workflows/go-wasm.yml) compares the compiled scanner against native Rust in Go and Node. It reports scan time and Go allocations, exercises Bifrost and kagent Go clients against loopback providers and retains private [WASM](docs/go-wasm.md) and [native Go](docs/go-native.md) bundles for 30 days. The native jobs test cgo on Linux and macOS and exercise both backends in one binary.
 
 [Feature scenarios](.github/workflows/scenarios.yml) run on PRs and pushes to main. They exercise installed packages, both gateways, the kagent Go client, MCP and the Substrate mTLS protocol. A separate job runs Rust formatting, Clippy, Python lint and benchmark consistency checks. A small synthetic HTTP run reports timing in the CI summary. Delivery invariants are mandatory. Timing on shared runners is informational.
 
@@ -238,7 +241,7 @@ To run it locally, put Rust and Python 3.12 on your PATH. Set `STREAM_DLP_TEST_P
 
 1. **P0 · baseline, implemented.** [Synthetic comparison and CI](benchmarks/peers/README.md) cover field classification, session splits and resource costs. Keep these fixtures public-safe. Operators should replay representative private traces locally before adopting a policy.
 2. **P1 · precision and cost, implemented in development.** [Opt-in checksum checks, renamed code and recent signal groups](docs/precision.md) run through installed bindings and live gateway scenarios. The [paired measurements](benchmarks/peers/precision.md) cover near misses, session memory and extra code inspection cost. Test representative private traces before enforcing these controls.
-3. **P2 · Go and WebAssembly, development preview.** [Embed a field scanner](docs/go-wasm.md) in Go or JavaScript. Bifrost and kagent Go clients can inspect text and tools before dispatch. CI checks byte ranges, limits and failure handling. Session tracking and normalization remain outside this ABI.
+3. **P2 · Go and WebAssembly, development preview.** [Embed a field scanner](docs/go-wasm.md) in Go or JavaScript. Go applications with a C toolchain can [link Rust directly](docs/go-native.md). Bifrost and kagent Go clients can inspect text and tools before dispatch. CI checks byte ranges, limits and failure handling. Session tracking and normalization remain outside this ABI.
 
 ### Phase status
 

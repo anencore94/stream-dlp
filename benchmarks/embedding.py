@@ -9,7 +9,7 @@ from load import ROOT
 from native import measure
 
 
-def matrix(out, seconds):
+def matrix(out, seconds, go_backends=False):
     fixtures = {
         "log": b"Logs OK.",
         "source": (b"def compute(value): return value * 137 + 1234568\n"
@@ -18,6 +18,15 @@ def matrix(out, seconds):
     for label, seed in fixtures.items():
         data = (seed * ((1 << 20) // len(seed) + 1))[:1 << 20]
         for concurrency in (1, 4):
+            if go_backends:
+                for backend in (("wasm", "native") if concurrency == 1 else ("native", "wasm")):
+                    env = dict(os.environ, STREAM_DLP_WASM=str(out / "scanner.wasm"),
+                               STREAM_DLP_DURATION=f"{seconds}s", STREAM_DLP_LOAD=str(concurrency),
+                               STREAM_DLP_TEST_BACKEND=backend)
+                    cmd = [str(out / "go-load"), "-test.run=^TestFieldLoad$"]
+                    yield dict(backend=backend, fixture=label, workers=concurrency,
+                               **measure(cmd, data, seconds, env))
+                continue
             for host in ("native", "go"):
                 for version in (("before", "after") if concurrency == 1 else ("after", "before")):
                     base = out / version
@@ -34,12 +43,14 @@ def matrix(out, seconds):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
+    parser.add_argument("--go-backends", action="store_true")
     parser.add_argument("--seconds", type=float, default=3)
     args = parser.parse_args()
     if args.seconds <= 0:
         parser.error("duration must be positive")
-    print(json.dumps({"baseline": (args.directory / "baseline").read_text().strip(),
+    revision = "commit" if args.go_backends else "baseline"
+    print(json.dumps({revision: (args.directory / revision).read_text().strip(),
                       "os": platform.system(), "arch": platform.machine(),
                       "field_bytes": 1 << 20, "read_bytes": 4096, "seconds": args.seconds,
-                      "measurements": list(matrix((ROOT / args.directory).resolve(), args.seconds))},
+                      "measurements": list(matrix((ROOT / args.directory).resolve(), args.seconds, args.go_backends))},
                      indent=2))

@@ -22,5 +22,10 @@ sdk=github.com/anencore94/stream-dlp/bindings/go
 go mod edit -modfile="$work/probe.mod" -go=1.27.4 \
     "-require=$sdk@v0.0.0" "-replace=$sdk=$root/bindings/go" \
     "-require=$sdk/kagent@v0.0.0" "-replace=$sdk/kagent=$root/bindings/go/kagent"
-go build -modfile="$work/probe.mod" -mod=mod -o "$work/probe" "$root/integration/optional/kagent_wasm.go"
+if [ "${STREAM_DLP_TEST_BACKEND:-wasm}" = native ]; then
+    set -- -tags streamdlp_native
+else
+    set --
+fi
+go build "$@" -modfile="$work/probe.mod" -mod=mod -o "$work/probe" "$root/integration/optional/kagent_wasm.go"
 "$work/probe"

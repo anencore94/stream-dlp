@@ -34,11 +34,18 @@ func (a account) GetKeysForProvider(context.Context, schemas.ModelProvider) ([]s
 
 func engine(t *testing.T) *dlp.Engine {
 	t.Helper()
-	wasm, err := os.ReadFile(os.Getenv("STREAM_DLP_WASM"))
-	if err != nil {
-		t.Fatal(err)
+	policy := []byte(`{"dlp_patterns":["DEMO-[0-9]{6}"]}`)
+	var e *dlp.Engine
+	var err error
+	if os.Getenv("STREAM_DLP_TEST_BACKEND") == "native" {
+		e, err = dlp.NewNative(context.Background(), policy, 1)
+	} else {
+		var wasm []byte
+		wasm, err = os.ReadFile(os.Getenv("STREAM_DLP_WASM"))
+		if err == nil {
+			e, err = dlp.New(context.Background(), wasm, policy, 1)
+		}
 	}
-	e, err := dlp.New(context.Background(), wasm, []byte(`{"dlp_patterns":["DEMO-[0-9]{6}"]}`), 1)
 	if err != nil {
 		t.Fatal(err)
 	}

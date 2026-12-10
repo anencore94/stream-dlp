@@ -1,6 +1,7 @@
 /target/
 /examples/private-policy/target/
 /bindings/hook-sdk/target/
+/bindings/go/lib/
 /dist/
 *.so
 *.dylib
@@ -9,3 +10,4 @@ __pycache__/
 .venv/
 .pytest_cache/
 .DS_Store
+/bindings/go/native_stamp.go

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -15,14 +16,27 @@ import (
 	"time"
 )
 
+// Only tests choose the backend from the environment. Applications select
+// an explicit constructor once at startup.
+func fixtureEngine(ctx context.Context, config []byte, n int) (*Engine, error) {
+	switch os.Getenv("STREAM_DLP_TEST_BACKEND") {
+	case "native":
+		return NewNative(ctx, config, n)
+	case "", "wasm":
+		wasm, err := os.ReadFile(os.Getenv("STREAM_DLP_WASM"))
+		if err != nil {
+			return nil, err
+		}
+		return New(ctx, wasm, config, n)
+	default:
+		return nil, ErrInvalid
+	}
+}
+
 // Each family sees the same allowed 1 MiB fields. Include a less repetitive
 // code fixture with identifiers, punctuation, numbers and near misses.
 func BenchmarkFamilies(b *testing.B) {
 	ctx := context.Background()
-	wasm, err := os.ReadFile(os.Getenv("STREAM_DLP_WASM"))
-	if err != nil {
-		b.Fatal(err)
-	}
 	var expanded map[string]any
 	if err := json.Unmarshal([]byte(policy), &expanded); err != nil {
 		b.Fatal(err)
@@ -45,7 +59,7 @@ func BenchmarkFamilies(b *testing.B) {
 		{"mixed", policy},
 		{"corpus", string(corpus)},
 	} {
-		e, err := New(ctx, wasm, []byte(cfg.json), 1)
+		e, err := fixtureEngine(ctx, []byte(cfg.json), 1)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -66,6 +80,34 @@ func BenchmarkFamilies(b *testing.B) {
 			})
 		}
 		e.Close()
+	}
+}
+
+// Include decoding of Chat keys, tool arguments and a large tool result.
+// Keep serialization and provider I/O outside the timer.
+func BenchmarkInspect(b *testing.B) {
+	ctx := context.Background()
+	e := newEngine(b, 1)
+	for _, size := range []int{1024, 65536, 1 << 20} {
+		for _, blocked := range []bool{false, true} {
+			label := "allow"
+			text := bytes.Repeat([]byte("Logs OK."), size/8)
+			if blocked {
+				label = "deny"
+				copy(text[len(text)-11:], "DEMO-123456")
+			}
+			doc := []byte(fmt.Sprintf(`{"model":"demo","messages":[{"role":"user","content":"read the file"},{"role":"assistant","tool_calls":[{"function":{"name":"read_file","arguments":"{\"path\":\"README.md\"}"}}]},{"role":"tool","content":"%s"}]}`, text))
+			b.Run(fmt.Sprintf("%s/%dB", label, size), func(b *testing.B) {
+				b.SetBytes(int64(len(doc)))
+				b.ReportAllocs()
+				for i := 0; i < b.N; i++ {
+					err := e.InspectJSON(ctx, doc)
+					if (blocked && !errors.Is(err, ErrBlocked)) || (!blocked && err != nil) {
+						b.Fatal("wrong verdict", err)
+					}
+				}
+			})
+		}
 	}
 }
 

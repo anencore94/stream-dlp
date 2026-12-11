@@ -31,6 +31,7 @@ mod checksum;
 mod code;
 pub mod hooks;
 mod identifiers;
+pub mod presets;
 mod renames;
 pub use code::{CodeIndex, CodeScan};
 pub use renames::{RenameIndex, RenameScan};

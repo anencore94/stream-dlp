@@ -4,7 +4,7 @@ Stream DLP is a security control. A way to get protected data past a configured 
 
 ## Report a vulnerability
 
-Do not open a public issue. Use GitHub's private vulnerability reporting for this repository (Security → Report a vulnerability). Include the version or commit, the integration (Rust, Python, LiteLLM, gateway, Go, tool hook), a minimal policy and input that reproduce the problem, and the expected and observed verdict. Use synthetic values, not real secrets.
+Do not open a public issue or pull request. While the repository is private, contact the maintainer through their GitHub profile and ask for a private channel; once it is public, use GitHub's private vulnerability reporting (Security → Report a vulnerability). Include the version or commit, the integration (Rust, Python, LiteLLM, gateway, Go, tool hook), a minimal policy and input that reproduce the problem, and the expected and observed verdict. Use synthetic values, not real secrets.
 
 Expect an acknowledgement within five working days. Fixes are released as a patch version with a changelog entry that credits the reporter unless they prefer otherwise.
 

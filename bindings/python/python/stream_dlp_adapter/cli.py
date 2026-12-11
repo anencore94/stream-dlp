@@ -13,79 +13,24 @@ import os
 import sys
 from pathlib import Path
 
-from stream_dlp_native import CodeIndex, Scanner, preset_names, preset_rules
+from stream_dlp_native import preset_names, preset_rules
 
-from .agent import _load_json
-from .rules import expand_presets
+from .findings import NamedRules, read_policy
 
-_POLICY_FIELDS = {"dlp_patterns", "dlp_presets", "dlp_proximity", "dlp_luhn", "dlp_code_files", "dlp_code_width"}
 _SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", "target", ".venv", "venv", "__pycache__", ".tox"}
 _MAX_FILE = 16 * 1024 * 1024
-_MAX_FINDINGS = 1000
 
 
-class _Rules:
-    def __init__(self, presets, policy):
-        data = {}
-        if policy is not None:
-            try:
-                raw = Path(policy).read_bytes()
-                if len(raw) > 1024 * 1024:
-                    raise ValueError
-                data = _load_json(raw.decode("utf-8"))
-            except (OSError, ValueError, UnicodeError):
-                raise ValueError("expected a readable UTF-8 JSON policy up to 1 MiB") from None
-            if not isinstance(data, dict) or data.keys() - _POLICY_FIELDS:
-                extra = sorted(data.keys() - _POLICY_FIELDS) if isinstance(data, dict) else []
-                raise ValueError(f"unsupported policy field for scan: {', '.join(extra) or 'not an object'}")
-        names = list(data.get("dlp_presets", [])) + [p for p in presets if p not in data.get("dlp_presets", [])]
-        if not names and policy is None:
-            raise ValueError("choose at least one --preset or a --policy file")
-        patterns = data.get("dlp_patterns", [])
-        proximity = data.get("dlp_proximity", [])
-        if not isinstance(patterns, list) or not all(isinstance(p, str) for p in patterns):
-            raise ValueError("dlp_patterns must be a list of strings")
-        if not isinstance(proximity, list) or not all(
-            isinstance(r, list) and len(r) == 3 and isinstance(r[0], str) and isinstance(r[1], str)
-            and type(r[2]) is int and r[2] >= 0 for r in proximity
-        ):
-            raise ValueError("dlp_proximity must be a list of [word, word, gap]")
-        luhn = data.get("dlp_luhn", [])
-        if not isinstance(luhn, list) or any(type(i) is not int or not 0 <= i < len(patterns) for i in luhn):
-            raise ValueError("expected zero-based regex indices for dlp_luhn")
-        patterns, luhn, self.names = expand_presets(names, patterns, luhn)
-        self.names += [f"proximity/{i}" for i in range(len(proximity))]
-        self.scanner = None
-        if patterns or proximity:
-            self.scanner = Scanner(patterns, [tuple(r) for r in proximity], luhn=luhn)
-        self.code = None
-        files = data.get("dlp_code_files")
-        if files is not None:
-            if not isinstance(files, list) or not files or not all(isinstance(f, str) for f in files):
-                raise ValueError("dlp_code_files must be a non-empty list of paths")
-            sources = [Path(f).read_bytes() for f in files]
-            self.code = CodeIndex(sources, width=data.get("dlp_code_width", 64))
-            self.code_names = [f"code/{Path(f).name}" for f in files]
-        if self.scanner is None and self.code is None:
-            raise ValueError("the policy has no rules")
-
-    def findings(self, data):
-        """Yield (rule name, start, end). Later matches restart after the previous one."""
-        found = 0
-        offset = 0
-        while self.scanner is not None and offset < len(data) and found < _MAX_FINDINGS:
-            hit = self.scanner.scan_chunks([data[offset:]])
-            if hit is None:
-                break
-            rule, start, end = hit
-            yield self.names[rule], offset + start, offset + end
-            found += 1
-            offset += max(end, start + 1)
-        if self.code is not None:
-            hit = self.code.scan_chunks([data])
-            if hit is not None:
-                rule, start, end = hit
-                yield self.code_names[rule], start, end
+def _rules(presets, policy):
+    settings = read_policy(policy) if policy is not None else {}
+    if not presets and policy is None:
+        raise ValueError("choose at least one --preset or a --policy file")
+    configured = settings.get("dlp_presets", [])
+    if presets:
+        if not isinstance(configured, list):
+            raise ValueError("dlp_presets must be a list of distinct preset names")
+        settings["dlp_presets"] = configured + [p for p in dict.fromkeys(presets) if p not in configured]
+    return NamedRules(settings)
 
 
 def _position(data, offset):
@@ -112,7 +57,7 @@ def _paths(args):
 
 def _scan(args, out, err):
     try:
-        rules = _Rules(args.preset, args.policy)
+        rules = _rules(args.preset, args.policy)
     except (ValueError, OSError, TypeError) as exc:
         print(f"stream-dlp: {exc}", file=err)
         return 2

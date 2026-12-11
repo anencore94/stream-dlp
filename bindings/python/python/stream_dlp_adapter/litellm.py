@@ -93,3 +93,92 @@ class StreamDlp(CustomGuardrail):
                 guardrail_name=self.guardrail_name, message="Request matched DLP policy", blocked_content=True
             )
         return data
+
+
+class StreamDlpGuardrail(CustomGuardrail):
+    """Block or mask matches on every route LiteLLM translates for guardrails.
+
+    LiteLLM extracts request and response text from Chat Completions,
+    Anthropic Messages, Responses and streamed replies, then calls
+    ``apply_guardrail``. Use ``StreamDlp`` instead when a Chat agent transcript
+    must be rejected for unsupported fields or checked across turns.
+
+    Settings: ``dlp_presets``, ``dlp_patterns``, ``dlp_proximity``, ``dlp_luhn``,
+    ``dlp_code_files`` and ``dlp_code_width``, or ``dlp_policy_file`` alone.
+    ``dlp_action`` is ``"block"`` (default) or ``"mask"``. Masking replaces each
+    request match with ``[REDACTED:<rule>]``. Responses, code references and
+    tool-call arguments are always blocked: LiteLLM drops rewrites of a
+    streamed reply, so masking a response could release the original text.
+
+    Streams are withheld until the end-of-stream verdict by default
+    (``streaming_buffer_until_moderated``). A guardrail that released chunks
+    first would send a value split across chunks before it could judge it.
+    """
+
+    streaming_buffer_until_moderated = True
+    streaming_hold_tool_calls = True
+
+    def __init__(self, **kwargs):
+        from .findings import NamedRules, read_policy
+
+        settings = {name: kwargs.pop(name) for name in list(kwargs) if name.startswith("dlp_")}
+        action = settings.pop("dlp_action", "block")
+        if action not in ("block", "mask"):
+            raise ValueError("dlp_action must be 'block' or 'mask'")
+        if "dlp_policy_file" in settings:
+            path = settings.pop("dlp_policy_file")
+            if settings:
+                raise ValueError("use dlp_policy_file alone or use inline rules")
+            if not isinstance(path, str) or not Path(path).is_absolute():
+                raise ValueError("dlp_policy_file must be an absolute path")
+            settings = read_policy(path)
+        super().__init__(**kwargs)
+        self.rules = NamedRules(settings)
+        self.action = action
+
+    @classmethod
+    def get_supported_event_hooks(cls):
+        from litellm.types.guardrails import GuardrailEventHooks
+
+        return [GuardrailEventHooks.pre_call, GuardrailEventHooks.during_call, GuardrailEventHooks.post_call]
+
+    def _deny(self, input_type, rule):
+        side = "Request" if input_type == "request" else "Response"
+        raise GuardrailRaisedException(
+            guardrail_name=self.guardrail_name, message=f"{side} matched DLP policy ({rule})",
+            blocked_content=True,
+        )
+
+    async def apply_guardrail(self, inputs, request_data, input_type, logging_obj=None):
+        texts = inputs.get("texts") or []
+        out = []
+        for text in texts:
+            if not isinstance(text, str):
+                raise GuardrailRaisedException(guardrail_name=self.guardrail_name, message="Unsupported DLP input")
+            if self.action == "mask" and input_type == "request":
+                masked, rules = self.rules.mask(text)
+                code = [r for r in rules if r.startswith("code/")]
+                if code:
+                    self._deny(input_type, code[0])
+                out.append(masked)
+                continue
+            hit = self.rules.first(text.encode("utf-8", errors="surrogatepass"))
+            if hit is not None:
+                self._deny(input_type, hit[0])
+            out.append(text)
+        for call in inputs.get("tool_calls") or []:
+            function = call.get("function") if isinstance(call, dict) else getattr(call, "function", None)
+            for part in (_field(function, "name"), _field(function, "arguments")):
+                if isinstance(part, str):
+                    hit = self.rules.first(part.encode("utf-8", errors="surrogatepass"))
+                    if hit is not None:
+                        self._deny(input_type, hit[0])
+        if texts:
+            inputs["texts"] = out
+        return inputs
+
+
+def _field(value, name):
+    if isinstance(value, dict):
+        return value.get(name)
+    return getattr(value, name, None)

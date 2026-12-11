@@ -12,6 +12,7 @@ license = "MIT"
 license-files = ["licenses/LICENSE", "licenses/THIRD-PARTY-NOTICES.txt", "licenses/RUST-STANDARD-LIBRARY-COPYRIGHT.html"]
 
 [project.scripts]
+stream-dlp = "stream_dlp_adapter.cli:main"
 stream-dlp-tool-hook = "stream_dlp_adapter.tool_hook:main"
 stream-dlp-gateway = "stream_dlp_adapter.gateway:main"
 

@@ -15,6 +15,7 @@ const MAX_FIELD: usize = 16 * 1024 * 1024;
 #[serde(deny_unknown_fields, default)]
 struct Config {
     dlp_patterns: Vec<String>,
+    dlp_presets: Vec<String>,
     dlp_proximity: Vec<(String, String, usize)>,
     dlp_luhn: Vec<usize>,
     dlp_code_sources: Vec<String>,
@@ -31,7 +32,16 @@ struct Rules {
 impl Rules {
     fn compile(bytes: &[u8]) -> Option<Self> {
         let config: Config = serde_json::from_slice(bytes).ok()?;
-        let patterns: Vec<_> = config.dlp_patterns.iter().map(String::as_str).collect();
+        let names: Vec<_> = config.dlp_presets.iter().map(String::as_str).collect();
+        let own: Vec<_> = config.dlp_patterns.iter().map(String::as_str).collect();
+        // Operator patterns keep their indices, so dlp_luhn still refers to them.
+        let expanded = stream_dlp::presets::expand(&names, &own).ok()?;
+        let patterns = expanded.patterns();
+        let mut luhn = config.dlp_luhn.clone();
+        if luhn.iter().any(|&i| i >= own.len()) {
+            return None;
+        }
+        luhn.extend_from_slice(&expanded.luhn);
         let pairs: Vec<_> = config
             .dlp_proximity
             .iter()
@@ -49,8 +59,7 @@ impl Rules {
         {
             return None;
         }
-        let patterns =
-            Arc::new(Policy::compile_with_luhn(&patterns, &pairs, &config.dlp_luhn).ok()?);
+        let patterns = Arc::new(Policy::compile_with_luhn(&patterns, &pairs, &luhn).ok()?);
         let exact = if sources.is_empty() {
             None
         } else {

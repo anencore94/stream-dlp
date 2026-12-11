@@ -235,6 +235,20 @@ fn normalize_for_match(py: Python<'_>, text: &str) -> String {
     py.detach(|| stream_dlp::normalize_for_match(text))
 }
 
+/// Names of the built-in rule packs.
+#[pyfunction]
+fn preset_names() -> Vec<&'static str> {
+    stream_dlp::presets::NAMES.to_vec()
+}
+
+/// Rules in a built-in pack as `(name, pattern, luhn)` tuples.
+#[pyfunction]
+fn preset_rules(name: &str) -> PyResult<Vec<(&'static str, &'static str, bool)>> {
+    stream_dlp::presets::rules(name)
+        .map(|rules| rules.iter().map(|r| (r.name, r.pattern, r.luhn)).collect())
+        .ok_or_else(|| PyValueError::new_err("unknown preset name"))
+}
+
 /// Ordered keys and values, or None when the full Python JSON decoder is needed.
 #[pyfunction]
 fn _tool_string_fields<'a>(
@@ -248,6 +262,8 @@ fn _tool_string_fields<'a>(
 fn stream_dlp_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(normalize_for_match, module)?)?;
     module.add_function(wrap_pyfunction!(_tool_string_fields, module)?)?;
+    module.add_function(wrap_pyfunction!(preset_names, module)?)?;
+    module.add_function(wrap_pyfunction!(preset_rules, module)?)?;
     module.add_class::<Scanner>()?;
     module.add_class::<TurnScan>()?;
     module.add_class::<CodeIndex>()?;

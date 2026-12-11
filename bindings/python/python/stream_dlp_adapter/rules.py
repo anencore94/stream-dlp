@@ -2,13 +2,13 @@
 
 from pathlib import Path
 
-from stream_dlp_native import CodeIndex, RenameIndex, Scanner
+from stream_dlp_native import CodeIndex, RenameIndex, Scanner, preset_names, preset_rules
 
 from ._chat_policy import DEFAULT_PATTERNS, DEFAULT_PROXIMITY
 from .agent import AgentPolicy, _load_json
 from .sessions import SignalPolicy
 
-_FIELDS = {"dlp_patterns", "dlp_proximity", "dlp_code_files", "dlp_code_width", "dlp_normalize",
+_FIELDS = {"dlp_patterns", "dlp_presets", "dlp_proximity", "dlp_code_files", "dlp_code_width", "dlp_normalize",
            "dlp_cross_turn", "dlp_luhn", "dlp_rename_tokens", "dlp_signals"}
 
 
@@ -101,13 +101,19 @@ def _compile_rules(params):
             raise ValueError("code references require dlp_agent_mode")
         code_index, rename_index = _load_code_index(
             params.get("dlp_code_files"), params.get("dlp_code_width", 64), tokens)
+    presets = params.get("dlp_presets", [])
+    if (not isinstance(presets, list) or any(not isinstance(n, str) for n in presets)
+            or len(set(presets)) != len(presets)):
+        raise ValueError("dlp_presets must be a list of distinct preset names")
     patterns = params.get("dlp_patterns")
     proximity = params.get("dlp_proximity")
-    patterns = DEFAULT_PATTERNS if patterns is None else patterns
-    proximity = DEFAULT_PROXIMITY if proximity is None else proximity
+    # The synthetic demo rules only apply when no rule source is configured.
+    patterns = (() if presets else DEFAULT_PATTERNS) if patterns is None else patterns
+    proximity = (() if presets else DEFAULT_PROXIMITY) if proximity is None else proximity
     indices = params.get("dlp_luhn", [])
     if not isinstance(indices, list) or any(type(i) is not int or not 0 <= i < len(patterns) for i in indices):
         raise ValueError("expected zero-based regex indices for dlp_luhn")
+    patterns, indices, _ = expand_presets(presets, patterns, indices)
     if not patterns and not proximity and code_index is None and signal_policy is None:
         raise ValueError("at least one DLP rule is required")
     scanner = Scanner(patterns, [tuple(rule) for rule in proximity], luhn=indices)
@@ -115,3 +121,23 @@ def _compile_rules(params):
         return scanner
     return AgentPolicy(scanner, code_index=code_index, rename_index=rename_index,
                        normalize=normalize, cross_turn=cross_turn, signal_policy=signal_policy)
+
+
+def expand_presets(presets, patterns, luhn=()):
+    """Return operator patterns followed by preset rules, Luhn indices and a report name per regex.
+
+    Operator patterns keep their indices and win ties at the same offset.
+    """
+    patterns = list(patterns)
+    luhn = list(luhn)
+    names = [f"pattern/{i}" for i in range(len(patterns))]
+    known = set(preset_names())
+    for preset in presets:
+        if preset not in known:
+            raise ValueError(f"unknown preset {preset!r}; choose from {sorted(known)}")
+        for name, pattern, checked in preset_rules(preset):
+            if checked:
+                luhn.append(len(patterns))
+            patterns.append(pattern)
+            names.append(f"{preset}/{name}")
+    return patterns, luhn, names

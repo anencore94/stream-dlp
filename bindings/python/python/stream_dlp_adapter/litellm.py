@@ -45,6 +45,12 @@ def load_litellm_scanner(path, *, guardrail_name="stream-dlp") -> Scanner | Agen
         raise ValueError("the selected guardrail must enable pre_call and set default_on to true")
     patterns = params.get("dlp_patterns")
     proximity = params.get("dlp_proximity")
+    presets = params.get("dlp_presets")
+    if presets is not None and (
+        not isinstance(presets, list)
+        or any(not isinstance(p, str) or p.startswith("os.environ/") for p in presets)
+    ):
+        raise ValueError("dlp_presets must be a list of literal preset names")
     # LiteLLM can resolve settings through a secret manager at startup. An
     # independently started ingress can share the exact policy only from literals.
     if patterns is not None and (

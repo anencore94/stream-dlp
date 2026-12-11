@@ -58,7 +58,7 @@ const FRAGMENTS: &[&[u8]] = &[
     b"DEMO-123456",
     b"account transfer",
     b"transfer, account",
-    b"AKIAQ7ZK3M2PLX4WN8RT",
+    concat!("AKIA", "Q7ZK3M2PLX4WN8RT").as_bytes(),
     b"A1234",
     b"A9",
     b"010-1234-5678",

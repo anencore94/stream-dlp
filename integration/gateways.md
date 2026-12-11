@@ -9,7 +9,7 @@ A coding agent reads a file, receives a tool result and sends a transcript to th
 | [LiteLLM front proxy](#start-the-front-proxy) | You need a restricted client route and want to reject ambiguous JSON before LiteLLM parses it. | Before LiteLLM. Keep the hook for any later edits. |
 | [Bifrost front proxy](#start-the-front-proxy) | You run the standard Bifrost HTTP binary and want to keep it unchanged. | Before Bifrost. Review any later plugins, context injection and routing separately. |
 
-The Python examples use development build `0.2.0.dev7`. Run commands from the repository root in an activated Python 3.10+ virtual environment with Rust installed, or replace the source path with a matching development wheel and extra. The public 0.1.3 package only supports the [earlier plain-text hook](README.md).
+The Python examples use version `0.2.0`. Run commands from the repository root in an activated Python 3.10+ virtual environment with Rust installed, or replace the source path with the matching published wheel and extra. The public 0.1.3 package only supports the [earlier plain-text hook](README.md).
 
 For Bifrost, pass either a [WASM engine](../docs/go-wasm.md) or a [native Rust engine](../docs/go-native.md#use-in-an-agent-or-gateway) to the same Go plugin. Set the constructor at startup and fail closed if it returns an error. The plugin automatically uses [direct field inspection](../docs/go-sdk.md) on supported Chat requests.
 
@@ -24,7 +24,7 @@ The supplied [gateway-policy.json](gateway-policy.json) is a synthetic test poli
 }
 ```
 
-The [precision guide](../docs/precision.md) includes a complete JSON example for selected Luhn checks, renamed source and signal groups. The same file is accepted by the standalone gateway and LiteLLM hook.
+Add `"dlp_presets": ["secrets", "pii-kr"]` to include the [built-in rules](../docs/presets.md) after your own patterns. The [precision guide](../docs/precision.md) includes a complete JSON example for selected Luhn checks, renamed source and signal groups. The same file is accepted by the standalone gateway and LiteLLM hook.
 
 The policy is always in agent mode. For Chat only, [cross-turn checks](turns.md) can combine user and tool messages in the submitted transcript with `dlp_cross_turn: true`. Omitted families are disabled. You can add `"dlp_code_files": ["/srv/policy/protected.py"]` and `"dlp_code_width": 64` to index distinctive source windows locally. The index accepts at most 1 MiB of reference input and widths of 32–1024 non-whitespace bytes. Empty policies, unknown or duplicate keys, unsupported rules and unreadable files stop initialization. Restart all instances to change policy. Do not distribute protected source files to the agent.
 
@@ -49,6 +49,31 @@ guardrails:
 ```
 
 Restart the gateway. Run the allow and deny checks below against its normal base URL and a scoped LiteLLM key. Check startup logs and provider counts. Some LiteLLM configurations can skip a guardrail that failed to load. This hook only accepts the `acompletion` call type. Isolate unrelated APIs from this configuration. The hook sees the parsed object, so duplicate outer keys discarded by a previous parser are invisible. [Live callback scenarios](test_agent_wire.py) cover a trusted callback adding blocked text.
+
+## LiteLLM on every route
+
+`StreamDlpGuardrail` implements LiteLLM's unified `apply_guardrail` interface. LiteLLM extracts the text and tool calls from Chat Completions, Anthropic Messages (`/v1/messages`) and Responses requests and replies, including streamed replies, and the guardrail checks them with the same named rules. Use it when clients reach LiteLLM through more than one API. Keep `StreamDlp` when a Chat agent transcript must be rejected for unsupported fields or checked across turns.
+
+```yaml
+guardrails:
+  - guardrail_name: stream-dlp
+    litellm_params:
+      guardrail: stream_dlp_adapter.litellm.StreamDlpGuardrail
+      mode: [pre_call, post_call]
+      default_on: true
+      dlp_presets: [secrets, pii-kr]
+      dlp_patterns: ['\bPROJECT-ORION\b']
+      # dlp_action: mask   # redact request matches instead of rejecting them
+```
+
+| Behavior | Detail |
+| --- | --- |
+| Denial | HTTP 400 with `Request matched DLP policy (<rule>)` or `Response matched DLP policy (<rule>)`. The rule name is reported; matched bytes are not. |
+| Streams | Chunks are withheld until the end-of-stream verdict (`streaming_buffer_until_moderated: true`). Releasing chunks first would send a value split across two chunks before it could be judged. Set it to `false` in `guardrail_config` only if partial release is acceptable. |
+| `dlp_action: mask` | Request matches become `[REDACTED:<rule>]` and the request continues. Replies, code-reference matches and tool-call arguments are still blocked, because LiteLLM drops rewrites of streamed text. |
+| Logging | LiteLLM records the guardrail verdict in its standard guardrail logging, so spend logs and callbacks show `allow`, `mask` or the denial. |
+
+[Live proxy tests](test_litellm_unified.py) start LiteLLM 1.113.0 against a mock provider. They check that a denied request makes zero provider calls on all three routes, that a reply containing a card number does not reach the client, that a key split across two streamed chunks is never released and that a masked request reaches the provider without the key.
 
 ## Start the front proxy
 

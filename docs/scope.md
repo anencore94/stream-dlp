@@ -34,6 +34,7 @@ The [reproducible comparison](../benchmarks/peers/README.md) measures selected s
 
 ## What a rule can miss
 
+- [Built-in presets](presets.md) recognize specific vendor key formats and Korean personal data formats. Unknown formats, generic passwords and high-entropy strings without a prefix are not covered.
 - Regexes require bounded width. Limits include 128 rules, 1,024 matched bytes and ASCII word boundaries. Keyword distance counts bytes. There is no universal language-aware tokenizer.
 - The source index removes ASCII whitespace, then compares contiguous windows. Whitespace inside strings also disappears. Short excerpts, substitutions, renames and alternate encodings can evade a match. Boilerplate can trigger one. Choose distinctive references and test near misses.
 - Agent mode examines text messages, function definitions, names, call IDs, arguments and text results. JSON traversal checks each key, string and decoded number separately. Numbers use the Python value's string representation, which may differ from the input token. Numeric generation controls are separate from tool data. Arbitrary nested encodings and binary uploads are outside this guarantee. Fields are independent by default. [Optional history checks](../integration/turns.md) combine selected fields or host-supplied turns.

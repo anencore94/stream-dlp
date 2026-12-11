@@ -17,7 +17,7 @@
 //! let rules = presets::expand(&["secrets"], &[])?;
 //! let policy = Policy::compile_with_luhn(&rules.patterns(), &[], &rules.luhn)?;
 //! let mut scan = policy.scan();
-//! scan.push(b"key=AKIAABCDEFGHIJKLMNOP");
+//! scan.push(concat!("key=AKIA", "ABCDEFGHIJKLMNOP").as_bytes());
 //! let hit = scan.finish().unwrap();
 //! assert_eq!(rules.names[hit.rule], "secrets/aws-access-key-id");
 //! # Ok::<(), stream_dlp::PolicyError>(())

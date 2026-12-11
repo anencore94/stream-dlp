@@ -1,0 +1,57 @@
+# Built-in rule presets
+
+A team installs Stream DLP and wants it to stop an agent from sending a cloud key or a customer's resident registration number before anyone writes a regex. Presets are named rule packs compiled by the Rust core. Every binding, the LiteLLM guardrails, the standalone gateway, the Go engines and the `stream-dlp` CLI load the same rules.
+
+```sh
+stream-dlp presets --patterns          # list every rule and regex
+stream-dlp scan --preset secrets .     # scan a checkout before giving it to an agent
+```
+
+In a policy file or LiteLLM `litellm_params`, add the packs after your own rules:
+
+```json
+{
+  "dlp_patterns": ["\\bPROJECT-ORION\\b"],
+  "dlp_presets": ["secrets", "pii-kr"]
+}
+```
+
+Operator patterns keep their indices, so `dlp_luhn` still refers to them, and they win ties at the same offset. Configuring presets disables the synthetic `DEMO-` defaults. Reports name a preset rule `<preset>/<rule>` and an operator rule `pattern/<index>`.
+
+## `secrets`
+
+Each rule anchors on a vendor prefix and a fixed or bounded length. Prefixes are case-sensitive.
+
+| Rule | Format |
+| --- | --- |
+| `aws-access-key-id` | `AKIA`, `ASIA`, `ABIA` or `ACCA` and 16 upper-case letters or digits |
+| `github-token` | `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_` and at least 36 characters |
+| `github-fine-grained-token` | `github_pat_` and 82 characters |
+| `gitlab-token` | `glpat-` and 20 characters |
+| `slack-token` | `xoxa-`, `xoxb-`, `xoxp-`, `xoxo-`, `xoxs-` or `xoxr-` tokens |
+| `slack-webhook` | `https://hooks.slack.com/services/T…/B…/…` |
+| `openai-api-key` | `sk-proj-`, `sk-svcacct-`, `sk-admin-` or the legacy `T3BlbkFJ` layout |
+| `anthropic-api-key` | `sk-ant-api…-` or `sk-ant-admin…-` and 80–120 characters |
+| `google-api-key` | `AIza` and 35 characters |
+| `stripe-secret-key` | `sk_live_` or `rk_live_` (test keys are ignored) |
+| `huggingface-token` | `hf_` and 34 letters |
+| `npm-token` | `npm_` and 36 characters |
+| `private-key` | A PEM or OpenSSH `BEGIN … PRIVATE KEY` header |
+| `jwt` | Three base64url segments whose first two start with `eyJ` |
+
+## `pii-kr`
+
+| Rule | Format |
+| --- | --- |
+| `resident-registration-number` | `YYMMDD-NNNNNNN` or 13 digits with a valid month, day and gender digit 1–8 |
+| `mobile-phone` | `010`, `011`, `016`, `017`, `018` or `019` numbers with optional spaces or hyphens |
+| `driver-licence` | `RR-NN-NNNNNN-NN` with a region code from 11 to 28 |
+| `payment-card` | 13–19 digits with optional spaces or hyphens and a valid Luhn checksum |
+
+Resident registration numbers issued since October 2020 have no checksum, so the rule checks only the date and gender digit.
+
+## Precision and limits
+
+The [labeled tests](../tests/presets.rs) check every rule in context and at every split point, and they check near misses that must stay clean: lower-case prefixes, wrong lengths, Stripe test keys, public key headers, an invalid Luhn sum, month 13, day 32, landlines, versions and timestamps. The [randomized properties](../tests/properties.rs) compare the presets in the combined matcher with the per-rule reference matcher and with chunked input.
+
+Presets are not a complete secret scanner. A vendor can change a format. Generic passwords, connection strings, high-entropy strings without a prefix and bank account numbers are not covered. Replay representative traffic and measure both false alarms and misses before you enforce a preset. Add your own `dlp_patterns` for internal identifiers.

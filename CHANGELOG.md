@@ -1,0 +1,44 @@
+# Changelog
+
+Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor release may change public APIs; each change is listed here. Python and Rust share a version from 0.2.0.
+
+## 0.2.0 — unreleased
+
+The first release for coding agents and multi-protocol gateways. 0.1.x covered single-field scans and the LiteLLM Chat pre-call hook.
+
+### Added
+
+- **Built-in presets.** `secrets` (14 vendor-prefixed keys, tokens, private key headers and JWTs) and `pii-kr` (resident registration, mobile, driver licence and Luhn-checked card numbers) in the Rust core as `stream_dlp::presets`. Policies select them with `dlp_presets` in Python, LiteLLM, the standalone gateway, the tool hook and the Go and JavaScript engines. See [docs/presets.md](docs/presets.md).
+- **`stream-dlp` command.** `stream-dlp scan` checks files, directories or standard input and reports rule, line, column and byte range without printing the matched bytes. `stream-dlp presets` lists the rules. Exit status 1 means findings.
+- **`StreamDlpGuardrail` for LiteLLM.** Implements the unified `apply_guardrail` interface, so requests and replies are checked on Chat Completions, Anthropic Messages and Responses, including streams. Streams are withheld until the verdict. `dlp_action: mask` redacts request matches.
+- **Coding agent protection.** `AgentPolicy` checks tool arguments before dispatch and tool results before they enter model context. `CodeIndex` finds whitespace-insensitive excerpts of protected source; `RenameIndex` finds consistently renamed excerpts.
+- **Tool hooks** for Claude Code, Codex CLI and Pi (`stream-dlp-tool-hook`).
+- **Cross-turn checks** with bounded history and signal groups.
+- **Precision controls**: opt-in Luhn validation (`dlp_luhn`), normalization and signal combinations.
+- **Gateways and protocols**: the `stream-dlp-gateway` front proxy for LiteLLM and Bifrost, Responses and Anthropic Messages routes, an optional Chat output guard and private Python and Rust hooks.
+- **Go and JavaScript**: an embedded WebAssembly engine and an opt-in native cgo backend, with Bifrost and kagent integrations, an MCP guard and an Agent Substrate Envoy header processor.
+- **Verification**: labeled preset tests, randomized properties comparing the fast matchers with the reference matcher and chunked with whole input, two cargo-fuzz targets in CI and live LiteLLM proxy tests for all three routes.
+- [SECURITY.md](SECURITY.md) and a [threat model](docs/threat-model.md).
+
+### Changed
+
+- Configuring `dlp_presets` disables the synthetic `DEMO-` default rules that apply when no rules are given.
+- The Rust crate and the Python package both use version `0.2.0`.
+
+### Limitations
+
+- Presets are format rules, not a complete secret scanner. Measure false alarms and misses on representative traffic before enforcing them.
+- `StreamDlpGuardrail` relies on LiteLLM's text extraction; content LiteLLM does not extract, such as images and files, is not checked.
+- Policies are compiled at startup. Restart the process to change rules.
+
+## 0.1.4rc1 — 2026-11-18
+
+- Inspect Chat Completions during upload with bounded spooling and release the request only after the final verdict. Shared LiteLLM policy for the ingress and the hook.
+
+## 0.1.3 — 2026-11-18
+
+- Incremental `push`/`finish` scans in Python, verified from PyPI wheels on macOS arm64 and Linux x86_64.
+
+## Rust 0.1.1, Python 0.1.2 — 2026-11-18
+
+- First release: Rust streaming scanner with bounded regexes and keyword proximity, and a LiteLLM Chat pre-call adapter. MIT license.

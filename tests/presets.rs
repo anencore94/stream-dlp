@@ -154,7 +154,7 @@ fn operator_patterns_come_first_and_presets_reject_bad_names() {
     assert_eq!(rules.luhn, vec![rules.sources.len() - 1]);
     let policy = Policy::compile_with_luhn(&rules.patterns(), &[], &rules.luhn).unwrap();
     let mut scan = policy.scan();
-    scan.push(b"DEMO-123456 AKIAQ7ZK3M2PLX4WN8RT");
+    scan.push(concat!("DEMO-123456 AKIA", "Q7ZK3M2PLX4WN8RT").as_bytes());
     assert_eq!(scan.finish().unwrap().rule, 0);
 
     assert!(presets::expand(&["nope"], &[]).is_err());

@@ -33,6 +33,7 @@ CLIENT = "test-front-client"
 PROTOCOL = {"python": "chat", "supervised": "chat", "front-chat": "chat",
             "front-responses": "responses", "front-rust": "anthropic"}
 SEED = 20261211
+FRONT_MAX_IN_FLIGHT = 32
 
 
 class Received:
@@ -133,7 +134,7 @@ def endpoint(route, mock_port, guarded, published):
             env.update(STREAM_DLP_CLIENT_TOKEN=CLIENT, STREAM_DLP_UPSTREAM_TOKEN=MASTER_KEY)
             cmd = [BIN / "stream-dlp-gateway", "--gateway", "litellm", "--protocol", PROTOCOL[route],
                    "--model", PROTOCOLS[PROTOCOL[route]][1], "--base-url", upstream, "--port", str(port),
-                   "--policy", str(POLICY)]
+                   "--policy", str(POLICY), "--max-in-flight", str(FRONT_MAX_IN_FLIGHT)]
             roots.append(stack.enter_context(service(cmd, env, port, directory / "front.log")))
             key = CLIENT
         yield f"http://127.0.0.1:{port}", key, roots
@@ -303,6 +304,7 @@ def run(args):
            "versions": builds, "python": platform.python_version(), "platform": platform.platform(),
            "commit": os.environ.get("GITHUB_SHA") or subprocess.check_output(
                ["git", "-C", ROOT, "rev-parse", "HEAD"], text=True).strip(),
+           "front_max_in_flight": FRONT_MAX_IN_FLIGHT if args.route.startswith("front-") else None,
            "runner_image": os.environ.get("ImageVersion"), "seed": SEED, "profile": args.profile,
            "policy": json.loads(POLICY.read_text()), "contract": {}, "measurements": []}
     rng = random.Random(SEED)

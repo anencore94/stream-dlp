@@ -8,6 +8,8 @@ on:
       - 'integration/gateway-policy.json'
       - 'integration/optional/bifrost_runtime.py'
       - 'integration/verify.py'
+      - 'integration/test_agent*.py'
+      - 'integration/test_chat_ingress.py'
       - 'src/**'
       - 'bindings/python/**'
       - 'Cargo.*'
@@ -79,5 +81,49 @@ jobs:
         with:
           name: litellm-${{ matrix.package }}-${{ matrix.route }}-${{ env.PROFILE }}
           path: dist/litellm-routes/
+          if-no-files-found: error
+          retention-days: 90
+
+  tool-arguments:
+    name: Profile and compare two installed LiteLLM hooks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      LITELLM_LOCAL_MODEL_COST_MAP: 'True'
+      LITELLM_TELEMETRY: 'False'
+      PROFILE: ${{ github.event_name == 'schedule' && 'full' || inputs.profile || 'smoke' }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: a28ae7583ea841e1fadea3ec5ee94bc38daff227
+          path: dist/reference-checkout
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Build two wheels and use one set of runtime dependencies
+        run: |
+          python -m pip install 'litellm[proxy]==1.115.0.dev1' 'litellm-proxy==1.115.0.dev1' \
+            'a2a-sdk==1.1.0' -r benchmarks/requirements.txt
+          python -m pip install --no-deps --target dist/before --config-settings=maturin.build-args=--locked \
+            ./dist/reference-checkout/bindings/python
+          python -m pip install --no-deps --target dist/after --config-settings=maturin.build-args=--locked \
+            ./bindings/python
+      - name: Check decisions and provider bytes, profile the decoder, and measure the hooks and HTTP
+        shell: bash
+        run: |
+          set -o pipefail
+          args=(--samples 16 --requests 8)
+          if [[ "$PROFILE" == full ]]; then args=(--samples 128 --requests 48); fi
+          python -I benchmarks/litellm/argument_cost.py --before dist/before --after dist/after \
+            --output dist/tool-argument-profile "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          python -m pip freeze > dist/tool-argument-profile/environment.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: tool-argument-comparison-${{ env.PROFILE }}
+          path: dist/tool-argument-profile/
           if-no-files-found: error
           retention-days: 90

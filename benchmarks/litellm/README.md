@@ -39,3 +39,25 @@ python -E -s benchmarks/litellm/hooks.py --package checkout --profile full \
 ```
 
 The other route names are `python`, `front-chat`, `front-responses` and `front-rust`. Use `--profile smoke` for a short run. The standalone Rust test requires the executable installed next to the Python interpreter by the litellm-proxy wheel.
+
+## Tool argument profiling
+
+The agent pre-call hook checks the function name, validates its arguments, then scans the original JSON text and each decoded key and value in order. A 1 MiB plain string in a function call used to spend most of its time in CPython's JSON decoder. The Python binding now recognizes objects with up to 16 unique string keys and string values in Rust. Unescaped spans borrow the input during parsing. Escaped strings use the same escape decoder as the streaming Chat parser. More than 32 escapes in a string, more members, nested values, duplicate decoded keys, malformed input and unpaired surrogates defer to the original validator. Matching, normalization and code or signal policies still use the same fields.
+
+The **Profile and compare two installed LiteLLM hooks** job builds baseline revision `a28ae7583ea841e1fadea3ec5ee94bc38daff227` and the tested revision in separate directories on the same runner. Both use Python 3.12, LiteLLM 1.115.0.dev1 and the same dependency installation. The comparison first runs the same live provider assertions and differential field-order tests against both builds. Two timed passes alternate the build order (before/after, after/before). Both builds use the same shuffled case order in each pass. Full runs take 128 measured calls per pass after eight warm-up calls per fixture. Timing covers successful and denied pre-call hooks, including UTF-8 conversion and the Rust matcher. Pure-hook values are absolute elapsed times on prebuilt requests. The async pass-through is a separate control.
+
+| Workload | Cases |
+| --- | --- |
+| Lightweight hook and request | Async pass-through, a model-name check, a 32 B message with the plain and agent hooks, and a 32 B string tool argument |
+| Input size and policy | 1 KiB, 64 KiB and 1 MiB arguments, a 1 MiB message and result, and one versus 64 rules on the same large argument |
+| Matching and validation | Early and late literal hits, a late escaped hit, ordinary escaped content, a newline-heavy value, nested and mixed JSON, a duplicate key, and 16 versus 17 members |
+| Live HTTP | Same Python proxy with each build. 32 B and 1 MiB tool arguments, clean and late escaped hits, one and eight concurrent clients, 48 measured requests per case per full pass |
+
+Each raw report contains the sample times, fixture digests, decisions, decoder and scan stage medians, and cProfile self-time. Stage microbenchmarks use prebuilt values and time separate operations. The HTTP rows additionally record throughput, process-tree CPU, sampled RSS and mock provider counts. Download the `tool-argument-comparison-full` artifact for the four raw reports and median comparison.
+
+To replay the comparison locally, install the common dependencies from the workflow into one CPython 3.12 environment. Build each revision with `python -m pip install --no-deps --config-settings=maturin.build-args=--locked --target DIRECTORY /path/to/checkout/bindings/python`. Run the following command with the two installed directories.
+
+```sh
+LITELLM_LOCAL_MODEL_COST_MAP=True python -I benchmarks/litellm/argument_cost.py \
+  --before dist/before --after dist/after --output dist/tool-argument-profile
+```

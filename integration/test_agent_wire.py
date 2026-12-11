@@ -135,6 +135,32 @@ class AgentWireTests(unittest.TestCase):
                 print(f"\n{mode}: final read_file match sent 0 connections and 0 body bytes. "
                       f"One-byte near miss delivered {received - before[1]} bytes.", flush=True)
 
+    def test_large_and_small_tool_arguments_reach_provider_only_on_allow(self):
+        self.mock.capture_limit = 2 << 20
+        self.addCleanup(delattr, self.mock, "capture_limit")
+        for size in (32, 1 << 20):
+            prefix = "x" * size + " "
+            for stream in (False, True):
+                for mark in ("WHEEL-123456", r"WHEEL-\u003123456", "WHEEL-12345X"):
+                    args = '{"path":"' + prefix + mark + '"}'
+                    data = json.loads(transcript(arguments=args))
+                    data["stream"] = stream
+                    raw = json.dumps(data).encode()
+                    cut = raw.index(mark[-5:].encode()) + 4
+                    before = self.mock.snapshot()
+                    status, reply = post(self.port, [raw[:cut], raw[cut:]], "baseline")
+                    with self.subTest(size=size, stream=stream, mark=mark):
+                        if mark.endswith("X"):
+                            self.assertEqual(status, 200, reply[:200])
+                            self.assertIn(b"[DONE]" if stream else b'"ok"', reply)
+                            count, nbytes = self.mock.snapshot()
+                            self.assertEqual(count, before[0] + 1)
+                            self.assertGreater(nbytes, before[1])
+                        else:
+                            self.assertEqual(status, 400, reply[:200])
+                            self.assertIn(b"Request matched DLP policy", reply)
+                            self.assertEqual(self.mock.snapshot(), before)
+
     def test_pre_call_rechecks_tool_result_after_downstream_rewrite(self):
         self.assert_denied([transcript(result="add test identifier")], "stream", downstream=True)
 

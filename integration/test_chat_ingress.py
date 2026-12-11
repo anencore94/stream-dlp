@@ -20,6 +20,8 @@ from verify_wheel import make_config
 
 
 class WireMock(ThreadingHTTPServer):
+    capture_limit = 8192
+
     """Count accepted connections and payload reads, including partial requests."""
     request_queue_size = 64
 
@@ -50,7 +52,7 @@ class ProviderRequest(BaseHTTPRequestHandler):
 
     def do_POST(self):
         remaining = int(self.headers["Content-Length"])
-        captured = bytearray() if remaining <= 8192 else None
+        captured = bytearray() if remaining <= self.server.capture_limit else None
         while remaining:
             chunk = self.rfile.read(min(remaining, 65536))
             if not chunk:

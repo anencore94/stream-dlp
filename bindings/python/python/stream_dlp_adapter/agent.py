@@ -4,6 +4,7 @@ import json
 import math
 
 from stream_dlp_native import normalize_for_match
+from stream_dlp_native.stream_dlp_native import _tool_string_fields
 
 from ._chat_policy import UNSUPPORTED_FIELDS
 from .sessions import SignalPolicy
@@ -87,6 +88,16 @@ def _call_fields(name, arguments):
     yield _identifier(name)
     if not isinstance(arguments, str):
         raise _UnsupportedInput("expected JSON text for function arguments")
+    if type(arguments) is str:
+        try:
+            fields = _tool_string_fields(arguments)
+        except UnicodeEncodeError:
+            # The reference decoder determines validation and first-hit ordering.
+            fields = None
+        if fields is not None:
+            yield arguments
+            yield from fields
+            return
     decoded = _load_json(arguments)
     if not isinstance(decoded, dict):
         raise _UnsupportedInput("expected a JSON object for function arguments")

@@ -1,10 +1,12 @@
 """A coding agent returns file contents to a model after a function call."""
 
 import copy
+import json
+import random
 import unittest
 
 from stream_dlp_adapter._chat_policy import inspect_messages
-from stream_dlp_adapter.agent import AgentPolicy, _load_json
+from stream_dlp_adapter.agent import AgentPolicy, _call_fields, _json_fields, _load_json
 from stream_dlp_native import CodeIndex, Scanner
 
 
@@ -37,6 +39,34 @@ class AgentPolicyTests(unittest.TestCase):
         self.data = transcript()
         self.call = self.data["messages"][2]["tool_calls"][0]
         self.result = self.data["messages"][-1]
+
+    def test_tool_arguments_match_ordered_reference_fields(self):
+        # Keep the pre-optimization adapter's validation and field order as the oracle.
+        def reference(text):
+            result = _load_json(text)
+            if not isinstance(result, dict):
+                raise ValueError("expected object")
+            return ["read_file", text, *_json_fields(result)]
+
+        def outcome(fn, text):
+            try:
+                return list(fn(text))
+            except ValueError:
+                return None
+
+        rng = random.Random(20261211)
+        atoms = ["", "a:b,c}", "한글🙂", "two words", "DEMO-123456", 'quoted"', "a\nb"]
+        corpus = ['{"a":"x","a":"y"}', r'{"a":"x","\u0061":"y"}', 'null', '[]', '{} []',
+                  '{"x":"y",}', '{"x":"ok", "z":Infinity}', '{"x":1e400}', '{"x": "a\ud800"}',
+                  '{"x":"\x1f"}', '{"x":' + '[' * 40 + ']' * 40 + '}']
+        for count in (0, 1, 2, 16, 17):
+            corpus.append(json.dumps({str(i): "x" for i in range(count)}))
+        for _ in range(400):
+            sample = {rng.choice(atoms): rng.choice(atoms + [12.5, True, None, [2, {}]]) for _ in range(5)}
+            corpus.append(json.dumps(sample, ensure_ascii=rng.choice([True, False])))
+        for text in corpus:
+            with self.subTest(text=repr(text)[:70]):
+                self.assertEqual(outcome(lambda t: _call_fields("read_file", t), text), outcome(reference, text))
 
     def test_round_trip_is_opt_in_and_preserves_input(self):
         original = copy.deepcopy(self.data)

@@ -1,4 +1,6 @@
 mod chat;
+mod json_escape;
+mod tool_arguments;
 
 use pyo3::{
     exceptions::{PyRuntimeError, PyValueError},
@@ -233,9 +235,19 @@ fn normalize_for_match(py: Python<'_>, text: &str) -> String {
     py.detach(|| stream_dlp::normalize_for_match(text))
 }
 
+/// Ordered keys and values, or None when the full Python JSON decoder is needed.
+#[pyfunction]
+fn _tool_string_fields<'a>(
+    py: Python<'_>,
+    text: &'a str,
+) -> Option<Vec<std::borrow::Cow<'a, str>>> {
+    py.detach(|| tool_arguments::fields(text))
+}
+
 #[pymodule]
 fn stream_dlp_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(normalize_for_match, module)?)?;
+    module.add_function(wrap_pyfunction!(_tool_string_fields, module)?)?;
     module.add_class::<Scanner>()?;
     module.add_class::<TurnScan>()?;
     module.add_class::<CodeIndex>()?;

@@ -108,7 +108,7 @@ def config(mock_port, guarded, published):
 
 
 @contextmanager
-def endpoint(route, mock_port, guarded, published):
+def endpoint(route, mock_port, guarded, published, *, installed=None):
     with TemporaryDirectory(prefix="stream-dlp-routes-") as tmp, ExitStack() as stack:
         directory = Path(tmp)
         port = free_port()
@@ -120,6 +120,8 @@ def endpoint(route, mock_port, guarded, published):
                     "LITELLM_TELEMETRY": "False", "DO_NOT_TRACK": "1",
                     "HTTP_PROXY": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9",
                     "NO_PROXY": "127.0.0.1,localhost"})
+        if installed is not None:
+            env["PYTHONPATH"] = str(installed.resolve())
         if native:
             env.update(LITELLM_CONFIG=str(path), HOST="127.0.0.1", PORT=str(port))
             cmd = [BIN / "litellm-gateway"]
@@ -203,7 +205,7 @@ def verify(client, target, mock, route, guarded, published):
     for field in ("text", "argument", "result"):
         for stream in (False, True):
             for deny in (False, True):
-                raw = payload(protocol, field, 1 << 20 if field == "result" else 1024, deny=deny, stream=stream)
+                raw = payload(protocol, field, 1 << 20 if field in ("argument", "result") else 1024, deny=deny, stream=stream)
                 before = mock.snapshot()
                 resp = post(client, target, protocol, raw)
                 after = mock.snapshot()

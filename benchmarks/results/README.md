@@ -10,6 +10,8 @@ The live worker used the local LiteLLM checkout at `675f6ce964`
 | [hook-ab.jsonl](hook-ab.jsonl) | One live LiteLLM worker, 6 fixtures, 100 matched rounds each, 15 warm-up rounds |
 | [load-ab.jsonl](load-ab.jsonl) | Closed-loop Rust and PyO3 with both engines, 9 fixtures, 3 repeats of 1 s each |
 
+The [paired Linux LiteLLM tool argument profile](litellm-tool-arguments/README.md) includes both installed builds, pure-hook costs across workloads, HTTP results and raw timing samples.
+
 ## Hook result
 
 The wall time starts inside the guardrail callback. Each incremental cost is the median of

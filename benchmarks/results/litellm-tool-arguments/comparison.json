@@ -1,0 +1,179 @@
+{
+  "baseline": "a28ae7583ea841e1fadea3ec5ee94bc38daff227",
+  "candidate": "8636f899f31e56f866ccaad4a3822bc8165d7fb9",
+  "rows_us": {
+    "async pass-through": {
+      "before": 0.127,
+      "after": 0.13
+    },
+    "16 string members": {
+      "before": 29.152,
+      "after": 22.851
+    },
+    "1 MiB free text": {
+      "before": 51.091499999999996,
+      "after": 54.2555
+    },
+    "64 KiB newline-heavy argument": {
+      "before": 169.039,
+      "after": 170.439
+    },
+    "17 string members": {
+      "before": 29.886000000000003,
+      "after": 30.699
+    },
+    "1 KiB tool argument": {
+      "before": 16.011499999999998,
+      "after": 12.438500000000001
+    },
+    "model-name check": {
+      "before": 0.159,
+      "after": 0.1625
+    },
+    "1 MiB tool argument": {
+      "before": 898.461,
+      "after": 276.1885
+    },
+    "1 MiB escaped late match": {
+      "before": 905.5070000000001,
+      "after": 366.16700000000003
+    },
+    "1 MiB literal late match": {
+      "before": 838.0285,
+      "after": 202.78449999999998
+    },
+    "small JSON with duplicate key": {
+      "before": 14.865,
+      "after": 14.887
+    },
+    "1 MiB nested argument": {
+      "before": 909.5654999999999,
+      "after": 916.2059999999999
+    },
+    "32 B free text, plain hook": {
+      "before": 1.507,
+      "after": 1.545
+    },
+    "64 KiB tool argument": {
+      "before": 65.219,
+      "after": 23.647
+    },
+    "1 MiB argument, 64 rules": {
+      "before": 1078.7804999999998,
+      "after": 462.5965
+    },
+    "1 MiB early match": {
+      "before": 814.392,
+      "after": 172.03500000000003
+    },
+    "small mixed JSON": {
+      "before": 19.069000000000003,
+      "after": 19.2565
+    },
+    "1 MiB tool result": {
+      "before": 74.62049999999999,
+      "after": 67.13499999999999
+    },
+    "32 B free text, agent hook": {
+      "before": 2.332,
+      "after": 2.342
+    },
+    "32 B tool argument": {
+      "before": 15.211,
+      "after": 12.224499999999999
+    },
+    "1 MiB escaped content": {
+      "before": 911.2265,
+      "after": 365.2245
+    }
+  },
+  "http": {
+    "32-1-allow": {
+      "before": {
+        "p50_ms": 14.691803,
+        "requests_s": 56.705582741350334
+      },
+      "after": {
+        "p50_ms": 15.6452895,
+        "requests_s": 54.527719590548216
+      }
+    },
+    "32-1-block": {
+      "before": {
+        "p50_ms": 6.222156999999999,
+        "requests_s": 156.7197787602512
+      },
+      "after": {
+        "p50_ms": 6.3584405,
+        "requests_s": 153.686536093449
+      }
+    },
+    "32-8-allow": {
+      "before": {
+        "p50_ms": 101.708703,
+        "requests_s": 39.72307286504642
+      },
+      "after": {
+        "p50_ms": 99.416595,
+        "requests_s": 37.750669919161126
+      }
+    },
+    "32-8-block": {
+      "before": {
+        "p50_ms": 48.840878000000004,
+        "requests_s": 163.18586957237733
+      },
+      "after": {
+        "p50_ms": 48.617849,
+        "requests_s": 163.15607950917607
+      }
+    },
+    "1048576-1-allow": {
+      "before": {
+        "p50_ms": 24.58733,
+        "requests_s": 40.509101081632195
+      },
+      "after": {
+        "p50_ms": 24.881121999999998,
+        "requests_s": 39.88278762793163
+      }
+    },
+    "1048576-1-block": {
+      "before": {
+        "p50_ms": 10.2638505,
+        "requests_s": 96.09658340870071
+      },
+      "after": {
+        "p50_ms": 9.729446,
+        "requests_s": 101.347058331903
+      }
+    },
+    "1048576-8-allow": {
+      "before": {
+        "p50_ms": 171.683718,
+        "requests_s": 42.52811541573399
+      },
+      "after": {
+        "p50_ms": 167.846713,
+        "requests_s": 43.060122546291716
+      }
+    },
+    "1048576-8-block": {
+      "before": {
+        "p50_ms": 76.966955,
+        "requests_s": 103.40976040650109
+      },
+      "after": {
+        "p50_ms": 74.75228050000001,
+        "requests_s": 105.35296505944633
+      }
+    }
+  },
+  "samples_per_arm": 256,
+  "python": "3.12.16",
+  "platform": "Linux-7.0.0-1018-aws-x86_64-with-glibc2.39",
+  "litellm": "1.115.0.dev1",
+  "runner_image": "20261129.29.1",
+  "order": "ABBA",
+  "seed": 20261211
+}

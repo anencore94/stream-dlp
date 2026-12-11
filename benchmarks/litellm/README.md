@@ -1,0 +1,41 @@
+# LiteLLM integration and recurring benchmarks
+
+An agent sends free text, calls a file tool or sends the result back to a model. These experiments exercise an installed Stream DLP package, a real LiteLLM gateway and a loopback HTTP provider. Each clean control must reach the provider exactly once. For a policy denial or unsupported input, the provider's connection, body byte and request counters must all stay unchanged. The wire tests run each fixture with ordinary and streamed responses, including an escaped identifier in a tool argument and a 1 MiB result with the identifier at the end.
+
+| Deployment | Package | Paired comparison |
+| --- | --- | --- |
+| Python Chat proxy | Public 0.1.3 and checkout, separate jobs | Same Python proxy with and without the pre-call hook. The public wheel rejects tool calls including clean ones. The checkout enables agent mode. |
+| Supervised Chat proxy | Public 0.1.3 and checkout, separate jobs | Same supervisor with and without the hook. Each Chat wire test checks the Python serving header. A separate probe uses the same clean Messages request and configures only the guardrail differently. The baseline must be served by Rust, the guarded probe by Python with a settings reason. The Chat-only hook rejects this Messages probe before provider dispatch. |
+| Front proxy before supervised Chat and Responses | Checkout | Direct to the supervisor versus the Stream DLP CLI in front of the same configuration. Direct control requests identify the upstream's Python route. The front proxy limits the response headers exposed to clients. |
+| Front proxy before standalone Rust Messages | Checkout | Rust gateway binary alone versus the Stream DLP CLI in front of the binary. Only the standalone gateway has the mock provider URL. It has no Python companion. The scanner in this deployment lives in the front proxy. |
+
+The pinned LiteLLM and litellm-proxy version is **1.115.0.dev1**. It includes a Rust gateway binary for the Ubuntu runner and a supervisor exposing route decisions. The experiment installs a2a-sdk 1.1.0 because this proxy imports its card resolver at startup. All provider credentials and payloads are synthetic.
+
+## When it runs
+
+The [GitHub Actions workflow](../../.github/workflows/litellm-routes.yml) runs smoke checks on relevant pull requests and pushes to main. Its full benchmark runs every Monday at **03:17 UTC**. From the Actions tab choose **LiteLLM routes and performance → Run workflow → full** to repeat it. Each job writes a summary, raw JSON samples and its installed Python package list. Artifacts are retained for 90 days.
+
+## Reading the results
+
+- **HTTP.** The full profile uses 1 KiB, 64 KiB and 1 MiB decoded fields at concurrency 1 and 8. Each arm warms up with one request per client, then times 96 non-streaming requests per case. The seeded arm order varies by case. The client reads the whole response. Each row records p50/p95/p99, requests/s, gateway process-tree CPU ms/request, sampled maximum summed RSS, and provider counts. Baseline, guarded, clean and matching inputs are labeled independently. A denied request avoids the provider work that the unguarded baseline performs. The smoke profile uses four samples per case at 1 KiB and one client.
+- **Pure hook.** In the Python jobs, a separate process calls the installed async pre-call hook on the prebuilt decoded Chat request and compares it to an async pass-through. The full run varies the field size and uses 1 or 64 regex rules, four warm-ups and 128 paired samples. This measures the callback body, including UTF-8 conversion, the PyO3 call and the Rust scan. It excludes proxy dispatch, HTTP, input construction and model inference.
+- **Resource attribution.** HTTP CPU and RSS include the selected LiteLLM process, its children and the front proxy where present. The mock and benchmark driver are outside this sum. RSS is sampled at the beginning, end and every 50 ms. Shared pages can appear in multiple processes. Short runs can report zero CPU at the OS counter resolution.
+- **Comparisons.** Use the same protocol, package version, route, field, decision, concurrency and profile. Keep clean tool refusals from the public package distinct from successful checkout calls. The artifact records the commit, runner image, Python and package versions. Shared runner timings are informational. Route, status and provider-count changes fail the job.
+
+## Reproduce locally
+
+Use a separate CPython 3.12 environment per package. Install from the repository root. For the published experiment replace the last argument with `'stream-dlp[litellm]==0.1.3'` and set `--package published`. Front-proxy cases require the checkout.
+
+```sh
+python -m pip install --config-settings=maturin.build-args=--locked \
+  'litellm[proxy]==1.115.0.dev1' 'litellm-proxy==1.115.0.dev1' \
+  'a2a-sdk==1.1.0' -r benchmarks/requirements.txt './bindings/python[litellm,gateway]'
+export LITELLM_LOCAL_MODEL_COST_MAP=True
+python -I benchmarks/litellm/routes.py --route supervised --package checkout \
+  --profile full --output dist/litellm-routes/http.json
+python -I benchmarks/litellm/summary.py dist/litellm-routes/http.json
+python -E -s benchmarks/litellm/hooks.py --package checkout --profile full \
+  --output dist/litellm-routes/hook.json
+```
+
+The other route names are `python`, `front-chat`, `front-responses` and `front-rust`. Use `--profile smoke` for a short run. The standalone Rust test requires the executable installed next to the Python interpreter by the litellm-proxy wheel.

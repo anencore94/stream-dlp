@@ -21,9 +21,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import uvicorn
-from stream_dlp_adapter.agent import AgentPolicy
-from stream_dlp_adapter.gateway import create_gateway
-from stream_dlp_native import Scanner
 
 HOST = "127.0.0.1"
 CHAT = "/v1/chat/completions"
@@ -271,6 +268,10 @@ def bifrost(binary, provider_port):
 
 
 def gateway(port, token, protocol, *, native_hook=None):
+    from stream_dlp_adapter.agent import AgentPolicy
+    from stream_dlp_adapter.gateway import create_gateway
+    from stream_dlp_native import Scanner
+
     policy = AgentPolicy(Scanner([r"\bDEMO-[0-9]{6}\b"], []))
     app = create_gateway(policy, gateway="bifrost", base_url=f"http://{HOST}:{port}",
                          model=PROTOCOLS[protocol][1], token=token, client_token=CLIENT_KEY, protocol=protocol,

@@ -1,0 +1,83 @@
+name: LiteLLM routes and performance
+on:
+  pull_request:
+    paths: &inputs
+      - '.github/workflows/litellm-routes.yml'
+      - 'benchmarks/litellm/**'
+      - 'benchmarks/requirements.txt'
+      - 'integration/gateway-policy.json'
+      - 'integration/optional/bifrost_runtime.py'
+      - 'integration/verify.py'
+      - 'src/**'
+      - 'bindings/python/**'
+      - 'Cargo.*'
+  push:
+    branches: [main]
+    paths: *inputs
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Benchmark profile
+        type: choice
+        options: [smoke, full]
+        default: full
+
+permissions:
+  contents: read
+
+jobs:
+  routes:
+    name: ${{ matrix.package }} / ${{ matrix.route }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [published, checkout]
+        route: [python, supervised, front-chat, front-responses, front-rust]
+        exclude:
+          - {package: published, route: front-rust}
+          - {package: published, route: front-chat}
+          - {package: published, route: front-responses}
+    env:
+      PROFILE: ${{ github.event_name == 'schedule' && 'full' || inputs.profile || 'smoke' }}
+      PACKAGE: ${{ matrix.package }}
+      ROUTE: ${{ matrix.route }}
+      LITELLM_LOCAL_MODEL_COST_MAP: 'True'
+      LITELLM_TELEMETRY: 'False'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Install the pinned gateways and selected scanner
+        shell: bash
+        run: |
+          spec='stream-dlp[litellm]==0.1.3'
+          if [[ "$PACKAGE" == checkout ]]; then spec='./bindings/python[litellm,gateway]'; fi
+          python -m pip install --config-settings=maturin.build-args=--locked \
+            "$spec" 'litellm[proxy]==1.115.0.dev1' 'litellm-proxy==1.115.0.dev1' \
+            'a2a-sdk==1.1.0' -r benchmarks/requirements.txt
+          python -m pip check
+          mkdir -p dist/litellm-routes
+          python -m pip freeze > dist/litellm-routes/environment.txt
+      - name: Verify routing and provider counts, then time real HTTP requests
+        run: |
+          python -I benchmarks/litellm/routes.py --package "$PACKAGE" --route "$ROUTE" \
+            --profile "$PROFILE" --output dist/litellm-routes/http.json
+          python -I benchmarks/litellm/summary.py dist/litellm-routes/http.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Compare the decoded pre-call hook with a no-op
+        if: matrix.route == 'python'
+        run: |
+          python -E -s benchmarks/litellm/hooks.py --package "$PACKAGE" --profile "$PROFILE" \
+            --output dist/litellm-routes/hook.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: litellm-${{ matrix.package }}-${{ matrix.route }}-${{ env.PROFILE }}
+          path: dist/litellm-routes/
+          if-no-files-found: error
+          retention-days: 90

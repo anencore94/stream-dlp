@@ -152,6 +152,8 @@ Install the LiteLLM extra into the proxy environment.
 python -m pip install 'stream-dlp[litellm]==0.1.3'
 ```
 
+[LiteLLM CI and weekly benchmarks](benchmarks/litellm/README.md) exercise the published and development hooks, supervised Python fallback and a front proxy before standalone Rust. Each run checks actual provider receipts and compares guarded and unguarded latency, throughput, CPU and memory.
+
 Configure `stream_dlp_adapter.litellm.StreamDlp` with `mode: pre_call` and `default_on: true`. The [Python package guide](bindings/python/README.md) includes a complete proxy configuration and a request to verify blocking.
 
 The [streaming ingress](integration/README.md#inspect-chat-completions-during-upload) decodes JSON message text inside the Rust binding as ASGI receives each chunk. It holds the request until the final verdict. The public PyPI version is 0.1.3. The 0.1.4rc1 candidate adds the ingress, optional limits for upload size and concurrency, and a shared policy file for the ingress and pre-call hook. See the [package guide](bindings/python/README.md) to start a gateway or [install and verify the candidate without a checkout](integration/README.md#verify-a-candidate-without-a-checkout).

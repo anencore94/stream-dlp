@@ -73,7 +73,9 @@ guardrails:
 | `dlp_action: mask` | Request matches become `[REDACTED:<rule>]` and the request continues. Replies, code-reference matches and tool-call arguments are still blocked, because LiteLLM drops rewrites of streamed text. |
 | Logging | LiteLLM records the guardrail verdict in its standard guardrail logging, so spend logs and callbacks show `allow`, `mask` or the denial. |
 
-[Live proxy tests](test_litellm_unified.py) start LiteLLM 1.113.0 against a mock provider. They check that a denied request makes zero provider calls on all three routes, that a reply containing a card number does not reach the client, that a key split across two streamed chunks is never released and that a masked request reaches the provider without the key.
+The [live proxy tests](test_litellm_unified.py) count accepted connections, body bytes and complete POSTs at a loopback provider. They check all three client routes, plus a Chat function call with a 1 MiB argument. For streamed replies the mock splits a synthetic protected value across two SSE events. The client checks the denial and both halves of the value. A clean control reconstructs the text from deltas and checks the terminal event for the client protocol.
+
+The installed-wheel scenarios run with LiteLLM 1.113.0. The checkout Python route job also runs this suite with the gateway benchmark's pinned version. Its `unified.json` artifact records the cost of `apply_guardrail` on extracted 32 B, 64 KiB and 1 MiB string arguments for permitted and denied calls. See the [workload](../benchmarks/litellm/unified.py).
 
 ## Start the front proxy
 

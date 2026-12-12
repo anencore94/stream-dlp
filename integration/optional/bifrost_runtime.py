@@ -74,8 +74,8 @@ def transcript(protocol, result="public README", *, escaped=False, stream=False)
 
 
 class Provider(ThreadingHTTPServer):
-    def __init__(self):
-        super().__init__((HOST, 0), ProviderRequest)
+    def __init__(self, handler=None):
+        super().__init__((HOST, 0), handler or ProviderRequest)
         self.connections = self.received = 0
         self.bodies = []
 
@@ -116,17 +116,9 @@ class ProviderRequest(BaseHTTPRequestHandler):
                 return self.send_error(403)
         elif self.path not in (CHAT, RESPONSES) or self.headers.get("Authorization") != "Bearer sk-test-mock":
             return self.send_error(403)
-        remaining = int(self.headers["Content-Length"])
-        data = bytearray()
-        while remaining:
-            chunk = self.rfile.read(min(remaining, 65536))
-            if not chunk:
-                return
-            self.server.received += len(chunk)
-            data.extend(chunk)
-            remaining -= len(chunk)
-        body = json.loads(data)
-        self.server.bodies.append((self.path, body))
+        body = self.read_body()
+        if body is None:
+            return
         if self.path == RESPONSES:
             return self.respond_responses(body.get("stream"))
         if self.path == MESSAGES:
@@ -142,6 +134,20 @@ class ProviderRequest(BaseHTTPRequestHandler):
         self.respond(json.dumps({**common, "object": "chat.completion", "choices": [
             {"index": 0, "message": message, "finish_reason": "stop"},
         ]}).encode())
+
+    def read_body(self):
+        remaining = int(self.headers["Content-Length"])
+        data = bytearray()
+        while remaining:
+            chunk = self.rfile.read(min(remaining, 65536))
+            if not chunk:
+                return
+            self.server.received += len(chunk)
+            data.extend(chunk)
+            remaining -= len(chunk)
+        body = json.loads(data)
+        self.server.bodies.append((self.path, body))
+        return body
 
     def events(self, *events):
         data = "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events)

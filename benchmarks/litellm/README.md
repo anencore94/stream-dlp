@@ -61,3 +61,6 @@ To replay the comparison locally, install the common dependencies from the workf
 LITELLM_LOCAL_MODEL_COST_MAP=True python -I benchmarks/litellm/argument_cost.py \
   --before dist/before --after dist/after --output dist/tool-argument-profile
 ```
+
+
+The checkout Python job also exercises the release's unified `StreamDlpGuardrail` against a live proxy. Its [callback benchmark](unified.py) times `apply_guardrail` directly on prebuilt tool calls with one regex. The JSON string length includes its key and delimiters. The `unified.json` artifact contains per-call samples in microseconds after eight warm-ups for each size and verdict. The [HTTP tests](../../integration/test_litellm_unified.py) exercise adapter extraction, SSE output and provider receipts.

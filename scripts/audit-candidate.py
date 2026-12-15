@@ -47,6 +47,10 @@ def check_archive(path, project):
         name = source.relative_to(BINDING / "python").as_posix()
         if entries[sources + name] != source.read_bytes():
             raise ValueError(f"packaged module differs from source: {name}")
+    for name in ("policy.json", "cases.jsonl", "pricing.txt"):
+        fixture = "stream_dlp_adapter/pilot/" + name
+        if entries[sources + fixture] != (BINDING / "python" / fixture).read_bytes():
+            raise ValueError(f"packaged example differs from source: {fixture}")
     forbidden = [str(ROOT).encode(), str(Path.home()).encode(), b"/Users/", b"/home/runner/", b"/var/folders/"]
     for name, data in entries.items():
         if any(part in data for part in forbidden):

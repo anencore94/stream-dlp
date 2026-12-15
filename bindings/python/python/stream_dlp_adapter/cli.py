@@ -1,5 +1,6 @@
-"""Scan files or standard input with built-in presets or a policy file.
+"""Inspect files and evaluate agent policies locally.
 
+    stream-dlp evaluate (--demo | --policy FILE CASES) [--json]
     stream-dlp presets [NAME]
     stream-dlp scan [--preset NAME]... [--policy FILE] [--json] [PATH ...]
 
@@ -121,7 +122,16 @@ def main(argv=None, out=None, err=None):
     presets = sub.add_parser("presets", help="list built-in rules")
     presets.add_argument("name", nargs="?")
     presets.add_argument("--patterns", action="store_true", help="also print each regex")
+    evaluate = sub.add_parser("evaluate", help="replay labeled agent calls, tool results and Chat requests")
+    source = evaluate.add_mutually_exclusive_group(required=True)
+    source.add_argument("--demo", action="store_true", help="use the bundled synthetic policy and cases")
+    source.add_argument("--policy", metavar="FILE", help="load a local agent policy")
+    evaluate.add_argument("cases", nargs="?", metavar="CASES", help="labeled JSONL file, or '-' for stdin")
+    evaluate.add_argument("--json", action="store_true", help="write one aggregate JSON report")
     args = parser.parse_args(argv)
+    if args.command == "evaluate":
+        from .evaluate import run
+        return run(args, out, err)
     if args.command == "scan":
         return _scan(args, out, err)
     return _presets(args, out, err)

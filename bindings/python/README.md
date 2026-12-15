@@ -1,14 +1,27 @@
 # Stream DLP
 
-Stream DLP checks AI agent tool arguments and results locally before they leave your runtime. It scans bytes for bounded regular expressions, nearby keywords and excerpts of protected source code. The optional LiteLLM adapter checks the assembled Chat Completions request. It requires CPython 3.10 or later. Wheels are available for macOS arm64 and Linux x86_64 with glibc. Building from source requires a compatible Rust toolchain. The macOS wheel targets Apple Silicon on macOS 11 or later. The Linux wheel targets x86_64 with glibc 2.17 or later.
+Stream DLP checks AI agent tool arguments and results locally before they leave your runtime. It scans bytes for bounded regular expressions, nearby keywords and excerpts of protected source code. The optional LiteLLM adapters cover strict Chat transcripts and unified Chat, Messages and Responses checks. It requires CPython 3.10 or later. Wheels are available for macOS arm64 and Linux x86_64 with glibc. Building from source requires a compatible Rust toolchain. The macOS wheel targets Apple Silicon on macOS 11 or later. The Linux wheel targets x86_64 with glibc 2.17 or later.
 
 ## Quickstart
 
+Place the 0.2.0 candidate wheel in `./wheels/`. From a source checkout, use `python -m pip install ./bindings/python` instead.
+
 ```sh
-pip install 'stream-dlp[litellm]'
+python -m pip install --no-index --find-links ./wheels 'stream-dlp==0.2.0'
+stream-dlp evaluate --demo
 stream-dlp scan --preset secrets --preset pii-kr .   # rule, line, column; never the value
 stream-dlp presets --patterns                         # list the built-in rules
 ```
+
+The demo runs eight synthetic agent cases on your machine, including a renamed pricing function and a payment-card near miss. To evaluate your own cases, save a policy and labeled JSON lines, then run the following commands in an empty working directory.
+
+```sh
+printf '%s\n' '{"dlp_patterns":["PROJECT-ORION"]}' > policy.json
+printf '%s\n' '{"expect":"block","result":"PROJECT-ORION"}' '{"expect":"allow","result":"public notes"}' > cases.jsonl
+stream-dlp evaluate --policy policy.json cases.jsonl --json
+```
+
+Each line has an `expect` value of `allow` or `block` and one of `result` (text), `tool` plus `arguments` (name and JSON string), or `chat` (Chat Completions object). The report shows counts, recall, false-positive rate and up to 20 mismatch line numbers. Exit codes are 0 for agreement, 1 for mismatches and 2 for input errors. The base install runs the evaluator offline. Install the `litellm` extra to run the proxy adapter.
 
 Use the same presets in code:
 

@@ -4,6 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "stream-dlp"
+authors = [{name = "Jaeyeon Kim"}]
 version = "0.2.0"
 description = "Local DLP for AI agent tool calls, tool results and protected code with Rust and Python"
 readme = "../python/README.md"

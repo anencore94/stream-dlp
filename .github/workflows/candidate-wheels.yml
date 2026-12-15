@@ -70,6 +70,7 @@ jobs:
           "$py" -I integration/test_chat_decoder.py -v
           "$py" -I integration/test_code.py -v
           "$py" -I integration/test_agent.py -v
+          "$py" -I integration/test_evaluate.py -v
           wheels=("$GITHUB_WORKSPACE"/dist/candidate/*.whl)
           "$py" -I -m pip install -q "${wheels[0]}[litellm,gateway]" 'litellm[proxy]==1.113.0'
           scripts/check-installed-scenarios.sh "$py"
@@ -107,6 +108,7 @@ jobs:
           "$py" -I "$GITHUB_WORKSPACE/integration/test_chat_decoder.py" -v
           "$py" -I "$GITHUB_WORKSPACE/integration/test_code.py" -v
           "$py" -I "$GITHUB_WORKSPACE/integration/test_agent.py" -v
+          "$py" -I "$GITHUB_WORKSPACE/integration/test_evaluate.py" -v
           "$py" -I "$GITHUB_WORKSPACE/integration/test_ingress_asgi.py" -v
       - name: Retain tested distributions
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -1,6 +1,8 @@
 # Stream DLP
 
-Stream DLP stops AI agents from sending secrets, personal data and protected source code to tools and models. It runs locally, gives a deterministic reason for every decision and never logs the matched bytes. One Rust engine backs the Python, Go and JavaScript bindings, the LiteLLM and Bifrost integrations, the Claude Code and Codex hooks and a command-line scanner, so a policy behaves the same at every boundary.
+Stream DLP checks what a coding agent sends to tools and what tool results enter model context. A file reader can return a private pricing function with renamed variables. Stream DLP matches it against a local reference and gives the application a verdict before the next model call.
+
+Built by [Jaeyeon Kim](https://github.com/anencore94) · MIT · [Run a local pilot](docs/pilot.md) · [Tested boundaries](docs/scope.md)
 
 **What sets it apart**
 
@@ -10,11 +12,14 @@ Stream DLP stops AI agents from sending secrets, personal data and protected sou
 
 ## Quickstart
 
-Install from this checkout with Rust and Python 3.10+ (or `pip install stream-dlp==0.2.0` once it is published):
+With Python 3.10+ and Rust, run the offline example from the 0.2.0 checkout. The base package includes the Rust scanner and the example data.
 
 ```sh
-python -m pip install './bindings/python[litellm]'
+python -m pip install ./bindings/python
+stream-dlp evaluate --demo
 ```
+
+Expect **4 correct blocks, 4 correct allows, 0 misses and 0 false alarms** across eight synthetic cases. Try the [team pilot](docs/pilot.md) to score your own labeled cases locally and export counts and mismatched line numbers.
 
 **1. Scan a repository before an agent reads it.** Built-in [presets](docs/presets.md) cover common API keys, private keys, JWTs and Korean personal data. Findings show the rule and position, never the value. The exit status is 1 when anything matches.
 
@@ -26,11 +31,12 @@ stream-dlp scan --preset secrets --preset pii-kr .
 **2. Stop a Claude Code or Codex tool call.** Write a policy, then print a `PreToolUse` hook to merge into your settings ([guide](integration/tool-hooks.md)).
 
 ```sh
-echo '{"dlp_presets": ["secrets", "pii-kr"]}' > ~/.config/stream-dlp.json
-stream-dlp-tool-hook --print-config ~/.config/stream-dlp.json
+mkdir -p .stream-dlp
+echo '{"dlp_presets": ["secrets", "pii-kr"]}' > .stream-dlp/example.json
+stream-dlp-tool-hook --print-config .stream-dlp/example.json
 ```
 
-**3. Guard every LiteLLM route.** Chat Completions, Anthropic Messages and Responses requests and replies, including streams ([guide](integration/gateways.md#litellm-on-every-route)).
+**3. Install the optional proxy adapter** with `python -m pip install './bindings/python[litellm]'`. It checks Chat Completions, Anthropic Messages and Responses requests and replies, including streams ([guide](integration/gateways.md#litellm-on-every-route)).
 
 ```yaml
 guardrails:
@@ -219,6 +225,7 @@ Rust 1.85 or newer is required for the core. Run `cargo test --locked --release 
 
 | Usage scenario | Expected outcome | Executable test |
 | --- | --- | --- |
+| A team replays labeled tool calls, results and Chat inputs before enabling a policy. | The CLI emits counts and mismatched line numbers, exits 1 for a mismatch and rejects invalid rows with exit 2. | [Pilot](docs/pilot.md) · [Installed CLI tests](integration/test_evaluate.py) |
 | A coding agent streams a large public file, then sends a protected excerpt split across two reads. | The scanner skips only regions that cannot match. Exact and renamed code retain the same verdict, rule and original byte range across reads. | [Differential tests](tests/fast_paths.rs) · [Load and allocation measurements](benchmarks/embedding.md) |
 | A Bifrost or kagent Go client sends a large file, an escaped tool result or metadata that triggers a rule. | The SDK view visits the same ordered fields as serialized JSON. Unsupported shapes use the original serializer. A failed check never dispatches. | [Bifrost](bindings/go/bifrost/fields_test.go) · [kagent](bindings/go/kagent/fields_test.go) · [Workload and costs](benchmarks/go-sdk.md) |
 | A Go agent inspects a 1 MiB tool result and JSON-encoded arguments before model dispatch. | Plain strings and number lexemes borrow the input on the fast path. Escaped names, duplicate keys, nested IDs and late hits have the same verdict on the compatibility reader. | [JSON scenarios and fuzz seeds](bindings/go/json_test.go) · [Storage check](bindings/go/internal/inspect/json_borrow_test.go) · [Paired costs](benchmarks/go-json.md) |

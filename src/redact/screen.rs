@@ -33,6 +33,30 @@ impl Column {
 pub(super) struct Screen(pub Column, pub Column);
 
 impl Screen {
+    // Keep filtering independent of key lookups and writer calls. Flush
+    // bounded batches in original order, including overlapping starts.
+    #[inline]
+    pub fn batches(
+        &self,
+        data: &[u8],
+        from: usize,
+        limit: usize,
+        mut process: impl FnMut(&[usize]) -> io::Result<()>,
+    ) -> io::Result<()> {
+        let mut positions = [0usize; 32];
+        let mut n = 0;
+        self.scan(data, from, limit, |pos| {
+            positions[n] = pos;
+            n += 1;
+            if n == positions.len() {
+                process(&positions)?;
+                n = 0;
+            }
+            Ok(())
+        })?;
+        process(&positions[..n])
+    }
+
     #[inline]
     pub fn scan(
         &self,
@@ -108,6 +132,31 @@ impl Screen {
         }
         Ok(())
     }
+}
+
+// Aggregate eight independent comparisons before crossing back from NEON.
+// Small fragments and the remainder use the normal byte search.
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+#[inline]
+pub(super) fn contains(byte: u8, data: &[u8]) -> bool {
+    use std::arch::aarch64::*;
+    let mut blocks = data.chunks_exact(128);
+    for block in &mut blocks {
+        // SAFETY: The target has NEON, all eight loads stay within
+        // the 128-byte chunk and do not require aligned pointers.
+        let any = unsafe {
+            let test = |i: usize| vceqq_u8(vld1q_u8(block.as_ptr().add(i)), vdupq_n_u8(byte));
+            let a = vorrq_u8(test(0), test(16));
+            let b = vorrq_u8(test(32), test(48));
+            let c = vorrq_u8(test(64), test(80));
+            let d = vorrq_u8(test(96), test(112));
+            vmaxvq_u8(vorrq_u8(vorrq_u8(a, b), vorrq_u8(c, d)))
+        };
+        if any != 0 {
+            return true;
+        }
+    }
+    memchr::memchr(byte, blocks.remainder()).is_some()
 }
 
 #[cfg(test)]

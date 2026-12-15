@@ -35,6 +35,8 @@ impl Probe {
     fn absent(&self, data: &[u8]) -> bool {
         let [a, b, c, d] = self.bytes;
         match self.len {
+            #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+            1 if data.len() >= 512 => !screen::contains(a, data),
             1 => memchr::memchr(a, data).is_none(),
             2 => memchr::memchr2(a, b, data).is_none(),
             3 => memchr::memchr3(a, b, c, data).is_none(),
@@ -209,7 +211,13 @@ impl Redactor<'_> {
         if let Some(probe) = self.policy.probe {
             let n = probe.offset;
             let pending = self.buffer.len() - self.context;
-            if self.covered == 0 && pending <= n && probe.absent(data) {
+            if self.covered == 0
+                && pending <= n
+                && match &self.policy.fixed {
+                    Some(f) => f.absent(probe, &self.buffer[self.context..], data),
+                    _ => probe.absent(data),
+                }
+            {
                 if data.len() > n {
                     if pending != 0 {
                         out.write_all(&self.buffer[self.context..])?;

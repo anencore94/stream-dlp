@@ -423,3 +423,45 @@ fn byte_classes_and_fallback_agree_with_whole_field_regexes() {
         );
     }
 }
+
+#[test]
+fn late_valid_ids_survive_dense_near_misses_on_either_side_of_a_cut() {
+    let rules = [r"\bID100-[0-9]{6}\b", r"\bID101-[0-9]{6}\b"];
+    let p = Policy::compile(&rules, &[]).unwrap();
+    for start in 0..64 {
+        let mut bytes = vec![b' '; start];
+        for _ in 0..4 {
+            bytes.extend_from_slice(
+                b"2026-01-02 api-worker node-07 ID100-54321X ID101-12345 ID101-1234567 ",
+            );
+        }
+        bytes.extend_from_slice(b"id101-654321 / ID100-111111- xID100-222222 !ID101-000000");
+        let expected = oracle(&rules, &bytes);
+        for chunk in [1, 5, 6, 8, 11, 12, 13, 15, 31, 32, 64, 128, 256, 4096] {
+            let mut r = p.redactor();
+            let mut output = vec![];
+            for part in bytes.chunks(chunk) {
+                r.push(part, &mut output).unwrap();
+                assert!(expected.starts_with(&output));
+                assert!(r.retained_bytes() <= 13);
+            }
+            r.finish(&mut output).unwrap();
+            assert_eq!(output, expected);
+        }
+    }
+}
+
+#[test]
+fn an_isolated_marker_at_every_lane_still_reaches_the_verifier() {
+    let policy = Policy::compile(&["@TAG000!"], &[]).unwrap();
+    for offset in 0..=1040 {
+        let mut bytes = vec![b'x'; 1048];
+        bytes[offset..offset + 8].copy_from_slice(b"@tAG000!");
+        for chunk in [512, 1024, 1048] {
+            assert_eq!(
+                run(&policy, &bytes.chunks(chunk).collect::<Vec<_>>()),
+                vec![b'x'; 1040]
+            );
+        }
+    }
+}

@@ -192,10 +192,10 @@ impl Columns {
             }
             if (1..=2).contains(&p.len) {
                 let rank = (
+                    p.len,
                     !p.bytes[..p.len as usize]
                         .iter()
                         .all(u8::is_ascii_punctuation),
-                    p.len,
                 );
                 if best.is_none_or(|(prev, _)| rank < prev) {
                     best = Some((rank, p));
@@ -263,11 +263,7 @@ impl Columns {
         let mut keep = from + covered;
         let limit = stop.min((data.len() + 1).saturating_sub(self.codes.len()));
         if from < limit {
-            // Keep the scan independent of the writer and key lookups.
-            // Flush bounded batches in original order, including overlaps.
-            let mut positions = [0usize; 32];
-            let mut n = 0;
-            let mut process = |positions: &[usize]| -> io::Result<()> {
+            self.screen.batches(data, from, limit, |positions| {
                 for &start in positions {
                     if self.accepts(data, start) {
                         if keep < start {
@@ -277,17 +273,7 @@ impl Columns {
                     }
                 }
                 Ok(())
-            };
-            self.screen.scan(data, from, limit, |pos| {
-                positions[n] = pos;
-                n += 1;
-                if n == positions.len() {
-                    process(&positions)?;
-                    n = 0;
-                }
-                Ok(())
             })?;
-            process(&positions[..n])?;
         }
         if keep < stop {
             out.write_all(&data[keep..stop])?;

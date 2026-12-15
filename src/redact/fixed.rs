@@ -1,13 +1,17 @@
 //! Short, equal-width ASCII literals with an optional bounded decimal suffix.
 //! A candidate must have the right delimiter or a compatible letter and
 //! digit at known offsets. All other layouts use the regular matcher.
-use super::Probe;
+use super::{
+    Probe,
+    screen::{Column, Screen},
+};
 use std::io::{self, Write};
 
 pub(crate) struct Fixed {
     offset: usize,
     byte: u8,
     filter: u8,
+    screen: Option<Screen>,
     check_letters: u64,
     head: Option<u8>,
     keys: Box<[u64]>,
@@ -105,6 +109,7 @@ impl Fixed {
             offset: probe.offset,
             byte: probe.bytes[0],
             filter: u8::MAX,
+            screen: None,
             check_letters,
             head: first[0]
                 .is_ascii_alphabetic()
@@ -156,6 +161,15 @@ impl Fixed {
             table.offset = i;
             table.byte = first[i];
             table.filter = bits;
+        }
+        if min_digits > 0 {
+            let primary = Column::new(table.offset, table.byte, table.filter);
+            let other = if table.offset != 0 {
+                Column::new(0, first[0], common[0])
+            } else {
+                Column::new(prefix + min_digits - 1, b'0', 0xf0)
+            };
+            table.screen = Some(Screen(primary, other));
         }
         Some(Box::new(table))
     }
@@ -221,6 +235,45 @@ impl Fixed {
         Some(end)
     }
 
+    // When the previous suffix is short enough, every possible start
+    // needs a trigger in this fragment. Reject impossible decimal runs
+    // without moving a pending prefix through the join buffer.
+    #[inline]
+    pub(super) fn absent(&self, probe: Probe, pending: &[u8], data: &[u8]) -> bool {
+        if self.min_digits == 0 || probe.len != 1 {
+            return probe.absent(data);
+        }
+        let first = self.offset - pending.len();
+        if first >= data.len() {
+            return true;
+        }
+        #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+        if data.len() >= 512 && !super::screen::contains(self.byte, &data[first..]) {
+            return true;
+        }
+        let digit = self.prefix + self.min_digits - 1 - self.offset;
+        for pos in memchr::memchr_iter(self.byte, &data[first..]) {
+            if data
+                .get(first + pos + digit)
+                .is_some_and(|b| !b.is_ascii_digit())
+            {
+                continue;
+            }
+            if let Some(head) = self.head {
+                let byte = if pos < pending.len() {
+                    pending[pos]
+                } else {
+                    data[pos - pending.len()]
+                };
+                if !byte.eq_ignore_ascii_case(&head) {
+                    continue;
+                }
+            }
+            return false;
+        }
+        true
+    }
+
     pub(super) fn emit<W: Write + ?Sized>(
         &self,
         data: &[u8],
@@ -241,51 +294,26 @@ impl Fixed {
             }
             Ok(())
         };
-        let mut cursor = from;
-        // Delimiters are frequent in log lines. When densely packed, screen
-        // eight candidate starts together using an unaligned byte copy.
-        // A zero lane requires both a possible prefix and a possible initial
-        // letter (or, when that varies, a possible decimal digit).
-        // The full verifier still checks both before any byte is removed.
-        if (self.filter != u8::MAX && limit >= from + 8)
-            || (self.min_digits > 0
-                && limit >= from + 128
-                && memchr::memchr_iter(self.byte, &data[from + self.offset..][..128])
-                    .nth(3)
-                    .is_some())
-        {
-            const LOW: u64 = 0x7f7f7f7f7f7f7f7f;
-            let target = u64::from_le_bytes([self.byte; 8]);
-            let filter = u64::from_le_bytes([self.filter; 8]);
-            let triggers = &data[from + self.offset..limit + self.offset];
-            let (offset, check, mask) = match self.head.filter(|_| self.offset != 0) {
-                Some(head) => (0, u64::from_le_bytes([head; 8]), 0xdfdfdfdfdfdfdfdf),
-                None => (width - 1, 0x3030303030303030, 0xf0f0f0f0f0f0f0f0),
-            };
-            let other = &data[from + offset..limit + offset];
-            for (a, b) in triggers.chunks_exact(8).zip(other.chunks_exact(8)) {
-                let at = u64::from_le_bytes(a.try_into().unwrap()) ^ target;
-                let diff =
-                    (at & filter) | ((u64::from_le_bytes(b.try_into().unwrap()) ^ check) & mask);
-                let mut candidates = !(((diff & LOW) + LOW) | diff | LOW);
-                while candidates != 0 {
-                    remove(cursor + candidates.trailing_zeros() as usize / 8)?;
-                    candidates &= candidates - 1;
+        if from < limit {
+            if let Some(screen) = self.screen.as_ref().filter(|_| {
+                self.filter != u8::MAX
+                    || (limit - from >= 128
+                        && memchr::memchr_iter(self.byte, &data[from + self.offset..][..128])
+                            .nth(3)
+                            .is_some())
+            }) {
+                screen.batches(data, from, limit, |positions| {
+                    for &pos in positions {
+                        remove(pos)?;
+                    }
+                    Ok(())
+                })?;
+            } else {
+                for pos in
+                    memchr::memchr_iter(self.byte, &data[from + self.offset..limit + self.offset])
+                {
+                    remove(from + pos)?;
                 }
-                cursor += 8;
-            }
-        }
-        if self.filter != u8::MAX {
-            for start in cursor..limit {
-                if (data[start + self.offset] ^ self.byte) & self.filter == 0 {
-                    remove(start)?;
-                }
-            }
-        } else if cursor < limit {
-            for pos in
-                memchr::memchr_iter(self.byte, &data[cursor + self.offset..limit + self.offset])
-            {
-                remove(cursor + pos)?;
             }
         }
         if keep < stop {

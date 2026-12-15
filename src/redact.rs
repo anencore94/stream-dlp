@@ -1,5 +1,8 @@
 //! Remove matched bytes as soon as the policy can settle their positions.
+mod columns;
+pub(crate) use columns::{Columns, MAX_WIDTH as MAX_COLUMN_WIDTH};
 mod fixed;
+mod screen;
 use super::{Matcher, Policy, checksum};
 pub(crate) use fixed::Fixed;
 use std::io::{self, Write};
@@ -160,6 +163,9 @@ impl Policy {
         if let Some(fixed) = &self.fixed {
             return fixed.emit(data, from, stop, covered, out);
         }
+        if let Some(columns) = &self.columns {
+            return columns.emit(data, from, stop, covered, out);
+        }
         let mut cursor = from;
         let mut keep = from + covered;
         while cursor < stop {
@@ -198,23 +204,31 @@ impl Redactor<'_> {
             return Ok(());
         }
         self.failed = true;
-        // The unsettled suffix is shorter than (or equal to) the probe
-        // offset. Any new match must therefore use a probe in this chunk.
+        // When the pending suffix is no longer than the probe offset,
+        // a possible match must have its trigger in the new fragment.
         if let Some(probe) = self.policy.probe {
             let n = probe.offset;
-            if self.covered == 0
-                && self.buffer.len() - self.context <= n
-                && data.len() > n
-                && probe.absent(data)
-            {
-                if self.buffer.len() > self.context {
-                    out.write_all(&self.buffer[self.context..])?;
+            let pending = self.buffer.len() - self.context;
+            if self.covered == 0 && pending <= n && probe.absent(data) {
+                if data.len() > n {
+                    if pending != 0 {
+                        out.write_all(&self.buffer[self.context..])?;
+                    }
+                    let stop = data.len() - n;
+                    out.write_all(&data[..stop])?;
+                    self.buffer.clear();
+                    self.buffer.extend_from_slice(&data[stop - 1..]);
+                    self.context = 1;
+                } else {
+                    // A tiny read may only settle bytes in the previous suffix.
+                    if pending + data.len() > n {
+                        let stop = self.buffer.len() + data.len() - n;
+                        out.write_all(&self.buffer[self.context..stop])?;
+                        self.buffer.drain(..stop - 1);
+                        self.context = 1;
+                    }
+                    self.buffer.extend_from_slice(data);
                 }
-                let stop = data.len() - n;
-                out.write_all(&data[..stop])?;
-                self.buffer.clear();
-                self.buffer.extend_from_slice(&data[stop - 1..]);
-                self.context = 1;
                 self.failed = false;
                 return Ok(());
             }

@@ -1,0 +1,139 @@
+//! All accepted bytes in a column share the bits selected by mask.
+//! A failed comparison rules out the start. Passing both comparisons
+//! only schedules the full verifier.
+use std::io;
+
+#[derive(Clone, Copy)]
+pub(super) struct Column {
+    at: usize,
+    expected: u8,
+    mask: u8,
+}
+
+impl Column {
+    pub fn new(at: usize, expected: u8, mask: u8) -> Self {
+        Self { at, expected, mask }
+    }
+    pub fn common(at: usize, bytes: impl Iterator<Item = u8>) -> Option<Self> {
+        let mut it = bytes;
+        let expected = it.next()?;
+        let mask = it.fold(255, |mask, b| mask & !(b ^ expected));
+        Some(Self::new(at, expected, mask))
+    }
+    pub fn score(&self) -> u32 {
+        self.mask.count_ones()
+    }
+    #[inline(always)]
+    fn mismatches(&self, bytes: &[u8]) -> u64 {
+        (u64::from_le_bytes(bytes.try_into().unwrap()) ^ u64::from_le_bytes([self.expected; 8]))
+            & u64::from_le_bytes([self.mask; 8])
+    }
+}
+
+pub(super) struct Screen(pub Column, pub Column);
+
+impl Screen {
+    #[inline]
+    pub fn scan(
+        &self,
+        data: &[u8],
+        from: usize,
+        limit: usize,
+        mut visit: impl FnMut(usize) -> io::Result<()>,
+    ) -> io::Result<()> {
+        const LOW: u64 = 0x7f7f7f7f7f7f7f7f;
+        let Self(a, b) = self;
+        let x = &data[from + a.at..limit + a.at];
+        let y = &data[from + b.at..limit + b.at];
+        let mut cursor = from;
+        #[cfg(all(
+            target_arch = "aarch64",
+            target_feature = "neon",
+            target_endian = "little"
+        ))]
+        {
+            use std::arch::aarch64::*;
+            for (xs, ys) in x.chunks_exact(64).zip(y.chunks_exact(64)) {
+                // SAFETY: Each 64-byte block contains four unaligned 16-byte
+                // loads. NEON is enabled at compile time. Each matching byte
+                // contributes one distinct bit within a group of eight.
+                let mut hits = unsafe {
+                    let select = |pos: usize| {
+                        let first = vandq_u8(
+                            veorq_u8(vld1q_u8(xs.as_ptr().add(pos)), vdupq_n_u8(a.expected)),
+                            vdupq_n_u8(a.mask),
+                        );
+                        let second = vandq_u8(
+                            veorq_u8(vld1q_u8(ys.as_ptr().add(pos)), vdupq_n_u8(b.expected)),
+                            vdupq_n_u8(b.mask),
+                        );
+                        let matched = vceqzq_u8(vorrq_u8(first, second));
+                        vandq_u8(
+                            matched,
+                            vreinterpretq_u8_u64(vdupq_n_u64(0x8040201008040201)),
+                        )
+                    };
+                    let lo = vpaddq_u8(select(0), select(16));
+                    let hi = vpaddq_u8(select(32), select(48));
+                    let groups = vpaddq_u8(lo, hi);
+                    vget_lane_u64::<0>(vreinterpret_u64_u8(vpadd_u8(
+                        vget_low_u8(groups),
+                        vget_high_u8(groups),
+                    )))
+                };
+                while hits != 0 {
+                    visit(cursor + hits.trailing_zeros() as usize)?;
+                    hits &= hits - 1;
+                }
+                cursor += 64;
+            }
+        }
+        let done = cursor - from;
+        for (xs, ys) in x[done..].chunks_exact(8).zip(y[done..].chunks_exact(8)) {
+            let diff = a.mismatches(xs) | b.mismatches(ys);
+            // Clear high bits before adding so a carry cannot cross lanes.
+            let mut hits = !(((diff & LOW) + LOW) | diff | LOW);
+            while hits != 0 {
+                visit(cursor + hits.trailing_zeros() as usize / 8)?;
+                hits &= hits - 1;
+            }
+            cursor += 8;
+        }
+        for i in cursor..limit {
+            if (data[i + a.at] ^ a.expected) & a.mask == 0
+                && (data[i + b.at] ^ b.expected) & b.mask == 0
+            {
+                visit(i)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bitmap_preserves_lane_order_for_every_tail_and_alignment() {
+        let data: Vec<u8> = (0..256).map(|i| (i * 197 + 17) as u8).collect();
+        for (x, y) in [(0, 0), (0xf0, 0x01), (0x22, 0xa0), (0x80, 0x80), (0xff, 0)] {
+            let screen = Screen(Column::new(1, 0x61, x), Column::new(6, 0x93, y));
+            for from in 0..16 {
+                for size in 0..=192 {
+                    let mut found = vec![];
+                    screen
+                        .scan(&data, from, from + size, |pos| {
+                            found.push(pos);
+                            Ok(())
+                        })
+                        .unwrap();
+                    let expected: Vec<_> = (from..from + size)
+                        .filter(|&i| (data[i + 1] ^ 0x61) & x == 0 && (data[i + 6] ^ 0x93) & y == 0)
+                        .collect();
+                    assert_eq!(found, expected);
+                }
+            }
+        }
+    }
+}

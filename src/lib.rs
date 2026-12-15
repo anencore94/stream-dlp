@@ -96,6 +96,7 @@ pub struct Policy {
     overlap: usize,
     probe: Option<redact::Probe>,
     fixed: Option<Box<redact::Fixed>>,
+    columns: Option<Box<redact::Columns>>,
 }
 
 enum Matcher {
@@ -194,6 +195,7 @@ impl Policy {
         let mut overlap = 1;
         let mut shortest = usize::MAX;
         let mut probe = None;
+        let mut shapes = Vec::new();
         let mut sources = Vec::new();
         for pattern in patterns.iter().copied().map(|p| Ok(p.to_owned())).chain(
             proximity
@@ -244,6 +246,9 @@ impl Policy {
             }
             shortest = shortest.min(props.minimum_len().unwrap());
             overlap = overlap.max(width);
+            if combine && mask == 0 && width <= redact::MAX_COLUMN_WIDTH {
+                shapes.push(hir);
+            }
             rules.push(rule);
             sources.push(pattern);
         }
@@ -252,6 +257,14 @@ impl Policy {
         } else {
             None
         };
+        let columns = if fixed.is_none() && shortest == overlap && shapes.len() == rules.len() {
+            redact::Columns::compile(&shapes, overlap)
+        } else {
+            None
+        };
+        if let Some(plan) = &columns {
+            probe = Some(plan.probe);
+        }
         let checked = (mask != 0).then(|| {
             Box::new(checksum::Checked {
                 rules: rules.clone(),
@@ -267,6 +280,7 @@ impl Policy {
                     overlap,
                     probe,
                     fixed,
+                    columns,
                 });
             }
         }
@@ -309,6 +323,7 @@ impl Policy {
             overlap,
             probe,
             fixed,
+            columns,
         })
     }
 

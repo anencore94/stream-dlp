@@ -367,3 +367,59 @@ fn one_write_may_take_many_calls() {
     r.finish(&mut sink).unwrap();
     assert_eq!(sink.0, b"clean bytes  end");
 }
+
+#[test]
+fn dense_alternatives_preserve_correlations_and_boundaries() {
+    let rules: Vec<_> = (0..128)
+        .map(|i| format!(r"\b(?:RQ|JB){i:03}[-_][0-9a-f]{{5}}\b"))
+        .collect();
+    let mut bytes = Vec::new();
+    for i in 0..140 {
+        bytes.extend_from_slice(format!("RQ{i:03}-a2fc0 jb{i:03}_1A2b3 JQ{i:03}-1a2b3 RB{i:03}_43210 RQ{i:03}_0000x xRQ{i:03}_abcdf JB{i:03}-abcde_ ").as_bytes());
+        bytes.extend_from_slice(b"\xffJB000-ABCDE\x00");
+    }
+    for n in [1, 16, 64, 128] {
+        let patterns: Vec<_> = rules[..n].iter().map(String::as_str).collect();
+        let policy = Policy::compile(&patterns, &[]).unwrap();
+        let expected = oracle(&patterns, &bytes);
+        for chunk in [1, 8, 10, 11, 12, 29, 32, 256, 4096, 65536] {
+            assert_eq!(
+                run(&policy, &bytes.chunks(chunk).collect::<Vec<_>>()),
+                expected
+            );
+        }
+    }
+}
+
+#[test]
+fn byte_classes_and_fallback_agree_with_whole_field_regexes() {
+    let cases: &[(&[&str], &[u8])] = &[
+        (
+            &[r"(?:ab|cd)[:;][0-3]{2}", r"xy[:;][4-7]{2}"],
+            b"ab:00 xy;43 xy:11 AD:12 cb:00 Cd;12",
+        ),
+        (
+            &[r"(?-i:(ab|XY))#[\x00-\x02]"],
+            b"ab#\x00AB#\x01XY#\x02XY#\x03",
+        ),
+        (
+            &[r"(?:AB|XY){2}!", r"(?:ab|xy)(?:cd|mn)!"],
+            b"AbXy! ABcd! xYmn! AXBy!",
+        ),
+        (&[r"[ad]#[ad]", r"[bc]#[bc]"], b"a#d#a#b#b#c#b#d#d"),
+        (&[r"\b[a-z]/[0-9]\b"], b"q/1 q/12 z/1x X/1"),
+        (&[r"[a-d]@[a-c]", r"[c-f]@[b-d]"], b"a@d c@d c@a f@a"),
+        (&[r"\Ba#b", r"a#b\b"], b"xa#bx a#bx! a#b"),
+        (&[r"\b[@a]b!/"], b"x@b!/ @b!/ ab!/"),
+        (&[r"(?:AB|CD){10}!"], b"abababababababababab!"),
+        (&[r"(?:AB|CD|EF){6}!"], b"abababababab! CDcdefefabAB!"),
+        (&[r"[a-z]{1,3}#|[0-9]{2}#"], b"aaaa# 99#"),
+    ];
+    for &(rules, data) in cases {
+        check(
+            &Policy::compile(rules, &[]).unwrap(),
+            data,
+            &oracle(rules, data),
+        );
+    }
+}

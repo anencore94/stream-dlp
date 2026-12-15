@@ -28,6 +28,23 @@ If every rule requires one of a few literal bytes at a known offset, the engine 
 
 Keep removal and denial separate. A service requiring a final block decision must withhold the complete request, including any rewritten bytes, until approval. The Rust deletion API is opt-in and leaves the HTTP adapters' existing block behavior intact.
 
+## Dense fixed-width regexes
+
+The redactor can compile equal-width byte expressions with alternatives, bounded exact repetitions and disjoint character classes into per-position lookup tables. A bitmap stores the accepted combinations. For example, `(?:AB|CD)[:;][0-9]{2}` can delete `AB:12` and `CD;34` while preserving `AD:12`. Each candidate is checked against the complete combination and applicable ASCII word boundaries. The original block scanner is unchanged.
+
+The plan accepts at most 16 positions, 512 expanded alternatives and a 16-bit combination index. It needs a position with one or two possible bytes. Incompatible rules, ambiguous classes, varying widths and checksums keep the existing matching paths. The lookup tables are shared by streams. Each scan uses a temporary batch of up to 32 candidate offsets on the stack. No offset is retained after that scan. On little-endian AArch64 with NEON, the screen processes 64 starts together. An eight-byte implementation and a scalar tail cover shorter ranges and other machines.
+
+### CPU profile
+
+The [general workload](../benchmarks/redact/src/main.rs) uses alternatives, character classes and repetition. A focused local runner repeated the same `Fixture::make("general", 64, "dense")` and `Engine::run` in batches of eight for 4.2 seconds with 4 KiB chunks and a reused output vector, then compared the output with the fixture. macOS `sample` recorded the main thread at 1 ms intervals for three seconds on an M2. These are leaf samples, not exclusive stage timings.
+
+| Build | Samples | Most common leaf functions | Throughput during sampling |
+| --- | ---: | --- | ---: |
+| Initial redactor optimizations at `4b3b404` | 2,212 | Teddy candidate search 1,150, forward and reverse regex searches 373, memmove 200 | 0.65 GiB/s |
+| Batched column verification | 2,292 | Column emission and verification 1,884, memmove 287 | 6.90 GiB/s |
+
+`cargo test --release --locked -p stream-dlp --lib --test redact` passed 3 unit and 12 integration tests on Rust 1.85.0 and 1.100.0. The tests compare candidate order against scalar filtering and final output against independent whole-field regex searches. Use the full benchmark for unsampled comparisons.
+
 ## Reproduce
 
 Run `cargo test --locked --release --test redact` for split points, greedy expressions, binary data, overlapping matches, errors and independent whole-field comparisons. Run `cargo run --release --locked --manifest-path benchmarks/redact/Cargo.toml --features pcre2 -- --full` to compare equivalent output on literals, fixed and variable IDs and mixed regexes. See the [measured matrix and reproduction steps](../benchmarks/results/stream-redaction/README.md) for engine versions, per-workload results and the distinction between push latency and throughput.

@@ -192,10 +192,10 @@ impl Columns {
             }
             if (1..=2).contains(&p.len) {
                 let rank = (
-                    p.len,
                     !p.bytes[..p.len as usize]
                         .iter()
                         .all(u8::is_ascii_punctuation),
+                    p.len,
                 );
                 if best.is_none_or(|(prev, _)| rank < prev) {
                     best = Some((rank, p));
@@ -229,7 +229,7 @@ impl Columns {
     }
 
     #[inline(always)]
-    fn accepts(&self, data: &[u8], start: usize) -> bool {
+    pub(super) fn accepts(&self, data: &[u8], start: usize) -> bool {
         let end = start + self.codes.len();
         if (self.left && start > 0 && word(data[start - 1]))
             || (self.right && data.get(end).is_some_and(|&b| word(b)))

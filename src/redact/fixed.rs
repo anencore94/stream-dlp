@@ -8,6 +8,12 @@ use super::{
 use std::io::{self, Write};
 
 pub(crate) struct Fixed {
+    #[cfg(all(
+        target_arch = "aarch64",
+        target_feature = "neon",
+        target_endian = "little"
+    ))]
+    pub(super) table: Option<[u8; 16]>,
     offset: usize,
     byte: u8,
     filter: u8,
@@ -106,6 +112,12 @@ impl Fixed {
         }
         let size = (rules.len() * 4).next_power_of_two();
         let mut table = Self {
+            #[cfg(all(
+                target_arch = "aarch64",
+                target_feature = "neon",
+                target_endian = "little"
+            ))]
+            table: probe.table(),
             offset: probe.offset,
             byte: probe.bytes[0],
             filter: u8::MAX,
@@ -188,7 +200,7 @@ impl Fixed {
     }
 
     #[inline]
-    fn match_end(&self, data: &[u8], start: usize) -> Option<usize> {
+    pub(super) fn match_end(&self, data: &[u8], start: usize) -> Option<usize> {
         // Formatting punctuation is frequent in logs. Reject a missing
         // decimal suffix before doing a dictionary lookup.
         if self.min_digits != 0 && !data[start + self.prefix + self.min_digits - 1].is_ascii_digit()
@@ -215,14 +227,29 @@ impl Fixed {
         }
         // A shorter decimal run cannot end on a word boundary when another
         // digit follows. This is also true for a run longer than the limit.
-        let required = end + self.min_digits;
-        if !data[end..required].iter().all(u8::is_ascii_digit) {
-            return None;
-        }
-        let limit = (end + self.max_digits).min(data.len());
-        end = required;
-        while end < limit && data[end].is_ascii_digit() {
-            end += 1;
+        let digits = &data[end..];
+        if let Some(bytes) = digits.first_chunk::<8>().filter(|_| self.max_digits <= 8) {
+            // Each byte is decimal iff its high nibble is 3 and adding
+            // six to its low nibble does not set bit 4. No lane can carry.
+            let x = u64::from_le_bytes(*bytes);
+            let low = x & 0x0f0f0f0f0f0f0f0f;
+            let bad = ((x ^ 0x3030303030303030) & 0xf0f0f0f0f0f0f0f0)
+                | ((low + 0x0606060606060606) & 0x1010101010101010);
+            let count = bad.trailing_zeros() as usize / 8;
+            if count < self.min_digits {
+                return None;
+            }
+            end += count.min(self.max_digits);
+        } else {
+            let required = end + self.min_digits;
+            if !data[end..required].iter().all(u8::is_ascii_digit) {
+                return None;
+            }
+            let limit = (end + self.max_digits).min(data.len());
+            end = required;
+            while end < limit && data[end].is_ascii_digit() {
+                end += 1;
+            }
         }
         if self.check_letters != 0 {
             let letter = *data.get(end)?;
@@ -300,7 +327,8 @@ impl Fixed {
         };
         if from < limit {
             if let Some(screen) = self.screen.as_ref().filter(|_| {
-                self.filter != u8::MAX
+                limit - from <= super::JOIN
+                    || self.filter != u8::MAX
                     || (limit - from >= 128
                         && memchr::memchr_iter(self.byte, &data[from + self.offset..][..128])
                             .nth(1)

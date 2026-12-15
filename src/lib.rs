@@ -95,6 +95,7 @@ pub struct Policy {
     checked: Option<Box<checksum::Checked>>,
     overlap: usize,
     probe: Option<redact::Probe>,
+    long_probe: Option<redact::Probe>,
     fixed: Option<Box<redact::Fixed>>,
     columns: Option<Box<redact::Columns>>,
 }
@@ -265,6 +266,7 @@ impl Policy {
         if let Some(plan) = &columns {
             probe = Some(plan.probe);
         }
+        let long_probe = columns.as_ref().and_then(|c| c.single).or(probe);
         let checked = (mask != 0).then(|| {
             Box::new(checksum::Checked {
                 rules: rules.clone(),
@@ -279,6 +281,7 @@ impl Policy {
                     checked,
                     overlap,
                     probe,
+                    long_probe,
                     fixed,
                     columns,
                 });
@@ -322,6 +325,7 @@ impl Policy {
             checked,
             overlap,
             probe,
+            long_probe,
             fixed,
             columns,
         })

@@ -649,3 +649,80 @@ fn packed_key_collisions_and_noisy_literal_probes_preserve_the_union() {
         }
     }
 }
+
+#[test]
+fn short_log_reads_keep_late_and_overlapping_candidates() {
+    for (rules, marker) in [
+        (vec![r"\bID-[0-9]{2,8}\b"], "id-1234"),
+        (vec![r"\b(?:AB|XY)0[-_][a-f0-9]{3}\b"], "xy0_abc"),
+        (
+            vec![
+                r"\bA-[0-9]{2}\b",
+                r"\bB:[0-9]{2}\b",
+                r"\bC/[0-9]{2}\b",
+                r"\bD#[0-9]{2}\b",
+            ],
+            "C/21",
+        ),
+        (vec!["@AA@", "@BB@"], "@AA@BB@"),
+        (vec!["!!!"], "!!!!!!!!!!!!!!!!!"),
+        (
+            vec![r"\bX-[0-9]{34}\b"],
+            "x-1234567890123456789012345678901234",
+        ),
+    ] {
+        let policy = Policy::compile(&rules, &[]).unwrap();
+        for len in 16..=32 {
+            let mut data = vec![b' '; len * 72];
+            // Exercise every lane, including starts needing a later byte
+            // to decide the final word boundary.
+            for lane in 0..len {
+                let at = lane * len * 2 + len + lane;
+                data[at - 1] = if lane % 7 == 0 { b'_' } else { 0xff };
+                data[at..at + marker.len()].copy_from_slice(marker.as_bytes());
+            }
+            data.extend_from_slice(b"---/: # - @@@@  ");
+            data.extend_from_slice(marker.as_bytes());
+            let expected = oracle(&rules, &data);
+            let mut out = vec![];
+            let mut stream = policy.redactor();
+            for part in data.chunks(len) {
+                stream.push(part, &mut out).unwrap();
+                assert!(expected.starts_with(&out));
+                assert!(stream.retained_bytes() <= 37);
+            }
+            stream.finish(&mut out).unwrap();
+            assert_eq!(out, expected, "{rules:?}, {len}");
+        }
+    }
+}
+
+#[test]
+fn changing_probe_lengths_preserves_pending_prefixes_and_boundaries() {
+    let rules = [r"\b(?:RQ|JB)007[-_][0-9a-f]{5}\b"];
+    let p = Policy::compile(&rules, &[]).unwrap();
+    let mut data = vec![b' '; 32768];
+    let sizes = [1024, 24, 384, 385, 1, 8, 16, 32, 256, 4096];
+    let mut at = 0;
+    let mut cuts = vec![];
+    for (i, &size) in sizes.iter().cycle().enumerate() {
+        at += size;
+        if at + 12 >= data.len() {
+            break;
+        }
+        let start = at - i % 12;
+        data[start..start + 11].copy_from_slice(b"JB007-a1234");
+        cuts.push(at);
+    }
+    let mut prev = 0;
+    cuts.push(data.len());
+    let parts: Vec<_> = cuts
+        .into_iter()
+        .map(|end| {
+            let part = &data[prev..end];
+            prev = end;
+            part
+        })
+        .collect();
+    assert_eq!(run(&p, &parts), oracle(&rules, &data));
+}

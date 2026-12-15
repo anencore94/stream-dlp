@@ -32,12 +32,13 @@ impl Probe {
         if (256..=JOIN).contains(&data.len()) {
             return self.len == 1 && data[0] != a && !screen::contains(a, data);
         }
-        if self.len > 2 {
-            return false;
-        }
         if data.len() == 1 {
-            return data[0] != a && (self.len == 1 || data[0] != b);
+            let x = data[0];
+            return x != a
+                && (self.len < 2 || x != b)
+                && (self.len < 3 || (x != self.bytes[2] && x != self.bytes[3]));
         }
+        let [_, _, c, d] = self.bytes;
         // SAFETY: Each load is bounded by the length check. Use the
         // first and last vector for reads that aren't a multiple of 16.
         unsafe {
@@ -46,16 +47,25 @@ impl Probe {
                 let y = vld1q_u8(data.as_ptr().add(data.len() - 16));
                 let test = |v| vorrq_u8(vceqq_u8(x, vdupq_n_u8(v)), vceqq_u8(y, vdupq_n_u8(v)));
                 let mut m = test(a);
-                if self.len == 2 {
+                if self.len >= 2 {
                     m = vorrq_u8(m, test(b));
+                }
+                if self.len > 2 {
+                    m = vorrq_u8(m, vorrq_u8(test(c), test(d)));
                 }
                 return vmaxvq_u8(m) == 0;
             }
             if data.len() == 8 {
                 let x = vld1_u8(data.as_ptr());
                 let mut m = vceq_u8(x, vdup_n_u8(a));
-                if self.len == 2 {
+                if self.len >= 2 {
                     m = vorr_u8(m, vceq_u8(x, vdup_n_u8(b)));
+                }
+                if self.len > 2 {
+                    m = vorr_u8(
+                        m,
+                        vorr_u8(vceq_u8(x, vdup_n_u8(c)), vceq_u8(x, vdup_n_u8(d))),
+                    );
                 }
                 return vmaxv_u8(m) == 0;
             }
@@ -258,53 +268,61 @@ impl Redactor<'_> {
         self.failed = true;
         // When the pending suffix is no longer than the probe offset,
         // a possible match must have its trigger in the new fragment.
-        if let Some(mut probe) = self.policy.probe {
+        if let Some(probe) = if data.len() > JOIN {
+            self.policy.long_probe
+        } else {
+            self.policy.probe
+        } {
             let pending = self.buffer.len() - self.context;
-            // An exact single byte can rule out a large clean fragment in
-            // one pass. Keep the punctuation probe for verification when
-            // that byte occurs in a short read.
-            if probe.len > 1 && data.len() >= 256 && (data.len() > JOIN || pending < probe.offset) {
-                if let Some(single) = self.policy.columns.as_ref().and_then(|c| c.single) {
-                    if data.len() > JOIN {
-                        probe = single;
-                    } else if self.covered == 0 && pending <= single.offset && single.absent(data) {
-                        self.clean(single.offset, data, out)?;
-                        self.failed = false;
-                        return Ok(());
+            // A mandatory single byte is cheaper to search for in a long
+            // read. Short fragments can still use the more selective probe.
+            if data.len() > JOIN {
+                if self.covered == 0 && pending <= probe.offset && probe.absent(data) {
+                    self.clean(probe.offset, data, out)?;
+                    self.failed = false;
+                    return Ok(());
+                }
+            } else {
+                if probe.len > 1 && data.len() >= 256 && pending < probe.offset {
+                    if let Some(single) = self.policy.long_probe.filter(|p| p.len == 1) {
+                        if self.covered == 0 && pending <= single.offset && single.absent(data) {
+                            self.clean(single.offset, data, out)?;
+                            self.failed = false;
+                            return Ok(());
+                        }
                     }
                 }
-            }
-            let n = probe.offset;
-            #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
-            if self.covered == 0 && pending <= n && probe.quick_absent(data) {
-                self.clean(n, data, out)?;
-                self.failed = false;
-                return Ok(());
-            }
-            #[cfg(all(
-                target_arch = "aarch64",
-                target_feature = "neon",
-                target_endian = "little"
-            ))]
-            if data.len() <= JOIN
-                && data.len() % 64 == 0
-                && (pending == n || pending == self.policy.overlap)
-                && (self.policy.fixed.is_some() || self.policy.columns.is_some())
-                && self.short(probe, data, out)?
-            {
-                self.failed = false;
-                return Ok(());
-            }
-            if self.covered == 0
-                && pending <= n
-                && match &self.policy.fixed {
-                    Some(f) => f.absent(probe, &self.buffer[self.context..], data),
-                    _ => probe.absent(data),
+                let n = probe.offset;
+                #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+                if self.covered == 0 && pending <= n && probe.quick_absent(data) {
+                    self.clean(n, data, out)?;
+                    self.failed = false;
+                    return Ok(());
                 }
-            {
-                self.clean(n, data, out)?;
-                self.failed = false;
-                return Ok(());
+                #[cfg(all(
+                    target_arch = "aarch64",
+                    target_feature = "neon",
+                    target_endian = "little"
+                ))]
+                if (data.len() % 64 == 0 || (16..=32).contains(&data.len()))
+                    && (pending == n || pending == self.policy.overlap)
+                    && (self.policy.fixed.is_some() || self.policy.columns.is_some())
+                    && self.short(probe, data, out)?
+                {
+                    self.failed = false;
+                    return Ok(());
+                }
+                if self.covered == 0
+                    && pending <= n
+                    && match &self.policy.fixed {
+                        Some(f) => f.absent(probe, &self.buffer[self.context..], data),
+                        _ => probe.absent(data),
+                    }
+                {
+                    self.clean(n, data, out)?;
+                    self.failed = false;
+                    return Ok(());
+                }
             }
         }
         let width = self.policy.overlap;
@@ -363,6 +381,21 @@ impl Redactor<'_> {
         self.context = 1;
     }
 
+    // A complete small read settles exactly one read's worth of bytes.
+    // Keep the input and output lengths constant through the two copies.
+    #[inline(always)]
+    fn write_block<const L: usize, W: Write + ?Sized>(
+        &mut self,
+        n: usize,
+        data: &[u8; L],
+        out: &mut W,
+    ) -> io::Result<()> {
+        self.buffer.extend_from_slice(data);
+        out.write_all(&self.buffer[1..=L])?;
+        self.retain_tail(n);
+        Ok(())
+    }
+
     #[inline(always)]
     fn clean<W: Write + ?Sized>(&mut self, n: usize, data: &[u8], out: &mut W) -> io::Result<()> {
         let pending = self.buffer.len() - self.context;
@@ -376,6 +409,12 @@ impl Redactor<'_> {
                 // With a full pending prefix, a clean read releases exactly
                 // data.len() bytes. Write them together and save the last
                 // n+1 bytes (including left context) from one unaligned word.
+                match data.len() {
+                    8 => return self.write_block::<8, _>(n, data.try_into().unwrap(), out),
+                    16 => return self.write_block::<16, _>(n, data.try_into().unwrap(), out),
+                    32 => return self.write_block::<32, _>(n, data.try_into().unwrap(), out),
+                    _ => {}
+                }
                 self.buffer.extend_from_slice(data);
                 out.write_all(&self.buffer[1..=data.len()])?;
                 self.retain_tail(n);

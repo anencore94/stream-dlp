@@ -16,7 +16,7 @@ Built by [Jaeyeon Kim](https://github.com/anencore94) · MIT · [Try the offline
 
 Use the Rust [streaming redactor](docs/stream-redaction.md) to delete matched ranges across chunk boundaries while forwarding settled bytes. For a blocked request that must send zero bytes, retain the complete request until the final verdict.
 
-The [Rust deletion benchmarks](benchmarks/results/redact-followup/README.md) compare three versions and four peer engines across 415 configurations. With 64 rules, 4 KiB chunks and frequent matches on one Apple M2, throughput was 6.26 GiB/s for variable-length IDs and 7.30 GiB/s for the general regex workload. The latter reached 3.12 GiB/s with 256-byte chunks.
+In the [415-case Rust benchmark](benchmarks/results/redact-256/README.md) on a single Apple M2 thread, the 20 workloads with frequent matches and 256-byte chunks reached 5.74–7.26 GiB/s. With 64 rules combining alternatives, character classes and bounded repetition, throughput rose from 3.10 to 5.99 GiB/s. These measurements include streaming deletion and output copies to a reused vector.
 
 ## Quickstart
 

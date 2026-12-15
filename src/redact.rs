@@ -348,6 +348,21 @@ impl Redactor<'_> {
         Ok(())
     }
 
+    // Keep one context byte and the pending tail. Short tails fit in
+    // the last word of a block, even if it came from a joined read.
+    #[inline(always)]
+    fn retain_tail(&mut self, n: usize) {
+        if n < 8 && self.buffer.len() >= 8 {
+            let word = u64::from_le_bytes(*self.buffer.last_chunk::<8>().unwrap()) >> ((7 - n) * 8);
+            self.buffer[..8].copy_from_slice(&word.to_le_bytes());
+        } else {
+            let start = self.buffer.len() - n - 1;
+            self.buffer.copy_within(start.., 0);
+        }
+        self.buffer.truncate(n + 1);
+        self.context = 1;
+    }
+
     #[inline(always)]
     fn clean<W: Write + ?Sized>(&mut self, n: usize, data: &[u8], out: &mut W) -> io::Result<()> {
         let pending = self.buffer.len() - self.context;
@@ -361,11 +376,9 @@ impl Redactor<'_> {
                 // With a full pending prefix, a clean read releases exactly
                 // data.len() bytes. Write them together and save the last
                 // n+1 bytes (including left context) from one unaligned word.
-                let word = u64::from_le_bytes(*data.last_chunk::<8>().unwrap()) >> ((7 - n) * 8);
                 self.buffer.extend_from_slice(data);
                 out.write_all(&self.buffer[1..=data.len()])?;
-                self.buffer[..8].copy_from_slice(&word.to_le_bytes());
-                self.buffer.truncate(n + 1);
+                self.retain_tail(n);
                 return Ok(());
             }
             if pending != 0 {

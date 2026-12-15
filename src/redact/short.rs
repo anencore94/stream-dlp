@@ -150,9 +150,7 @@ impl Redactor<'_> {
             out.write_all(&buf[keep..stop])?;
         }
         self.covered = keep.saturating_sub(stop);
-        self.buffer.copy_within(stop - 1.., 0);
-        self.buffer.truncate(n + 1);
-        self.context = 1;
+        self.retain_tail(n);
         if joined && num == 0 {
             self.trim(out)?;
         }

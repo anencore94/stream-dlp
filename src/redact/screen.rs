@@ -20,6 +20,9 @@ impl Column {
         let mask = it.fold(255, |mask, b| mask & !(b ^ expected));
         Some(Self::new(at, expected, mask))
     }
+    pub fn accepts(&self, data: &[u8], start: usize) -> bool {
+        (data[start + self.at] ^ self.expected) & self.mask == 0
+    }
     pub fn score(&self) -> u32 {
         self.mask.count_ones()
     }
@@ -124,9 +127,7 @@ impl Screen {
             cursor += 8;
         }
         for i in cursor..limit {
-            if (data[i + a.at] ^ a.expected) & a.mask == 0
-                && (data[i + b.at] ^ b.expected) & b.mask == 0
-            {
+            if a.accepts(data, i) && b.accepts(data, i) {
                 visit(i)?;
             }
         }

@@ -620,3 +620,32 @@ fn clean_reads_and_punctuation_bursts_preserve_left_context() {
         }
     }
 }
+
+#[test]
+fn packed_key_collisions_and_noisy_literal_probes_preserve_the_union() {
+    for count in [16, 64, 128] {
+        for literal in [true, false] {
+            let keys: Vec<_> = (0..count)
+                .map(|i| {
+                    if literal {
+                        format!("@TAG{i:03}!")
+                    } else {
+                        format!(r"\bID{i:03}-[0-9]{{2,8}}\b")
+                    }
+                })
+                .collect();
+            let rules: Vec<_> = keys.iter().map(String::as_str).collect();
+            let p = Policy::compile(&rules, &[]).unwrap();
+            let mut bytes = b"team@example.test routing to a@b".repeat(14);
+            for i in 0..=count {
+                bytes.extend_from_slice(
+                    format!(" @tag{i:03}! id{i:03}-12 ID{i:03}-12345678 ").as_bytes(),
+                );
+            }
+            let expected = oracle(&rules, &bytes);
+            for size in [32, 256, 384, 385, 4096, 65536] {
+                assert_eq!(run(&p, &bytes.chunks(size).collect::<Vec<_>>()), expected);
+            }
+        }
+    }
+}

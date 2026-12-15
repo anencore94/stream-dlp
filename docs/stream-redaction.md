@@ -67,6 +67,14 @@ A character class may allow two separators while another position in the pattern
 
 The `clean_reads_and_punctuation_bursts_preserve_left_context` integration test moves a marker through each split next to a word, a space or a non-ASCII byte. It also checks read sizes from one to 1,024 bytes and the sixteen-position limit. `cargo test --release --locked -p stream-dlp --lib --test redact` passed 3 unit tests and 19 integration tests with Rust 1.85 and 1.100.
 
+## Packed keys and large logs
+
+When multiple packed keys land in the same slot the compiler tries up to eight other multipliers. It installs a replacement only when all distinct keys fit without collisions. Otherwise it keeps the original table and linear probing. Every lookup still compares the complete key. The extra table exists only during compilation.
+
+For a long log containing frequent punctuation, the first candidate can indicate whether a second mandatory byte would rule out false matches cheaply. The choice between one-byte search and the two-column filter affects the amount of work. Both paths check every surviving start. Short tails that fit in a machine word share the same copy routine for matching and clean reads.
+
+`cargo test --release --locked -p stream-dlp --lib --test redact` passed 3 unit and 20 integration tests on Rust 1.85 and 1.100. The packed-key test exercises 16, 64 and 128 rules on both sides of the short read cutoff and compares the output with independent searches over the original field.
+
 ## Reproduce
 
 Run `cargo test --locked --release --test redact` for split points, greedy expressions, binary data, overlapping matches, errors and independent whole-field comparisons. Run `cargo run --release --locked --manifest-path benchmarks/redact/Cargo.toml --features pcre2 -- --full` to compare equivalent output on literals, fixed and variable IDs and mixed regexes. See the [updated matrix and reproduction steps](../benchmarks/results/redact-followup/README.md) and the [original baseline](../benchmarks/results/stream-redaction/README.md) for engine versions, per-workload results and the distinction between push latency and throughput.

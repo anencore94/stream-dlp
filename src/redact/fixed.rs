@@ -21,6 +21,7 @@ pub(crate) struct Fixed {
     check_letters: u64,
     head: Option<u8>,
     keys: Box<[u64]>,
+    multiplier: u64,
     shift: u32,
     mask: u64,
     fold: u64,
@@ -127,6 +128,7 @@ impl Fixed {
                 .is_ascii_alphabetic()
                 .then_some(first[0].to_ascii_lowercase()),
             keys: vec![0; size].into_boxed_slice(),
+            multiplier: 0x9e3779b97f4a7c15,
             shift: 64 - size.trailing_zeros(),
             mask: u64::MAX >> (8 * (8 - prefix)),
             fold: 0,
@@ -135,6 +137,7 @@ impl Fixed {
             max_digits,
         };
         let mut common = [u8::MAX; 8];
+        let mut collisions = false;
         for (index, rule) in rules.iter().enumerate() {
             let (bytes, min, max, suffix) = split(rule)?;
             if bytes.len() != prefix
@@ -161,7 +164,11 @@ impl Fixed {
             table.fold = fold;
             let key = pack(bytes) | fold;
             let slot = table.slot(key);
+            collisions |= slot != table.index(key);
             table.keys[slot] = key;
+        }
+        if collisions {
+            table.spread();
         }
         if multiple {
             // Pick the most selective common column when delimiters vary.
@@ -190,11 +197,37 @@ impl Fixed {
         Some(Box::new(table))
     }
 
+    // Retry a bounded number of odd multipliers at compile time. Keep
+    // the original layout unless a replacement needs no probing at all.
+    fn spread(&mut self) {
+        let mut trial = vec![0; self.keys.len()].into_boxed_slice();
+        let original = self.multiplier;
+        'candidate: for factor in (3..=17).step_by(2) {
+            self.multiplier = original.wrapping_mul(factor);
+            trial.fill(0);
+            for &key in self.keys.iter().filter(|&&k| k != 0) {
+                let slot = self.index(key);
+                if trial[slot] != 0 {
+                    continue 'candidate;
+                }
+                trial[slot] = key;
+            }
+            self.keys = trial;
+            return;
+        }
+        self.multiplier = original;
+    }
+
+    #[inline]
+    fn index(&self, key: u64) -> usize {
+        (key.wrapping_mul(self.multiplier) >> self.shift) as usize
+    }
+
     // Multiplicative hashing with exact key comparisons. Zero cannot be
     // a compiled key. At most one quarter of the table is occupied.
     #[inline]
     fn slot(&self, key: u64) -> usize {
-        let mut slot = (key.wrapping_mul(0x9e3779b97f4a7c15) >> self.shift) as usize;
+        let mut slot = self.index(key);
         while self.keys[slot] != 0 && self.keys[slot] != key {
             slot = (slot + 1) & (self.keys.len() - 1);
         }
@@ -354,14 +387,19 @@ impl Fixed {
         if from < limit {
             // Decimal policies can reject noisy delimiters with a second column.
             // Plain literals benefit from the byte search at lower densities.
-            let sample = if self.min_digits == 0 { 128 } else { 256 };
-            if let Some(screen) = self.screen.as_ref().filter(|_| {
-                limit - from <= super::JOIN
-                    || self.filter != u8::MAX
-                    || (limit - from >= sample
-                        && memchr::memchr_iter(self.byte, &data[from + self.offset..][..sample])
-                            .nth(1)
-                            .is_some())
+            if let Some(screen) = self.screen.as_ref().filter(|screen| {
+                if limit - from <= super::JOIN || self.filter != u8::MAX {
+                    return true;
+                }
+                let sample = &data[from + self.offset..][..256];
+                let mut triggers = memchr::memchr_iter(self.byte, sample);
+                let Some(pos) = triggers.next() else {
+                    return false;
+                };
+                if self.min_digits == 0 && screen.1.accepts(data, from + pos) {
+                    return triggers.next().is_some_and(|next| next < 128);
+                }
+                triggers.next().is_some()
             }) {
                 screen.batches(data, from, limit, |positions| {
                     for &pos in positions {

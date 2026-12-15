@@ -8,7 +8,7 @@ import sys
 
 
 def matrix():
-    for family in ("literal", "id", "variable", "mixed"):
+    for family in ("literal", "id", "variable", "mixed", "general"):
         for count, load, chunk in itertools.product(
             (1, 16, 64, 128), ("clean", "sparse", "dense", "near", "log"), (32, 256, 4096, 65536)
         ):

@@ -28,6 +28,9 @@ impl Fixture {
                     format!("@TAG{i:03}!")
                 } else if family == "variable" {
                     format!(r"\bID{i:03}-[0-9]{{2,8}}\b")
+                } else if family == "general" {
+                    // Alternation and a separator class force the regular matcher.
+                    format!(r"\b(?:RQ|JB){i:03}[-_][0-9a-f]{{5}}\b")
                 } else if family == "mixed" {
                     let (head, sep) = layouts[i % layouts.len()];
                     format!(r"\b{head}{i:03}{sep}[0-9]{{5}}[a-z]\b")
@@ -39,6 +42,7 @@ impl Fixture {
         let width = match family {
             "literal" => 8,
             "variable" => 14,
+            "general" => 11,
             _ => 12,
         };
         let line: &[u8] = if load == "log" {
@@ -70,6 +74,12 @@ impl Fixture {
                     rules[idx].clone()
                 } else if family == "variable" {
                     format!("ID{idx:03}-{}", &"12345678"[..2 + (i % 7)])
+                } else if family == "general" {
+                    if i % 2 == 0 {
+                        format!("RQ{idx:03}-d31af")
+                    } else {
+                        format!("JB{idx:03}_1a2b3")
+                    }
                 } else if family == "mixed" {
                     let (head, sep) = layouts[idx % layouts.len()];
                     format!("{head}{idx:03}{sep}12345Z")
@@ -332,7 +342,7 @@ fn main() {
     println!(
         "family,rules,load,chunk_bytes,engine,bytes,hits,rounds,reps,ns_per_field,gib_s,ns_per_chunk,first_output_after_bytes,retained_bytes,state_bytes,steady_allocs,push_p50_ns,push_p99_ns,round_ns"
     );
-    for family in ["literal", "id", "mixed", "variable"] {
+    for family in ["literal", "id", "mixed", "variable", "general"] {
         for count in [1, 16, 64, 128] {
             if !full && count != 1 && count != 64 {
                 continue;

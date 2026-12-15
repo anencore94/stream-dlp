@@ -305,6 +305,15 @@ fn frequent_punctuation_and_different_initials_match_the_oracle() {
     for rules in [
         &[r"\bAA-[0-9]{2,5}\b", r"\bBB-[0-9]{2,5}\b"][..],
         &[r"\bAA-[0-9]{2,5}\b", r"\bAb-[0-9]{2,5}\b"],
+        &[
+            r"\bAA-[0-9]{2,5}[a-z]\b",
+            r"\bBB:[0-9]{2,5}[a-z]\b",
+            r"\bCc#[0-9]{2,5}[A-Z]\b",
+            r"\bDd/[0-9]{2,5}[a-z]\b",
+        ],
+        &[r"\bAA-[0-9]{2,5}[af-z_]\b", r"\bBB:[0-9]{2,5}[af-z_]\b"],
+        &[r"\bAA-[0-9]{2,5}[A-Z0-9]\b", r"\bBB:[0-9]{2,5}[A-Z0-9]\b"],
+        &[r"\bAA-[0-9]{2,5}[a-f]\b", r"\bBB:[0-9]{2,5}[m-z]\b"],
         &["a#", "b!", "c-", "d:"],
         &["a#", "b!", "c-", "d:", "e/"],
     ] {
@@ -315,6 +324,9 @@ fn frequent_punctuation_and_different_initials_match_the_oracle() {
             let start = bytes.len();
             bytes.extend_from_slice(
                 b"----\xff-AA-09- aB-12345 bb-77! a#b!c-d:e/ AA-1: AA-111111 _BB-99 ",
+            );
+            bytes.extend_from_slice(
+                b"aa-00A aa-11b aa-12\xff bb:77_ BB:09M bb:123456 Cc#99x dd/00y AA-12345Z\n",
             );
             while (bytes.len() - start) % 8 != 0 {
                 bytes.push(b'-');

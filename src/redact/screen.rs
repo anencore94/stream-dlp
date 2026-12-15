@@ -134,23 +134,30 @@ impl Screen {
     }
 }
 
-// Aggregate eight independent comparisons before crossing back from NEON.
+// Aggregate sixteen independent comparisons before crossing back from NEON.
 // Small fragments and the remainder use the normal byte search.
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 #[inline]
 pub(super) fn contains(byte: u8, data: &[u8]) -> bool {
     use std::arch::aarch64::*;
-    let mut blocks = data.chunks_exact(128);
+    let mut blocks = data.chunks_exact(256);
     for block in &mut blocks {
-        // SAFETY: The target has NEON, all eight loads stay within
-        // the 128-byte chunk and do not require aligned pointers.
+        // SAFETY: The target has NEON, all sixteen loads stay within
+        // the 256-byte chunk and do not require aligned pointers.
         let any = unsafe {
             let test = |i: usize| vceqq_u8(vld1q_u8(block.as_ptr().add(i)), vdupq_n_u8(byte));
             let a = vorrq_u8(test(0), test(16));
             let b = vorrq_u8(test(32), test(48));
             let c = vorrq_u8(test(64), test(80));
             let d = vorrq_u8(test(96), test(112));
-            vmaxvq_u8(vorrq_u8(vorrq_u8(a, b), vorrq_u8(c, d)))
+            let e = vorrq_u8(test(128), test(144));
+            let f = vorrq_u8(test(160), test(176));
+            let g = vorrq_u8(test(192), test(208));
+            let h = vorrq_u8(test(224), test(240));
+            vmaxvq_u8(vorrq_u8(
+                vorrq_u8(vorrq_u8(a, b), vorrq_u8(c, d)),
+                vorrq_u8(vorrq_u8(e, f), vorrq_u8(g, h)),
+            ))
         };
         if any != 0 {
             return true;

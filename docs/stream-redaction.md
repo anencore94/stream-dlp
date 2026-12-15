@@ -49,7 +49,7 @@ The [general workload](../benchmarks/redact/src/main.rs) uses alternatives, char
 
 For short decimal identifiers, the redactor can discard a candidate if the required digit is already known to be invalid or the initial letter is wrong. A candidate with an incomplete ending still waits for more input. This lets a small chunk following an almost-matching identifier skip the join buffer. Long stretches of punctuation use the same two-position screen as the regex plan. The full verifier still decides every deletion.
 
-On AArch64 with NEON, long single-byte probes compare 128 bytes per iteration. Other platforms and short tails use the portable byte search. `cargo test --locked --release -p stream-dlp --lib --test redact` passed on Rust 1.85.0 and 1.100.0. The 14 redaction tests include a marker shifted through every lane and valid IDs immediately following dense near misses.
+On AArch64 with NEON, long single-byte probes compare 256 bytes per iteration. Other platforms and short tails use the portable byte search. `cargo test --locked --release -p stream-dlp --lib --test redact` passed on Rust 1.85.0 and 1.100.0. The 14 redaction tests include a marker shifted through every lane and valid IDs immediately following dense near misses.
 
 ## Reproduce
 

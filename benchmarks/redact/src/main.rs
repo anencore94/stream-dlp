@@ -1,5 +1,5 @@
 //! Single-threaded end-to-end byte deletion, including chunk handoff and
-//! output copies. Baselines get a fixed-width adapter for these fixtures.
+//! output copies. Baselines get a bounded-width adapter for these fixtures.
 use aho_corasick::AhoCorasick;
 use regex::bytes::{Regex, RegexBuilder};
 use regex_automata::{Input, meta, util::syntax};
@@ -21,23 +21,37 @@ struct Fixture {
 impl Fixture {
     fn make(family: &'static str, count: usize, load: &str) -> Self {
         let literal = family == "literal";
+        let layouts = [("IT", '-'), ("OR", '#'), ("TK", ':'), ("CX", '/')];
         let rules = (0..count)
             .map(|i| {
                 if literal {
                     format!("@TAG{i:03}!")
+                } else if family == "variable" {
+                    format!(r"\bID{i:03}-[0-9]{{2,8}}\b")
+                } else if family == "mixed" {
+                    let (head, sep) = layouts[i % layouts.len()];
+                    format!(r"\b{head}{i:03}{sep}[0-9]{{5}}[a-z]\b")
                 } else {
                     format!(r"\bID{i:03}-[0-9]{{6}}\b")
                 }
             })
             .collect::<Vec<_>>();
-        let width = if literal { 8 } else { 12 };
-        let line =
-            b"unit tests passed in 24 ms. job 731 completed. 72 files available for review.\n";
+        let width = match family {
+            "literal" => 8,
+            "variable" => 14,
+            _ => 12,
+        };
+        let line: &[u8] = if load == "log" {
+            b"2026-01-02T04:15:21Z node-07 api-worker: job=ab-491f team@example.test GET /reports/731 status=200 time=12ms\n"
+        } else {
+            b"unit tests passed in 24 ms. job 731 completed. 72 files available for review.\n"
+        };
         let mut data: Vec<u8> = line.iter().copied().cycle().take(BYTES).collect();
         let step = match load {
             "clean" => BYTES + 1,
             "sparse" => 4096,
             "dense" => 128,
+            "log" => 1024,
             "near" => 64,
             _ => unreachable!(),
         };
@@ -46,9 +60,19 @@ impl Fixture {
         // Shift markers across chunk edges, alternate case and rule index.
         if load != "clean" {
             for (i, offset) in (step - 5..BYTES - width).step_by(step).enumerate() {
+                let offset = if load == "log" {
+                    offset - (i * 137) % 768
+                } else {
+                    offset
+                };
                 let idx = (i * 17 + count - 1) % count;
                 let mut token = if literal {
                     rules[idx].clone()
+                } else if family == "variable" {
+                    format!("ID{idx:03}-{}", &"12345678"[..2 + (i % 7)])
+                } else if family == "mixed" {
+                    let (head, sep) = layouts[idx % layouts.len()];
+                    format!("{head}{idx:03}{sep}12345Z")
                 } else {
                     format!("ID{idx:03}-123456")
                 };
@@ -57,8 +81,9 @@ impl Fixture {
                 }
                 if load == "near" {
                     token.pop();
-                    token.push('X');
+                    token.push(if family == "mixed" { '7' } else { 'X' });
                 }
+                let width = token.len();
                 data[offset - 1] = b' ';
                 data[offset..offset + width].copy_from_slice(token.as_bytes());
                 data[offset + width] = b' ';
@@ -154,39 +179,34 @@ impl Engine {
         engines
     }
 
-    fn next(&self, data: &[u8], at: usize) -> Option<usize> {
+    fn next(&self, data: &[u8], at: usize) -> Option<(usize, usize)> {
         match self {
             Self::Ac(ac) => ac
                 .find(aho_corasick::Input::new(data).range(at..))
-                .map(|m| m.start()),
-            Self::Regex(re) => re.find_at(data, at).map(|m| m.start()),
-            Self::Meta(re) => re.find(Input::new(data).range(at..)).map(|m| m.start()),
+                .map(|m| (m.start(), m.end())),
+            Self::Regex(re) => re.find_at(data, at).map(|m| (m.start(), m.end())),
+            Self::Meta(re) => re
+                .find(Input::new(data).range(at..))
+                .map(|m| (m.start(), m.end())),
             #[cfg(feature = "pcre2")]
-            Self::Pcre(re) => re.find_at(data, at).unwrap().map(|m| m.start()),
+            Self::Pcre(re) => re.find_at(data, at).unwrap().map(|m| (m.start(), m.end())),
             _ => unreachable!(),
         }
     }
 
     // No two fixture patterns overlap. Each engine may advance by a full hit.
     // Keep one previous byte so that any word boundary sees the original input.
-    fn emit(
-        &self,
-        data: &[u8],
-        from: usize,
-        stop: usize,
-        width: usize,
-        out: &mut Vec<u8>,
-    ) -> usize {
+    fn emit(&self, data: &[u8], from: usize, stop: usize, out: &mut Vec<u8>) -> usize {
         let mut at = from;
         while at < stop {
-            let Some(start) = self.next(data, at) else {
+            let Some((start, end)) = self.next(data, at) else {
                 break;
             };
             if start >= stop {
                 break;
             }
             out.extend_from_slice(&data[at..start]);
-            at = start + width;
+            at = end;
         }
         if at < stop {
             out.extend_from_slice(&data[at..stop]);
@@ -218,7 +238,7 @@ impl Engine {
                     if !buf.is_empty() {
                         let n = part.len().min(w + 1);
                         buf.extend_from_slice(&part[..n]);
-                        let end = self.emit(&buf, at, buf.len().saturating_sub(w), w, out);
+                        let end = self.emit(&buf, at, buf.len().saturating_sub(w), out);
                         at = usize::from(end > 0);
                         buf.drain(..end - at);
                         if n == part.len() {
@@ -228,11 +248,11 @@ impl Engine {
                         part = &part[n - buf.len()..];
                         buf.clear();
                     }
-                    let end = self.emit(part, at, part.len().saturating_sub(w), w, out);
+                    let end = self.emit(part, at, part.len().saturating_sub(w), out);
                     at = usize::from(end > 0);
                     buf.extend_from_slice(&part[end - at..]);
                 }
-                self.emit(&buf, at, buf.len(), w, out);
+                self.emit(&buf, at, buf.len(), out);
             }
         }
         black_box(&out);
@@ -261,23 +281,27 @@ fn probe(
     out: &mut Vec<u8>,
 ) -> (usize, usize, usize, usize, u128, u128) {
     out.clear();
-    let mut stream = p.redactor();
-    let mut times = Vec::with_capacity(BYTES.div_ceil(chunk));
+    // Report individually timed pushes separately from amortized timing.
+    let mut times = Vec::with_capacity(BYTES.div_ceil(chunk).max(1024));
     let mut first = BYTES;
     let mut retained = 0;
-    let mut used = 0;
-    for part in f.data.chunks(chunk) {
-        let start = Instant::now();
-        stream.push(black_box(part), out).unwrap();
-        times.push(start.elapsed().as_nanos());
-        used += part.len();
-        if !out.is_empty() {
-            first = first.min(used);
+    while times.len() < 1024 {
+        out.clear();
+        let mut stream = p.redactor();
+        let mut used = 0;
+        for part in f.data.chunks(chunk) {
+            let start = Instant::now();
+            stream.push(black_box(part), out).unwrap();
+            times.push(start.elapsed().as_nanos());
+            used += part.len();
+            if !out.is_empty() {
+                first = first.min(used);
+            }
+            retained = retained.max(stream.retained_bytes());
         }
-        retained = retained.max(stream.retained_bytes());
+        stream.finish(out).unwrap();
+        assert_eq!(out.as_slice(), f.expected.as_slice());
     }
-    stream.finish(out).unwrap();
-    assert_eq!(out.as_slice(), f.expected.as_slice());
     times.sort_unstable();
     out.clear();
     let (mut r, _, alloc_bytes) = allocations::measure(|| p.redactor());
@@ -308,12 +332,12 @@ fn main() {
     println!(
         "family,rules,load,chunk_bytes,engine,bytes,hits,rounds,reps,ns_per_field,gib_s,ns_per_chunk,first_output_after_bytes,retained_bytes,state_bytes,steady_allocs,push_p50_ns,push_p99_ns,round_ns"
     );
-    for family in ["literal", "id"] {
+    for family in ["literal", "id", "mixed", "variable"] {
         for count in [1, 16, 64, 128] {
             if !full && count != 1 && count != 64 {
                 continue;
             }
-            for load in ["clean", "sparse", "dense", "near"] {
+            for load in ["clean", "sparse", "dense", "near", "log"] {
                 let f = Fixture::make(family, count, load);
                 let engines = Engine::all(&f, core_only);
                 for chunk in [32, 256, 4096, 65536, 1, 8, 1024] {
@@ -323,7 +347,10 @@ fn main() {
                     let mut repetitions = vec![];
                     for (_, e) in &engines {
                         e.run(&f, chunk, &mut out);
-                        assert_eq!(out.as_slice(), f.expected.as_slice());
+                        assert!(
+                            out == f.expected,
+                            "wrong output for {family}/{count}/{load}/{chunk}"
+                        );
                         let pilot = ns(&f, e, chunk, &mut out, 1);
                         repetitions.push(
                             ((if full { 1_000_000. } else { 100_000. }) / pilot)

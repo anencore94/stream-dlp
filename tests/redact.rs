@@ -177,3 +177,181 @@ fn randomized_partitions_match_independent_whole_field_oracle() {
         }
     }
 }
+
+#[test]
+fn fixed_and_general_paths_agree_at_every_byte_boundary() {
+    // Include mixed case, adjacent identifiers, word assertions, embedded
+    // punctuation, invalid UTF-8, overlapping markers, variable-width
+    // expressions and lookalikes that must not take the packed path.
+    let cases: &[(&[&str], &[u8])] = &[
+        (&["@a@", "@b@"], b"ordinary @a@b@ \x80 selected @A@@B@ end"),
+        (&["a#a", "b#b"], b"a#a#a#a b#b#b#a"),
+        (&["#"], b"#\x00#### a#b#"),
+        (&["U1/", "V2/"], b"L U1/V2/ v2/ V1/ U1/"),
+        (&["\x01", "@@"], b"@@@x\x01x"),
+        (&["a1!", "11!"], b"a1! 11! A1! x!"),
+        (&["x.{1,3}!", "z#."], b"x123! z#x! z#a x!!"),
+        (
+            &[r"\bid1-[0-9]{2}\b", r"\bid2-[0-9]{2}\b"],
+            b"ID1-12 id1-12x xID2-34 id2-00",
+        ),
+        (&[r"\bID-[0-9]{1,5}\b"], b"ID-1 ID-12 ID-1234567 ID-0"),
+        (
+            &[r"\bID-[0-9]{3}\b", r"\bID-[0-9]{5}\b"],
+            b"ID-123 ID-12345 ID-0000",
+        ),
+        (&[r"\Bq!|AB", r"\x21x{1,3}"], b"q! bq! AB !xxx"),
+        (
+            &[r"(?-i:HEAD)-[0-9]", r"(?i:tail)-[a-z]"],
+            b"HEAD-5 head-5 TAIL-X",
+        ),
+        (&[r"q[0-9]@x", r"abc@x"], b"q0@x abc@x q1@X"),
+        (&[r"@\w{1,3}\b", r"@x"], b"@xyz1 @xyz @x @x0 @xy"),
+        (&[r"aa@a|q", r"a@b"], b"aa@a q aa@b"),
+    ];
+    for &(rules, data) in cases {
+        let expected = oracle(rules, data);
+        let p = Policy::compile(rules, &[]).unwrap();
+        check(&p, data, &expected);
+        for a in 0..=data.len() {
+            for b in a..=data.len() {
+                let mut out = Vec::new();
+                let mut r = p.redactor();
+                for part in [&data[..a], &data[a..b], &data[b..]] {
+                    r.push(part, &mut out).unwrap();
+                    assert!(expected.starts_with(&out), "{rules:?} at {a}, {b}");
+                }
+                r.finish(&mut out).unwrap();
+                assert_eq!(out, expected, "{rules:?} at {a}, {b}");
+            }
+        }
+    }
+}
+
+#[test]
+fn wide_rules_and_large_fields_hold_only_bounded_state() {
+    let p = Policy::compile(&[r"a.{1022}z"], &[]).unwrap();
+    let mut data = vec![b'a'; 1023];
+    data.push(b'z');
+    let mut r = p.redactor();
+    let mut out = Vec::new();
+    for part in data.chunks(7) {
+        r.push(part, &mut out).unwrap();
+        assert!(out.is_empty());
+    }
+    r.finish(&mut out).unwrap();
+    assert!(out.is_empty());
+
+    let p = Policy::compile(&[r"\bDEMO-[0-9]{6}\b"], &[]).unwrap();
+    let mut r = p.redactor();
+    let mut out = Vec::with_capacity(8192);
+    let line = b"DEMO-123456 log record\n".repeat(256);
+    let expected = b" log record\n".repeat(256);
+    let mut offset = 0;
+    for _ in 0..4096 {
+        r.push(&line, &mut out).unwrap();
+        assert!(r.retained_bytes() <= 12);
+        for &byte in &out {
+            assert_eq!(byte, expected[offset % expected.len()]);
+            offset += 1;
+        }
+        out.clear();
+    }
+    r.finish(&mut out).unwrap();
+    assert!(expected.ends_with(&out));
+    assert_eq!(offset + out.len(), 4096 * expected.len());
+}
+
+#[test]
+fn a_card_checksum_and_an_overlapping_literal_both_apply() {
+    let p = Policy::compile_with_luhn(&["4111", r"\b[0-9]{16}\b"], &[], &[1]).unwrap();
+    check(
+        &p,
+        b"A 4111111111111111 B 4111111111111112 C",
+        b"A  B 111111111112 C",
+    );
+}
+
+#[test]
+fn packed_keys_and_variable_decimals_match_the_regex_oracle() {
+    let strings: Vec<_> = (0..128)
+        .map(|i| format!(r"\bREF{i:03}#[0-9]{{2,8}}\b"))
+        .collect();
+    let keys: Vec<_> = strings.iter().map(String::as_str).collect();
+    let fast = Policy::compile(&keys, &[]).unwrap();
+    let mut data = Vec::new();
+    for i in 0..140 {
+        for n in 0..11 {
+            let left = if i % 5 == 4 { "_" } else { " " };
+            let right = if i % 7 == 3 { "X" } else { "!" };
+            let word = if n % 2 == 0 { "REF" } else { "ref" };
+            let item = format!("{left}{word}{i:03}#{}{right}", "5".repeat(n));
+            data.extend_from_slice(item.as_bytes());
+        }
+        data.extend_from_slice(b"\xff\x00\r\n");
+    }
+    data.extend_from_slice(b"ref127#22");
+    let expected = oracle(&keys, &data);
+    for chunk in [1, 2, 7, 12, 14, 15, 16, 31, 64, 4096, 65536] {
+        assert_eq!(
+            run(&fast, &data.chunks(chunk).collect::<Vec<_>>()),
+            expected
+        );
+    }
+}
+
+#[test]
+fn frequent_punctuation_and_different_initials_match_the_oracle() {
+    for rules in [
+        &[r"\bAA-[0-9]{2,5}\b", r"\bBB-[0-9]{2,5}\b"][..],
+        &[r"\bAA-[0-9]{2,5}\b", r"\bAb-[0-9]{2,5}\b"],
+        &["a#", "b!", "c-", "d:"],
+        &["a#", "b!", "c-", "d:", "e/"],
+    ] {
+        let p = Policy::compile(rules, &[]).unwrap();
+        // Shift each candidate through all lanes of the punctuation filter.
+        let mut bytes = vec![];
+        for _ in 0..40 {
+            let start = bytes.len();
+            bytes.extend_from_slice(
+                b"----\xff-AA-09- aB-12345 bb-77! a#b!c-d:e/ AA-1: AA-111111 _BB-99 ",
+            );
+            while (bytes.len() - start) % 8 != 0 {
+                bytes.push(b'-');
+            }
+            bytes.push(b' ');
+        }
+        let expected = oracle(rules, &bytes);
+        for chunk in [1, 15, 32, 127, 128, 255, 1024, 4096] {
+            assert_eq!(run(&p, &bytes.chunks(chunk).collect::<Vec<_>>()), expected);
+        }
+    }
+}
+
+#[test]
+fn one_write_may_take_many_calls() {
+    #[derive(Default)]
+    struct OneAtATime(Vec<u8>);
+    impl Write for OneAtATime {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            if let Some(&b) = bytes.first() {
+                self.0.push(b);
+                Ok(1)
+            } else {
+                Ok(0)
+            }
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let p = Policy::compile(&["@TAG000!"], &[]).unwrap();
+    let mut sink = OneAtATime::default();
+    let mut r = p.redactor();
+    r.push(b"clean bytes", &mut sink).unwrap();
+    assert_eq!(sink.0, b"clean bytes");
+    r.push(b" @tag", &mut sink).unwrap();
+    r.push(b"000! end", &mut sink).unwrap();
+    r.finish(&mut sink).unwrap();
+    assert_eq!(sink.0, b"clean bytes  end");
+}

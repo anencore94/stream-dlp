@@ -1,0 +1,73 @@
+"""Validate the full matrix and pool both runs without averaging throughputs."""
+import csv
+import itertools
+import math
+from pathlib import Path
+from statistics import median
+import sys
+
+
+def matrix():
+    for family in ("literal", "id", "variable", "mixed"):
+        for count, load, chunk in itertools.product(
+            (1, 16, 64, 128), ("clean", "sparse", "dense", "near", "log"), (32, 256, 4096, 65536)
+        ):
+            yield family, count, load, chunk
+        for chunk in (1, 8, 1024):
+            yield family, 16, "clean", chunk
+
+
+def read(path):
+    records = {}
+    with path.open() as f:
+        for row in csv.DictReader(f):
+            key = (row["family"], int(row["rules"]), row["load"], int(row["chunk_bytes"]), row["engine"])
+            samples = [float(x) for x in row["round_ns"].split("|")]
+            assert len(samples) == int(row["rounds"]) == 9 and int(row["reps"]) > 0
+            assert all(math.isfinite(x) and x > 0 for x in samples)
+            assert key not in records
+            assert abs(median(samples) - float(row["ns_per_field"])) < 0.11
+            assert int(row["bytes"]) == 262144
+            hits = {"clean": 0, "sparse": 63, "dense": 2047, "near": 0, "log": 255}
+            assert int(row["hits"]) == hits[key[2]]
+            records[key] = (row, samples)
+    return records
+
+
+def results(directory):
+    for kind in ("baseline", "engines"):
+        runs = [read(directory / f"{kind}-{letter}.csv") for letter in "ab"]
+        expected = set()
+        for case in matrix():
+            family, count, load, chunk = case
+            engines = ["stream-dlp"]
+            if kind == "engines":
+                engines.extend(["regex", "regex-automata", "pcre2-jit"])
+                if family == "literal":
+                    engines.append("aho-corasick")
+                if load in ("clean", "near"):
+                    engines.append("copy-only")
+            for engine in engines:
+                key = (*case, engine)
+                expected.add(key)
+                both = [r[key] for r in runs]
+                ns = median(both[0][1] + both[1][1])
+                size = int(both[0][0]["bytes"])
+                label = engine if kind == "engines" else "initial"
+                result = dict(family=family, rules=count, load=load, chunk=chunk, engine=label,
+                              gib_s=round(size * 1e9 / (1024**3 * ns), 4),
+                              ns_chunk=round(ns * chunk / size, 2))
+                if engine == "stream-dlp":
+                    for col in ("first_output_after_bytes", "retained_bytes", "state_bytes",
+                                "steady_allocs", "push_p99_ns"):
+                        result[col] = max(int(r[col]) for r, _ in both)
+                    assert result["retained_bytes"] <= 1025
+                yield result
+        assert all(set(run) == expected for run in runs)
+
+
+if __name__ == "__main__":
+    rows = list(results(Path(sys.argv[1])))
+    writer = csv.DictWriter(sys.stdout, fieldnames=list(rows[0]), lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)

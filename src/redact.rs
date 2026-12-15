@@ -1,6 +1,75 @@
 //! Remove matched bytes as soon as the policy can settle their positions.
+mod fixed;
 use super::{Matcher, Policy, checksum};
+pub(crate) use fixed::Fixed;
 use std::io::{self, Write};
+
+// If all patterns require one of a few bytes at the same offset, their
+// absence rules out all starts up through that position. Inspect parsed
+// literals only, never the syntax of escapes, flags or alternatives.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Probe {
+    offset: usize,
+    bytes: [u8; 4],
+    len: u8,
+}
+
+impl Probe {
+    pub(crate) fn merge(mut self, next: Self) -> Option<Self> {
+        if self.offset != next.offset {
+            return None;
+        }
+        let byte = next.bytes[0];
+        let len = self.len as usize;
+        if !self.bytes[..len].contains(&byte) {
+            *self.bytes.get_mut(len)? = byte;
+            self.len += 1;
+        }
+        Some(self)
+    }
+
+    #[inline]
+    fn absent(&self, data: &[u8]) -> bool {
+        let [a, b, c, d] = self.bytes;
+        match self.len {
+            1 => memchr::memchr(a, data).is_none(),
+            2 => memchr::memchr2(a, b, data).is_none(),
+            3 => memchr::memchr3(a, b, c, data).is_none(),
+            _ => memchr::memchr2(a, b, data).is_none() && memchr::memchr2(c, d, data).is_none(),
+        }
+    }
+
+    pub(crate) fn from_hir(hir: &regex_syntax::hir::Hir) -> Option<Self> {
+        use regex_syntax::hir::HirKind;
+        let parts = match hir.kind() {
+            HirKind::Concat(parts) => parts.as_slice(),
+            _ => std::slice::from_ref(hir),
+        };
+        let mut offset = 0;
+        let mut fallback = None;
+        for part in parts {
+            if let HirKind::Literal(lit) = part.kind() {
+                for (i, &byte) in lit.0.iter().enumerate() {
+                    let probe = Self {
+                        offset: offset + i,
+                        bytes: [byte; 4],
+                        len: 1,
+                    };
+                    if byte.is_ascii_punctuation() {
+                        return Some(probe);
+                    }
+                    fallback.get_or_insert(probe);
+                }
+            }
+            let props = part.properties();
+            if props.minimum_len() != props.maximum_len() {
+                break;
+            }
+            offset += props.minimum_len()?;
+        }
+        fallback
+    }
+}
 
 /// Incremental deletion for a single decoded byte field.
 ///
@@ -54,9 +123,10 @@ impl Policy {
         };
         let mut end = hit.end;
         if end - hit.start < self.overlap {
-            let rules = match &self.matcher {
-                Matcher::Multiple(_, rules) | Matcher::Separate(rules) => rules,
-                Matcher::Identifiers(_) => return Some(hit.start..end),
+            let rules = match (&self.checked, &self.matcher) {
+                (Some(c), _) => &c.rules,
+                (_, Matcher::Multiple(_, rules) | Matcher::Separate(rules)) => rules,
+                (_, Matcher::Identifiers(_)) => return Some(hit.start..end),
             };
             let input = &data[..data.len().min(hit.start.saturating_add(self.overlap + 1))];
             for (i, re) in rules.iter().enumerate() {
@@ -87,6 +157,9 @@ impl Policy {
         covered: usize,
         out: &mut W,
     ) -> io::Result<usize> {
+        if let Some(fixed) = &self.fixed {
+            return fixed.emit(data, from, stop, covered, out);
+        }
         let mut cursor = from;
         let mut keep = from + covered;
         while cursor < stop {
@@ -125,6 +198,27 @@ impl Redactor<'_> {
             return Ok(());
         }
         self.failed = true;
+        // The unsettled suffix is shorter than (or equal to) the probe
+        // offset. Any new match must therefore use a probe in this chunk.
+        if let Some(probe) = self.policy.probe {
+            let n = probe.offset;
+            if self.covered == 0
+                && self.buffer.len() - self.context <= n
+                && data.len() > n
+                && probe.absent(data)
+            {
+                if self.buffer.len() > self.context {
+                    out.write_all(&self.buffer[self.context..])?;
+                }
+                let stop = data.len() - n;
+                out.write_all(&data[..stop])?;
+                self.buffer.clear();
+                self.buffer.extend_from_slice(&data[stop - 1..]);
+                self.context = 1;
+                self.failed = false;
+                return Ok(());
+            }
+        }
         let width = self.policy.overlap;
         let mut from = 0;
         if !self.buffer.is_empty() {
@@ -153,6 +247,23 @@ impl Redactor<'_> {
         }
         self.context = usize::from(stop > 0);
         self.buffer.extend_from_slice(&data[stop - self.context..]);
+        // A single hit must not force every later clean chunk down the
+        // general path. Settle the tail if it contains no possible probe.
+        if let Some(probe) = self.policy.probe {
+            let n = probe.offset;
+            if self.buffer.len() > self.context + n
+                && probe.absent(&self.buffer[self.context + n..])
+            {
+                let end = self.buffer.len() - n;
+                let keep = self.context + self.covered;
+                if keep < end {
+                    out.write_all(&self.buffer[keep..end])?;
+                }
+                self.covered = keep.saturating_sub(end);
+                self.context = 1;
+                self.buffer.drain(..end - 1);
+            }
+        }
         self.failed = false;
         Ok(())
     }

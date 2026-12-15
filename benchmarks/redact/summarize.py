@@ -30,6 +30,18 @@ def read(path):
             assert int(row["bytes"]) == 262144
             hits = {"clean": 0, "sparse": 63, "dense": 2047, "near": 0, "log": 255}
             assert int(row["hits"]) == hits[key[2]]
+            # The published field median has one more decimal than individual samples.
+            elapsed = float(row["ns_per_field"])
+            assert abs(262144e9 / (1024**3 * elapsed) - float(row["gib_s"])) < 0.001
+            assert abs(elapsed * key[3] / 262144 - float(row["ns_per_chunk"])) < 0.02
+            if key[-1] == "stream-dlp":
+                widths = {"literal": 8, "id": 12, "variable": 14, "mixed": 12, "general": 11}
+                width = widths[key[0]]
+                assert 0 < int(row["first_output_after_bytes"]) <= key[3] + width
+                assert 0 <= int(row["retained_bytes"]) <= width + 1
+                assert 0 < int(row["state_bytes"]) <= 819
+                assert int(row["steady_allocs"]) == 0
+                assert 0 <= int(row["push_p50_ns"]) <= int(row["push_p99_ns"])
             records[key] = (row, samples)
     return records
 
@@ -61,7 +73,6 @@ def results(directory):
                     for col in ("first_output_after_bytes", "retained_bytes", "state_bytes",
                                 "steady_allocs", "push_p99_ns"):
                         result[col] = max(int(r[col]) for r, _ in both)
-                    assert result["retained_bytes"] <= 1025
                 yield result
         assert all(set(run) == expected for run in runs)
 

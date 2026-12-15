@@ -32,8 +32,10 @@ mod code;
 pub mod hooks;
 mod identifiers;
 pub mod presets;
+mod redact;
 mod renames;
 pub use code::{CodeIndex, CodeScan};
+pub use redact::Redactor;
 pub use renames::{RenameIndex, RenameScan};
 
 use regex::bytes::{Regex, RegexBuilder};
@@ -96,7 +98,7 @@ pub struct Policy {
 
 enum Matcher {
     Identifiers(identifiers::Identifiers),
-    Multiple(Box<MultiRegex>),
+    Multiple(Box<MultiRegex>, Vec<Regex>),
     Separate(Vec<Regex>),
 }
 
@@ -104,7 +106,7 @@ impl Matcher {
     fn find(&self, bytes: &[u8], cursor: usize) -> Option<Hit> {
         match self {
             Matcher::Identifiers(ids) => ids.find(bytes, cursor),
-            Matcher::Multiple(regex) => {
+            Matcher::Multiple(regex, _) => {
                 let m = regex.find(Input::new(bytes).range(cursor..))?;
                 Some(Hit {
                     rule: m.pattern().as_usize(),
@@ -263,7 +265,7 @@ impl Policy {
             None
         };
         let matcher = match combined {
-            Some(regex) => Matcher::Multiple(Box::new(regex)),
+            Some(regex) => Matcher::Multiple(Box::new(regex), rules),
             None => Matcher::Separate(rules),
         };
         let candidates = if combine {

@@ -1,0 +1,175 @@
+//! Remove matched bytes as soon as the policy can settle their positions.
+use super::{Matcher, Policy, checksum};
+use std::io::{self, Write};
+
+/// Incremental deletion for a single decoded byte field.
+///
+/// All matches refer to the original bytes. For each rule and start offset the
+/// regex's normal alternatives and greediness select one range. Delete the
+/// union, including overlapping ranges. The output is never scanned again.
+/// This byte API does not parse JSON, preserve Unicode scalars or undo writes.
+/// Use [Policy::scan] with a separate hold buffer for all-or-nothing denial.
+pub struct Redactor<'a> {
+    policy: &'a Policy,
+    buffer: Vec<u8>,
+    // One original byte before the first undecided position, for ASCII boundaries.
+    context: usize,
+    // A previous match can cover the beginning of the undecided suffix.
+    covered: usize,
+    failed: bool,
+}
+
+impl Policy {
+    /// Start a deletion stream. Reuse the compiled policy across fields.
+    ///
+    /// ```
+    /// use stream_dlp::Policy;
+    /// let policy = Policy::compile(&["private"], &[])?;
+    /// let mut output = Vec::new();
+    /// let mut r = policy.redactor();
+    /// r.push(b"first pri", &mut output)?;
+    /// r.push(b"vate second", &mut output)?;
+    /// r.finish(&mut output)?;
+    /// assert_eq!(output, b"first  second");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn redactor(&self) -> Redactor<'_> {
+        Redactor {
+            policy: self,
+            buffer: Vec::with_capacity(2 * (self.overlap + 1)),
+            context: 0,
+            covered: 0,
+            failed: false,
+        }
+    }
+
+    // The regular scanner resolves ties by rule number. For deletion another
+    // rule beginning at the same offset may cover more bytes. Restrict tie
+    // checks to a single maximum match and one byte of following context.
+    fn deletion_range(&self, data: &[u8], at: usize) -> Option<std::ops::Range<usize>> {
+        let hit = self.matcher.find(data, at)?;
+        let hit = match &self.checked {
+            Some(checked) => checked.verify(data, hit)?,
+            None => hit,
+        };
+        let mut end = hit.end;
+        if end - hit.start < self.overlap {
+            let rules = match &self.matcher {
+                Matcher::Multiple(_, rules) | Matcher::Separate(rules) => rules,
+                Matcher::Identifiers(_) => return Some(hit.start..end),
+            };
+            let input = &data[..data.len().min(hit.start.saturating_add(self.overlap + 1))];
+            for (i, re) in rules.iter().enumerate() {
+                if i == hit.rule {
+                    continue;
+                }
+                if let Some(m) = re.find_at(input, hit.start) {
+                    if m.start() == hit.start
+                        && m.end() > end
+                        && (self.checked.as_ref().is_none_or(|c| c.mask & (1 << i) == 0)
+                            || checksum::valid(m.as_bytes()))
+                    {
+                        end = m.end();
+                    }
+                }
+            }
+        }
+        Some(hit.start..end)
+    }
+
+    // Resolve only match starts in [from, stop). No byte at or past stop
+    // may be released, even if we found a match that crosses stop.
+    fn emit<W: Write + ?Sized>(
+        &self,
+        data: &[u8],
+        from: usize,
+        stop: usize,
+        covered: usize,
+        out: &mut W,
+    ) -> io::Result<usize> {
+        let mut cursor = from;
+        let mut keep = from + covered;
+        while cursor < stop {
+            let Some(hit) = self.deletion_range(data, cursor) else {
+                break;
+            };
+            if hit.start >= stop {
+                break;
+            }
+            if keep < hit.start {
+                out.write_all(&data[keep..hit.start])?;
+            }
+            keep = keep.max(hit.end);
+            cursor = hit.start + 1;
+        }
+        if keep < stop {
+            out.write_all(&data[keep..stop])?;
+        }
+        Ok(keep.saturating_sub(stop))
+    }
+}
+
+impl Redactor<'_> {
+    /// Bytes held between calls, including up to one left-context byte.
+    pub fn retained_bytes(&self) -> usize {
+        self.buffer.len()
+    }
+
+    /// Feed a fragment and write settled bytes to the same sink on every call.
+    /// A failed or interrupted write sequence permanently invalidates this stream.
+    pub fn push<W: Write + ?Sized>(&mut self, data: &[u8], out: &mut W) -> io::Result<()> {
+        if self.failed {
+            return Err(io::Error::other("redaction stream failed"));
+        }
+        if data.is_empty() {
+            return Ok(());
+        }
+        self.failed = true;
+        let width = self.policy.overlap;
+        let mut from = 0;
+        if !self.buffer.is_empty() {
+            // Join only the prefix needed to resolve the old tail and one new
+            // start. The rest of a large chunk can be scanned directly.
+            let head = data.len().min(width + 1);
+            self.buffer.extend_from_slice(&data[..head]);
+            let stop = self.buffer.len().saturating_sub(width);
+            if stop > self.context {
+                self.covered =
+                    self.policy
+                        .emit(&self.buffer, self.context, stop, self.covered, out)?;
+                self.buffer.drain(..stop - 1);
+                self.context = 1;
+            }
+            if head == data.len() {
+                self.failed = false;
+                return Ok(());
+            }
+            from = 1;
+            self.buffer.clear();
+        }
+        let stop = data.len().saturating_sub(width);
+        if stop > from {
+            self.covered = self.policy.emit(data, from, stop, self.covered, out)?;
+        }
+        self.context = usize::from(stop > 0);
+        self.buffer.extend_from_slice(&data[stop - self.context..]);
+        self.failed = false;
+        Ok(())
+    }
+
+    /// Settle the final word boundary and emit the remaining clean bytes.
+    /// This consumes the stream and does not flush or close the caller's sink.
+    pub fn finish<W: Write + ?Sized>(self, out: &mut W) -> io::Result<()> {
+        if self.failed {
+            return Err(io::Error::other("redaction stream failed"));
+        }
+        self.policy.emit(
+            &self.buffer,
+            self.context,
+            self.buffer.len(),
+            self.covered,
+            out,
+        )?;
+        Ok(())
+    }
+}

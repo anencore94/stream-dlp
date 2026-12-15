@@ -12,6 +12,10 @@ Built by [Jaeyeon Kim](https://github.com/anencore94) · MIT · [Try the offline
 - **Streaming-safe.** Any split of the input gives the same verdict. A key divided across two streamed chunks is held until the verdict instead of half-released. Randomized property tests and fuzz targets check this in CI.
 - **Fast enough to sit inline.** In a LiteLLM callback, 64 rules added a median of about 19 µs on 64 KiB of clean text, with bounded memory per field. Dense matches cost more; see the [scorecard](benchmarks/SCORECARD.md).
 
+## Remove matching bytes as a log arrives
+
+Use the Rust [streaming redactor](docs/stream-redaction.md) to delete matched ranges across chunk boundaries while forwarding settled bytes. For a blocked request that must send zero bytes, retain the complete request until the final verdict.
+
 ## Quickstart
 
 With Python 3.10+ and Rust, run the offline example from the 0.2.0 checkout. The base package includes the Rust scanner and the example data.

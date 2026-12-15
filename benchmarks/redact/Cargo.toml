@@ -1,0 +1,14 @@
+[package]
+name = "redact-compare"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+stream-dlp = { path = "../.." }
+aho-corasick = "=1.1.5"
+regex-automata = "=0.4.19"
+regex = "=1.13.2"
+pcre2 = { version = "0.2", optional = true }

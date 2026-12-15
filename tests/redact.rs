@@ -479,3 +479,97 @@ fn long_near_miss_runs_do_not_hide_matches_in_the_last_lane() {
         assert_eq!(run(&p, &data.chunks(n).collect::<Vec<_>>()), expected);
     }
 }
+
+#[test]
+fn short_reads_settle_original_bytes_across_changes_of_chunk_size() {
+    for (rules, token, width) in [
+        (vec!["@TAG001!", "@TAG002!"], "@tag002!", 8),
+        (vec![r"\bID-[0-9]{2,8}\b"], "id-12345678", 11),
+        (vec![r"\b(?:RQ|JB)[-_][0-9a-f]{5}\b"], "jb_a02ef", 8),
+        (
+            vec![
+                r"\bA-[0-9]{2}\b",
+                r"\bB#[0-9]{2}\b",
+                r"\bC/[0-9]{2}\b",
+                r"\bD:[0-9]{2}\b",
+            ],
+            "d:19",
+            4,
+        ),
+        // '#' and '3' share a low nibble. A collision must never drop a start.
+        (
+            vec![r"\bA3[0-9]{2}\b", r"\bB#[0-9]{2}\b", r"\bC/[0-9]{2}\b"],
+            "b#10",
+            4,
+        ),
+        (vec!["!!!"], "!!!!!", 3),
+        (vec![r"A{375,410}"], "A", 410),
+    ] {
+        let p = Policy::compile(&rules, &[]).unwrap();
+        let mut bytes = vec![b' '; 8192];
+        for (i, edge) in (128..8100).step_by(128).enumerate() {
+            let at = edge - i % (token.len() + 1);
+            bytes[at..at + token.len()].copy_from_slice(token.as_bytes());
+            bytes[at - 1] = if i % 7 == 0 { b'x' } else { 0xff };
+        }
+        bytes[1300..1800].fill(b'A');
+        bytes[4096..4480].fill(b'!');
+        bytes.extend_from_slice(token.as_bytes());
+        let expected = oracle(&rules, &bytes);
+        for sizes in [
+            &[256][..],
+            &[64, 128, 192, 320, 384],
+            &[1, 63, 255, 256, 257, 383, 384, 385, 411, 1024],
+        ] {
+            let mut r = p.redactor();
+            let mut output = vec![];
+            let mut at = 0;
+            for &size in sizes.iter().cycle() {
+                let end = (at + size).min(bytes.len());
+                r.push(&bytes[at..end], &mut output).unwrap();
+                assert!(expected.starts_with(&output));
+                assert!(r.retained_bytes() <= width + 1);
+                at = end;
+                if end == bytes.len() {
+                    break;
+                }
+            }
+            r.finish(&mut output).unwrap();
+            assert_eq!(output, expected, "{rules:?} {sizes:?}");
+        }
+    }
+}
+
+#[test]
+fn decimal_verification_handles_every_byte_and_run_length() {
+    let rules = [r"\bID-[0-9]{2,8}\b"];
+    let p = Policy::compile(&rules, &[]).unwrap();
+    let mut bytes = vec![];
+    for n in 0..=9 {
+        for b in 0..=255 {
+            bytes.extend_from_slice(b" ID-");
+            bytes.extend_from_slice(&b"012345678"[..n]);
+            bytes.push(b);
+            bytes.extend_from_slice(b"12 ");
+        }
+    }
+    assert_eq!(
+        run(&p, &bytes.chunks(256).collect::<Vec<_>>()),
+        oracle(&rules, &bytes)
+    );
+}
+
+#[test]
+fn a_partial_write_in_a_short_batch_cannot_be_retried() {
+    let p = Policy::compile(&["@abc!"], &[]).unwrap();
+    let mut r = p.redactor();
+    let mut input = [b' '; 256];
+    input[32..37].copy_from_slice(b"@ABC!");
+    let mut storage = [0; 35];
+    let mut writer = &mut storage[..];
+    let error = r.push(&input, &mut writer).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::WriteZero);
+    assert_eq!(storage, [b' '; 35]);
+    assert!(r.push(&input, &mut vec![]).is_err());
+    assert!(r.finish(&mut vec![]).is_err());
+}

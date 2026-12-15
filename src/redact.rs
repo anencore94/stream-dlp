@@ -3,6 +3,12 @@ mod columns;
 pub(crate) use columns::{Columns, MAX_WIDTH as MAX_COLUMN_WIDTH};
 mod fixed;
 mod screen;
+#[cfg(all(
+    target_arch = "aarch64",
+    target_feature = "neon",
+    target_endian = "little"
+))]
+mod short;
 use super::{Matcher, Policy, checksum};
 pub(crate) use fixed::Fixed;
 use std::io::{self, Write};
@@ -93,6 +99,9 @@ pub struct Redactor<'a> {
     failed: bool,
 }
 
+// Enough for six 64-byte blocks. Never retain a whole block for batching.
+const JOIN: usize = 384;
+
 impl Policy {
     /// Start a deletion stream. Reuse the compiled policy across fields.
     ///
@@ -110,7 +119,7 @@ impl Policy {
     pub fn redactor(&self) -> Redactor<'_> {
         Redactor {
             policy: self,
-            buffer: Vec::with_capacity(2 * (self.overlap + 1)),
+            buffer: Vec::with_capacity((self.overlap + 1) + JOIN.max(self.overlap + 1)),
             context: 0,
             covered: 0,
             failed: false,
@@ -154,6 +163,7 @@ impl Policy {
 
     // Resolve only match starts in [from, stop). No byte at or past stop
     // may be released, even if we found a match that crosses stop.
+    #[inline(always)]
     fn emit<W: Write + ?Sized>(
         &self,
         data: &[u8],
@@ -211,6 +221,20 @@ impl Redactor<'_> {
         if let Some(probe) = self.policy.probe {
             let n = probe.offset;
             let pending = self.buffer.len() - self.context;
+            #[cfg(all(
+                target_arch = "aarch64",
+                target_feature = "neon",
+                target_endian = "little"
+            ))]
+            if data.len() <= JOIN
+                && data.len() % 64 == 0
+                && (pending == n || pending == self.policy.overlap)
+                && (self.policy.fixed.is_some() || self.policy.columns.is_some())
+                && self.short(probe, data, out)?
+            {
+                self.failed = false;
+                return Ok(());
+            }
             if self.covered == 0
                 && pending <= n
                 && match &self.policy.fixed {
@@ -218,25 +242,7 @@ impl Redactor<'_> {
                     _ => probe.absent(data),
                 }
             {
-                if data.len() > n {
-                    if pending != 0 {
-                        out.write_all(&self.buffer[self.context..])?;
-                    }
-                    let stop = data.len() - n;
-                    out.write_all(&data[..stop])?;
-                    self.buffer.clear();
-                    self.buffer.extend_from_slice(&data[stop - 1..]);
-                    self.context = 1;
-                } else {
-                    // A tiny read may only settle bytes in the previous suffix.
-                    if pending + data.len() > n {
-                        let stop = self.buffer.len() + data.len() - n;
-                        out.write_all(&self.buffer[self.context..stop])?;
-                        self.buffer.drain(..stop - 1);
-                        self.context = 1;
-                    }
-                    self.buffer.extend_from_slice(data);
-                }
+                self.clean(n, data, out)?;
                 self.failed = false;
                 return Ok(());
             }
@@ -244,17 +250,25 @@ impl Redactor<'_> {
         let width = self.policy.overlap;
         let mut from = 0;
         if !self.buffer.is_empty() {
-            // Join only the prefix needed to resolve the old tail and one new
-            // start. The rest of a large chunk can be scanned directly.
-            let head = data.len().min(width + 1);
+            // Resolve small chunks in one scan. For a large chunk, join only
+            // enough bytes to settle the old tail and one new start.
+            let head = if data.len() <= JOIN.max(width + 1) {
+                data.len()
+            } else {
+                width + 1
+            };
             self.buffer.extend_from_slice(&data[..head]);
             let stop = self.buffer.len().saturating_sub(width);
             if stop > self.context {
                 self.covered =
                     self.policy
                         .emit(&self.buffer, self.context, stop, self.covered, out)?;
-                self.buffer.drain(..stop - 1);
-                self.context = 1;
+                if head == data.len() {
+                    self.buffer.copy_within(stop - 1.., 0);
+                    self.buffer.truncate(width + 1);
+                    self.context = 1;
+                    self.trim(out)?;
+                }
             }
             if head == data.len() {
                 self.failed = false;
@@ -269,6 +283,37 @@ impl Redactor<'_> {
         }
         self.context = usize::from(stop > 0);
         self.buffer.extend_from_slice(&data[stop - self.context..]);
+        self.trim(out)?;
+        self.failed = false;
+        Ok(())
+    }
+
+    #[inline]
+    fn clean<W: Write + ?Sized>(&mut self, n: usize, data: &[u8], out: &mut W) -> io::Result<()> {
+        let pending = self.buffer.len() - self.context;
+        if data.len() > n {
+            if pending != 0 {
+                out.write_all(&self.buffer[self.context..])?;
+            }
+            let stop = data.len() - n;
+            out.write_all(&data[..stop])?;
+            self.buffer.clear();
+            self.buffer.extend_from_slice(&data[stop - 1..]);
+            self.context = 1;
+        } else {
+            // A tiny read may only settle bytes in the previous suffix.
+            if pending + data.len() > n {
+                let stop = self.buffer.len() + data.len() - n;
+                out.write_all(&self.buffer[self.context..stop])?;
+                self.buffer.drain(..stop - 1);
+                self.context = 1;
+            }
+            self.buffer.extend_from_slice(data);
+        }
+        Ok(())
+    }
+
+    fn trim<W: Write + ?Sized>(&mut self, out: &mut W) -> io::Result<()> {
         // A single hit must not force every later clean chunk down the
         // general path. Settle the tail if it contains no possible probe.
         if let Some(probe) = self.policy.probe {
@@ -286,10 +331,8 @@ impl Redactor<'_> {
                 self.buffer.drain(..end - 1);
             }
         }
-        self.failed = false;
         Ok(())
     }
-
     /// Settle the final word boundary and emit the remaining clean bytes.
     /// This consumes the stream and does not flush or close the caller's sink.
     pub fn finish<W: Write + ?Sized>(self, out: &mut W) -> io::Result<()> {

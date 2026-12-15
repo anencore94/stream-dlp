@@ -22,7 +22,7 @@ assert_eq!(output, b"completed  at noon");
 
 ## When bytes leave the stream
 
-Let `W` be the largest possible match in the policy. With no other information, a start is safe to decide once `W` bytes and the next byte for a possible word boundary are available. The next push only joins a short prefix to the previous tail. Most of a large input is read directly from the caller's slice. The stream reserves `2 × (W + 1)` scratch bytes once, including temporary space for that join. On a 64-bit build with 56 bytes of inline state, a 1,024-byte rule needs 2,106 bytes including scratch and can retain 1,025 original bytes between calls.
+Let `W` be the largest possible match in the policy. With no other information, a start is safe to decide once `W` bytes and the next byte for a possible word boundary are available. A short push can join the entire new fragment to the previous tail. For larger inputs only a prefix is copied. The stream reserves `(W + 1) + max(384, W + 1)` scratch bytes once. For a 12-byte rule the reservation grows from 26 to 397 bytes and at most 13 original bytes remain pending. On a 64-bit build with 56 bytes of inline state, a 1,024-byte rule needs 2,106 bytes including scratch and can retain 1,025 original bytes between calls.
 
 If every rule requires one of a few literal bytes at a known offset, the engine can emit earlier when those bytes are absent. Short, compatible ASCII keys and bounded decimal suffixes can also use a packed lookup followed by exact verification. Other patterns use the policy matcher. A long chunk with many matches can make many writes. Use a buffered writer for a socket or file.
 
@@ -50,6 +50,14 @@ The [general workload](../benchmarks/redact/src/main.rs) uses alternatives, char
 For short decimal identifiers, the redactor can discard a candidate if the required digit is already known to be invalid or the initial letter is wrong. A candidate with an incomplete ending still waits for more input. This lets a small chunk following an almost-matching identifier skip the join buffer. Long stretches of punctuation use the same two-position screen as the regex plan. The full verifier still decides every deletion.
 
 On AArch64 with NEON, long single-byte probes compare 256 bytes per iteration. Other platforms and short tails use the portable byte search. `cargo test --locked --release -p stream-dlp --lib --test redact` passed on Rust 1.85.0 and 1.100.0. The 15 redaction tests include a marker shifted through every lane and valid IDs immediately following dense near misses. Large fragments with repeated delimiters are filtered in batches by checking the delimiter and a second mandatory position. A valid match crossing the last lane or the next chunk still reaches the exact matcher.
+
+## Short fragments
+
+Consider a log forwarder receiving 256 bytes per read. A marker may start in the previous read and another may start in the middle of the current one. The redactor can resolve both in one pass. It never waits to assemble a larger batch.
+
+On little-endian AArch64 with NEON, a short fragment comprising one to six 64-byte blocks can use exact trigger positions. If the previous tail ends just before the required trigger, the scan runs directly on the incoming bytes. With a full tail, the scan starts inside the joined buffer. Up to eight positions go through the existing key or column verifier. A ninth position, a trigger table collision or insufficient right context sends the original bytes to the normal scanner before any writes. Other chunk sizes and platforms also use the portable join. Decimal runs of up to eight digits can be checked with integer operations on independent byte lanes.
+
+`cargo test --release --locked -p stream-dlp --lib --test redact` passed 3 unit and 18 integration tests on Rust 1.85.0 and 1.100.0. Coverage includes arbitrary byte values in decimal runs, changing chunk sizes, overlapping matches, incomplete suffixes and writer failure after partial output.
 
 ## Reproduce
 

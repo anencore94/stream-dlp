@@ -1,5 +1,7 @@
 # Removing byte ranges while streaming
 
+This is the original baseline. The [follow-up comparison](../redact-followup/README.md) measures the newer matcher and revisits the same 53 regressions.
+
 [API and contract](../../../docs/stream-redaction.md) · [Workloads and adapters](../../redact/src/main.rs) · [Measurement validator](../../redact/summarize.py)
 
 On one Apple M2, Stream DLP had the highest median throughput among the tested deletion engines in **305 of 415** configurations. The median speedup over the initial streaming implementation was **2.04×**. It reached at least 5× in 44 configurations and regressed in 53. Counts give each configuration equal weight. Close rankings can change across runs.

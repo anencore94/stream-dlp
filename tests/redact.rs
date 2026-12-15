@@ -768,3 +768,71 @@ fn wide_clean_reads_detect_each_separator_at_block_edges() {
         }
     }
 }
+
+#[test]
+fn near_miss_batches_keep_valid_ids_including_incomplete_digits() {
+    let rules = [r"\bID007-[0-9]{6}\b"];
+    let policy = Policy::compile(&rules, &[]).unwrap();
+    for size in [128, 192, 255, 256, 257, 320, 384, 385] {
+        for tail in 0..=12 {
+            // Four invalid final digits, followed by a valid ID straddling
+            // a read boundary. One more valid ID touches the field end.
+            let mut bytes = vec![b' '; size * 4];
+            for at in [size - 5, size + 22, size + 46, size + 73] {
+                bytes[at..at + 12].copy_from_slice(b"ID007-12345x");
+            }
+            let at = 2 * size - tail;
+            bytes[at..at + 12].copy_from_slice(b"id007-123456");
+            bytes.extend_from_slice(b"ID007-100000");
+            let expected = oracle(&rules, &bytes);
+            assert_eq!(expected.len(), bytes.len() - 24);
+            assert_eq!(
+                run(&policy, &bytes.chunks(size).collect::<Vec<_>>()),
+                expected
+            );
+        }
+    }
+}
+
+#[test]
+fn clean_write_failure_after_pending_bytes_is_terminal() {
+    let p = Policy::compile(&[r"\bID007-[0-9]{6}\b"], &[]).unwrap();
+    let mut r = p.redactor();
+    let mut storage = [0u8; 256];
+    let mut sink = &mut storage[..];
+    r.push(&[b'a'; 256], &mut sink).unwrap();
+    assert!(r.push(&[b'b'; 256], &mut sink).is_err());
+    assert!(r.push(b"more", &mut sink).is_err());
+    assert!(r.finish(&mut sink).is_err());
+    assert_eq!(storage, [b'a'; 256]);
+}
+
+#[test]
+fn punctuation_bursts_keep_valid_suffixes_across_the_candidate_limit() {
+    let rules = [
+        r"\bA-[0-9]{2}[a-z_]\b",
+        r"\bB:[0-9]{2}[a-z_]\b",
+        r"\bC/[0-9]{2}[a-z_]\b",
+        r"\bD#[0-9]{2}[a-z_]\b",
+    ];
+    let policy = Policy::compile(&rules, &[]).unwrap();
+    for size in [256, 320, 384] {
+        for count in [16, 17, 31, 32, 33] {
+            for cut in 2..=6 {
+                let mut bytes = vec![b' '; size];
+                for i in 1..count {
+                    bytes.extend_from_slice(if i % 2 == 0 { b"A-122 " } else { b"B:345 " });
+                }
+                bytes.resize(2 * size - cut, b' ');
+                bytes.extend_from_slice(b"d#12_ C/34Z ");
+                bytes.resize(3 * size, b' ');
+                let expected = oracle(&rules, &bytes);
+                assert_eq!(expected.len(), bytes.len() - 10);
+                assert_eq!(
+                    run(&policy, &bytes.chunks(size).collect::<Vec<_>>()),
+                    expected
+                );
+            }
+        }
+    }
+}

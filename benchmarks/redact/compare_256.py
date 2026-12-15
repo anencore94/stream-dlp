@@ -25,6 +25,10 @@ if __name__ == "__main__":
     root = Path(__file__).resolve().parents[1] / "results"
     current = Path(sys.argv[1]) if len(sys.argv) > 1 else root / "redact-256"
     check_focused(current / "general-clean.csv")
+    literal_checks = [current / f"literal-{count}.csv" for count in (16, 128)]
+    if any(path.exists() for path in literal_checks):
+        for path in literal_checks:
+            check_focused(path)
     rows = list(comparison(root / "redact-followup", current))
     assert len(rows) == 415 and sum(r["original_regression"] for r in rows) == 23
     writer = csv.DictWriter(sys.stdout, fieldnames=list(rows[0]), lineterminator="\n")

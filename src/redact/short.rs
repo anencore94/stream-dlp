@@ -20,10 +20,11 @@ impl Probe {
 
     // Collect a few delimiter positions in input order. Overflow returns
     // control to the regular scanner before anything has been written.
+    #[inline(always)]
     fn positions<const N: usize>(
         self,
         data: &[u8],
-        positions: &mut [usize; 16],
+        positions: &mut [u16; 32],
         table: &[u8; 16],
     ) -> Option<usize> {
         use std::arch::aarch64::*;
@@ -63,7 +64,7 @@ impl Probe {
                 mask(0) | (mask(shift) << shift)
             };
             while hits != 0 {
-                *positions.get_mut(n)? = hits.trailing_zeros() as usize;
+                *positions.get_mut(n)? = hits.trailing_zeros() as u16;
                 n += 1;
                 hits &= hits - 1;
             }
@@ -86,7 +87,7 @@ impl Probe {
                 )))
             };
             while hits != 0 {
-                *positions.get_mut(n)? = index * 64 + hits.trailing_zeros() as usize;
+                *positions.get_mut(n)? = (index * 64 + hits.trailing_zeros() as usize) as u16;
                 n += 1;
                 hits &= hits - 1;
             }
@@ -118,7 +119,9 @@ impl Redactor<'_> {
         } else {
             data
         };
-        let mut positions = [0; 16];
+        // Only offsets within the fragment are recorded.
+        const { assert!(super::JOIN <= u16::MAX as usize) };
+        let mut positions = [0; 32];
         let found = match probe.len {
             1 => probe.positions::<1>(scan, &mut positions, &[0; 16]),
             2 => probe.positions::<2>(scan, &mut positions, &[0; 16]),
@@ -138,9 +141,7 @@ impl Redactor<'_> {
             && (num == 0
                 || ((num > 2 || data.len() <= 32)
                     && self.policy.fixed.as_ref().is_some_and(|f| {
-                        positions[..num]
-                            .iter()
-                            .all(|&pos| f.reject(&self.buffer[from..], data, pos))
+                        f.reject_batch(&self.buffer[from..], data, &positions[..num])
                     })))
         {
             self.clean(n, data, out)?;
@@ -149,12 +150,12 @@ impl Redactor<'_> {
         // Do not rescan a whole fragment for a trigger near its end.
         // Keep a full tail when a start still needs bytes or right context.
         let width = self.policy.overlap;
-        if !joined && num > 0 && positions[num - 1] + width >= data.len() + n {
+        if !joined && num > 0 && usize::from(positions[num - 1]) + width >= data.len() + n {
             let decided = (data.len() + n).saturating_sub(width);
             if decided == 0 {
                 return Ok(false);
             }
-            while num > 0 && positions[num - 1] >= decided {
+            while num > 0 && usize::from(positions[num - 1]) >= decided {
                 num -= 1;
             }
             n = width;
@@ -165,7 +166,7 @@ impl Redactor<'_> {
         let buf = &self.buffer;
         let mut keep = from + self.covered;
         for &pos in &positions[..num] {
-            let start = from + pos;
+            let start = from + usize::from(pos);
             let end = if let Some(f) = &self.policy.fixed {
                 f.match_end(buf, start)
             } else if let Some(c) = &self.policy.columns {

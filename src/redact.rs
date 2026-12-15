@@ -427,7 +427,7 @@ impl Redactor<'_> {
             self.buffer.push(data[data.len() - 1]);
             self.context = 1;
         } else if data.len() > n {
-            if n < 8 && n == pending && self.context == 1 && data.len() >= 8 && data.len() <= JOIN {
+            if n < 8 && n == pending && self.context == 1 && (8..256).contains(&data.len()) {
                 // With a full pending prefix, a clean read releases exactly
                 // data.len() bytes. Write them together and save the last
                 // n+1 bytes (including left context) from one unaligned word.
@@ -448,8 +448,14 @@ impl Redactor<'_> {
             let stop = data.len() - n;
             out.write_all(&data[..stop])?;
             self.buffer.clear();
-            self.buffer.extend_from_slice(&data[stop - 1..]);
-            self.context = 1;
+            if n < 8 && data.len() >= 8 {
+                self.buffer
+                    .extend_from_slice(data.last_chunk::<8>().unwrap());
+                self.retain_tail(n);
+            } else {
+                self.buffer.extend_from_slice(&data[stop - 1..]);
+                self.context = 1;
+            }
         } else if data.len() == 1 && pending == n && self.context == 1 {
             out.write_all(&self.buffer[1..2])?;
             // Shift a short suffix with two overlapping word loads. Read

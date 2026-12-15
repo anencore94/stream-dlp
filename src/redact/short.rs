@@ -138,9 +138,7 @@ impl Redactor<'_> {
             && (num == 0
                 || ((num > 2 || data.len() <= 32)
                     && self.policy.fixed.as_ref().is_some_and(|f| {
-                        positions[..num]
-                            .iter()
-                            .all(|&pos| f.reject(&self.buffer[from..], data, pos))
+                        f.reject_batch(&self.buffer[from..], data, &positions[..num])
                     })))
         {
             self.clean(n, data, out)?;

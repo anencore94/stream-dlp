@@ -347,6 +347,29 @@ impl Fixed {
         })
     }
 
+    // Long fragments with several triggers are often runs of near misses.
+    // Test the same required digit in each candidate. If it is missing the
+    // start must stay pending. On tiny fragments the head can still rule
+    // out candidates whose digits have not arrived yet.
+    #[cfg(all(
+        target_arch = "aarch64",
+        target_feature = "neon",
+        target_endian = "little"
+    ))]
+    #[inline]
+    pub(super) fn reject_batch(&self, pending: &[u8], data: &[u8], positions: &[usize]) -> bool {
+        if data.len() <= 32 {
+            return positions.iter().all(|&pos| self.reject(pending, data, pos));
+        }
+        if self.min_digits == 0 {
+            return false;
+        }
+        let digit = self.prefix + self.min_digits - 1 - pending.len();
+        positions
+            .iter()
+            .all(|pos| data.get(pos + digit).is_some_and(|b| !b.is_ascii_digit()))
+    }
+
     pub(super) fn emit<W: Write + ?Sized>(
         &self,
         data: &[u8],

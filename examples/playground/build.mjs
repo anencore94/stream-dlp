@@ -8,6 +8,10 @@ const bundle = resolve(readFileSync("dist/p2/bundle-path", "utf8").trim());
 const fixtures = "bindings/python/python/stream_dlp_adapter/pilot";
 const read = (root, name) => readFileSync(join(root, name), "utf8");
 const wasm = readFileSync(join(bundle, "stream_dlp_wasm.wasm"));
+// Rust panic locations can retain Cargo registry paths in a release build.
+for (const prefix of ["/Users/", "/home/runner/", "/var/folders/", "/private/tmp/"]) {
+  assert.ok(!wasm.includes(prefix), "Rebuild the WASM bundle without host paths");
+}
 const policy = JSON.parse(read(fixtures, "policy.json"));
 const cases = read(fixtures, "cases.jsonl").trim().split("\n").map(JSON.parse);
 policy.dlp_code_sources = policy.dlp_code_files.map(name => read(fixtures, name));

@@ -11,7 +11,9 @@ manifest=bindings/wasm/Cargo.toml
 cargo fmt --manifest-path "$manifest" -- --check
 cargo clippy --manifest-path "$manifest" --locked --release --all-targets -- -D warnings
 # Enable vectorized byte searches in the module consumed by both hosts.
-CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128" cargo rustc --manifest-path "$manifest" --locked --release --target wasm32-unknown-unknown -- -C link-arg=--max-memory=67108864
+# Keep home and checkout paths out of the downloadable module and offline page.
+flags="-C target-feature=+simd128 --remap-path-prefix=$HOME=/build/home --remap-path-prefix=$root=/build/src --remap-path-prefix=/var/folders=/build/cache"
+CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="$flags" cargo rustc --manifest-path "$manifest" --locked --release --target wasm32-unknown-unknown -- -C link-arg=--max-memory=67108864
 cargo run --manifest-path "$manifest" --locked --release --example oracle > "$STREAM_DLP_ORACLE"
 node bindings/wasm/test.mjs
 unformatted=$(gofmt -l bindings/go integration/optional/kagent_wasm.go)

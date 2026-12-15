@@ -573,3 +573,50 @@ fn a_partial_write_in_a_short_batch_cannot_be_retried() {
     assert!(r.push(&input, &mut vec![]).is_err());
     assert!(r.finish(&mut vec![]).is_err());
 }
+
+#[test]
+fn clean_reads_and_punctuation_bursts_preserve_left_context() {
+    for (rules, token) in [
+        (vec![r"\b(?:RQ|JB)0[-_][0-9a-f]{5}\b"], "rq0-012ab"),
+        (vec![r"\bK-[0-9]{2}[a-z_]\b"], "K-19_"),
+        (vec![r"\bK-[0-9]{2,5}[a-z_]\b"], "K-12345a"),
+        (vec![r"\bAB-CD\b"], "ab-cd"),
+        (vec!["@abc!"], "@abc!"),
+    ] {
+        let p = Policy::compile(&rules, &[]).unwrap();
+        let mut bytes = vec![];
+        for size in [1, 8, 15, 16, 23, 31, 32, 33, 255, 256, 257, 384, 385, 1024] {
+            for cut in 0..=token.len() {
+                for left in [b'_', b' ', 0xff] {
+                    bytes.clear();
+                    bytes.resize(size * 3 + 2 * token.len(), b' ');
+                    let at = size * 2 + token.len() - cut;
+                    bytes[at - 1] = left;
+                    bytes[at..at + token.len()].copy_from_slice(token.as_bytes());
+                    let first = size * 2 + token.len();
+                    let parts = [
+                        &bytes[..token.len()],
+                        &bytes[token.len()..token.len() + size],
+                        &bytes[token.len() + size..first],
+                        &bytes[first..],
+                    ];
+                    assert_eq!(
+                        run(&p, &parts),
+                        oracle(&rules, &bytes),
+                        "{rules:?} {size} {cut}"
+                    );
+                }
+            }
+        }
+        for count in [3, 8, 9, 16, 17, 65] {
+            bytes = vec![b' '; 768];
+            bytes[260..260 + count].fill(b'-');
+            bytes[512 - 2..512 - 2 + token.len()].copy_from_slice(token.as_bytes());
+            bytes.extend_from_slice(token.as_bytes());
+            assert_eq!(
+                run(&p, &bytes.chunks(256).collect::<Vec<_>>()),
+                oracle(&rules, &bytes)
+            );
+        }
+    }
+}

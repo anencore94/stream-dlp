@@ -23,7 +23,7 @@ impl Probe {
     fn positions<const N: usize>(
         self,
         data: &[u8],
-        positions: &mut [usize; 8],
+        positions: &mut [usize; 16],
         table: &[u8; 16],
     ) -> Option<usize> {
         use std::arch::aarch64::*;
@@ -91,7 +91,7 @@ impl Redactor<'_> {
         } else {
             data
         };
-        let mut positions = [0; 8];
+        let mut positions = [0; 16];
         let found = match probe.len {
             1 => probe.positions::<1>(scan, &mut positions, &[0; 16]),
             2 => probe.positions::<2>(scan, &mut positions, &[0; 16]),
@@ -106,7 +106,16 @@ impl Redactor<'_> {
             self.buffer.truncate(old);
             return Ok(false);
         };
-        if !joined && num == 0 && self.covered == 0 {
+        if !joined
+            && self.covered == 0
+            && (num == 0
+                || (num > 2
+                    && self
+                        .policy
+                        .fixed
+                        .as_ref()
+                        .is_some_and(|f| f.invalid_digits(n, data, &positions[..num]))))
+        {
             self.clean(n, data, out)?;
             return Ok(true);
         }

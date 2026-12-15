@@ -806,3 +806,33 @@ fn clean_write_failure_after_pending_bytes_is_terminal() {
     assert!(r.finish(&mut sink).is_err());
     assert_eq!(storage, [b'a'; 256]);
 }
+
+#[test]
+fn punctuation_bursts_keep_valid_suffixes_across_the_candidate_limit() {
+    let rules = [
+        r"\bA-[0-9]{2}[a-z_]\b",
+        r"\bB:[0-9]{2}[a-z_]\b",
+        r"\bC/[0-9]{2}[a-z_]\b",
+        r"\bD#[0-9]{2}[a-z_]\b",
+    ];
+    let policy = Policy::compile(&rules, &[]).unwrap();
+    for size in [256, 320, 384] {
+        for count in [16, 17, 31, 32, 33] {
+            for cut in 2..=6 {
+                let mut bytes = vec![b' '; size];
+                for i in 1..count {
+                    bytes.extend_from_slice(if i % 2 == 0 { b"A-122 " } else { b"B:345 " });
+                }
+                bytes.resize(2 * size - cut, b' ');
+                bytes.extend_from_slice(b"d#12_ C/34Z ");
+                bytes.resize(3 * size, b' ');
+                let expected = oracle(&rules, &bytes);
+                assert_eq!(expected.len(), bytes.len() - 10);
+                assert_eq!(
+                    run(&policy, &bytes.chunks(size).collect::<Vec<_>>()),
+                    expected
+                );
+            }
+        }
+    }
+}

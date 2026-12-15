@@ -357,17 +357,28 @@ impl Fixed {
         target_endian = "little"
     ))]
     #[inline]
-    pub(super) fn reject_batch(&self, pending: &[u8], data: &[u8], positions: &[usize]) -> bool {
+    pub(super) fn reject_batch(&self, pending: &[u8], data: &[u8], positions: &[u16]) -> bool {
         if data.len() <= 32 {
-            return positions.iter().all(|&pos| self.reject(pending, data, pos));
+            return positions
+                .iter()
+                .all(|&pos| self.reject(pending, data, usize::from(pos)));
         }
         if self.min_digits == 0 {
             return false;
         }
         let digit = self.prefix + self.min_digits - 1 - pending.len();
-        positions
-            .iter()
-            .all(|pos| data.get(pos + digit).is_some_and(|b| !b.is_ascii_digit()))
+        if self.check_letters != 0 && self.min_digits == self.max_digits {
+            // The final class only contains ASCII letters or underscore.
+            return positions.iter().all(|&pos| {
+                let at = usize::from(pos) + digit;
+                data.get(at).is_some_and(|b| !b.is_ascii_digit())
+                    || data.get(at + 1).is_some_and(|b| b & 0xc0 != 0x40)
+            });
+        }
+        positions.iter().all(|&pos| {
+            data.get(usize::from(pos) + digit)
+                .is_some_and(|b| !b.is_ascii_digit())
+        })
     }
 
     pub(super) fn emit<W: Write + ?Sized>(

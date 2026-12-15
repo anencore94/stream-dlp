@@ -162,9 +162,11 @@ impl Fixed {
             table.byte = first[i];
             table.filter = bits;
         }
-        if min_digits > 0 {
+        if min_digits > 0 || (prefix > 1 && table.offset != prefix - 1) {
             let primary = Column::new(table.offset, table.byte, table.filter);
-            let other = if table.offset != 0 {
+            let other = if min_digits == 0 {
+                Column::new(prefix - 1, first[prefix - 1], common[prefix - 1])
+            } else if table.offset != 0 && (multiple || min_digits != max_digits) {
                 Column::new(0, first[0], common[0])
             } else {
                 Column::new(prefix + min_digits - 1, b'0', 0xf0)
@@ -240,7 +242,9 @@ impl Fixed {
     // without moving a pending prefix through the join buffer.
     #[inline]
     pub(super) fn absent(&self, probe: Probe, pending: &[u8], data: &[u8]) -> bool {
-        if self.min_digits == 0 || probe.len != 1 {
+        // A long run of lookalikes is cheaper to filter in parallel
+        // during emission than to enumerate one trigger at a time here.
+        if self.min_digits == 0 || probe.len != 1 || data.len() >= 4096 {
             return probe.absent(data);
         }
         let first = self.offset - pending.len();
@@ -299,7 +303,7 @@ impl Fixed {
                 self.filter != u8::MAX
                     || (limit - from >= 128
                         && memchr::memchr_iter(self.byte, &data[from + self.offset..][..128])
-                            .nth(3)
+                            .nth(1)
                             .is_some())
             }) {
                 screen.batches(data, from, limit, |positions| {

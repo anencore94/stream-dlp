@@ -465,3 +465,17 @@ fn an_isolated_marker_at_every_lane_still_reaches_the_verifier() {
         }
     }
 }
+
+#[test]
+fn long_near_miss_runs_do_not_hide_matches_in_the_last_lane() {
+    let rules = ["@tag000A", "@tag001B"];
+    let p = Policy::compile(&rules, &[]).unwrap();
+    let mut data = b"@tag000X @tag001x ".repeat(4000);
+    for edge in [64, 128, 256, 4096, 8192, 65536] {
+        data[edge - 3..edge + 5].copy_from_slice(b"@TAG001b");
+    }
+    let expected = oracle(&rules, &data);
+    for n in [63, 64, 65, 128, 256, 4096, 65536, 72000] {
+        assert_eq!(run(&p, &data.chunks(n).collect::<Vec<_>>()), expected);
+    }
+}

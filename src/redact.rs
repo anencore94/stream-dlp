@@ -73,6 +73,25 @@ impl Probe {
         false
     }
 
+    // Fixed plans keep the same probe across read sizes. Only reuse
+    // their lookup table when each trigger has a distinct low nibble.
+    #[inline(always)]
+    fn absent_large(&self, _policy: &Policy, data: &[u8]) -> bool {
+        #[cfg(all(
+            target_arch = "aarch64",
+            target_feature = "neon",
+            target_endian = "little"
+        ))]
+        if self.len == 1 {
+            return !screen::contains(self.bytes[0], data);
+        } else if self.len > 2 {
+            if let Some(table) = _policy.fixed.as_ref().and_then(|f| f.table.as_ref()) {
+                return screen::table_absent(table, *self, data);
+            }
+        }
+        self.absent(data)
+    }
+
     pub(crate) fn merge(mut self, next: Self) -> Option<Self> {
         if self.offset != next.offset {
             return None;
@@ -277,7 +296,10 @@ impl Redactor<'_> {
             // A mandatory single byte is cheaper to search for in a long
             // read. Short fragments can still use the more selective probe.
             if data.len() > JOIN {
-                if self.covered == 0 && pending <= probe.offset && probe.absent(data) {
+                if self.covered == 0
+                    && pending <= probe.offset
+                    && probe.absent_large(self.policy, data)
+                {
                     self.clean(probe.offset, data, out)?;
                     self.failed = false;
                     return Ok(());
@@ -430,8 +452,18 @@ impl Redactor<'_> {
             self.context = 1;
         } else if data.len() == 1 && pending == n && self.context == 1 {
             out.write_all(&self.buffer[1..2])?;
-            self.buffer.copy_within(1.., 0);
-            self.buffer[n] = data[0];
+            // Shift a short suffix with two overlapping word loads. Read
+            // both before writing so shared bytes keep their input value.
+            let tail = &mut self.buffer[..];
+            if (4..=8).contains(&n) {
+                let first = *tail[1..].first_chunk::<4>().unwrap();
+                let last = *tail.last_chunk::<4>().unwrap();
+                tail[..4].copy_from_slice(&first);
+                tail[n - 4..n].copy_from_slice(&last);
+            } else {
+                tail.copy_within(1.., 0);
+            }
+            tail[n] = data[0];
         } else {
             // A tiny read may only settle bytes in the previous suffix.
             if pending + data.len() > n {

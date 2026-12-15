@@ -61,7 +61,9 @@ On little-endian AArch64 with NEON, a fragment of 16–32 bytes or one to six co
 
 ## Clean reads and log traffic
 
-A forwarder reading a quiet stream should avoid repeated small writes. For a short, clean read with up to seven pending bytes plus left context, the writer can receive the settled bytes in one call. The next read still sees the exact original suffix. A one-byte read can advance that suffix in place.
+A forwarder reading a quiet stream should avoid repeated small writes. For a short, clean read with up to seven pending bytes plus left context, the writer can receive the settled bytes in one call. The next read still sees the exact original suffix. A one-byte read can advance that suffix in place. For four to eight pending bytes, the redactor reads both ends of the old suffix before shifting them. This preserves the left context used by word boundaries even when the two reads overlap.
+
+For large clean reads with three or four possible separators, the little-endian AArch64 NEON path can reuse the fixed policy's lookup table. It scans 256 bytes per iteration, compares full byte values and checks the remaining bytes separately. If two separators have the same low nibble, the scanner uses the regular search. The `wide_clean_reads_detect_each_separator_at_block_edges` test compares both paths with the whole-field oracle.
 
 A character class may allow two separators while another position in the pattern requires one exact byte. The compiler selects a probe for large reads once per policy. It can use the single mandatory byte to rule out a clean read. A switch between probes is safe only when the undecided tail is short enough, or the regular scanner handles the join. In punctuation-heavy logs, the short scanner can reject an entire batch of false candidates if each has a known invalid required digit or the wrong initial letter. Missing input alone never rules out a candidate.
 

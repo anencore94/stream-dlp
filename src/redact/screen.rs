@@ -140,13 +140,43 @@ impl Screen {
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 #[inline]
 pub(super) fn contains(byte: u8, data: &[u8]) -> bool {
+    let tail = matching_blocks::<false>(byte, &[0; 16], data);
+    tail.is_none_or(|bytes| memchr::memchr(byte, bytes).is_some())
+}
+
+#[cfg(all(
+    target_arch = "aarch64",
+    target_feature = "neon",
+    target_endian = "little"
+))]
+pub(super) fn table_absent(table: &[u8; 16], probe: super::Probe, data: &[u8]) -> bool {
+    matching_blocks::<true>(0, table, data)
+        .is_some_and(|tail| tail.is_empty() || probe.absent(tail))
+}
+
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+#[inline(always)]
+fn matching_blocks<'a, const MULTIPLE: bool>(
+    byte: u8,
+    table: &[u8; 16],
+    data: &'a [u8],
+) -> Option<&'a [u8]> {
     use std::arch::aarch64::*;
     let mut blocks = data.chunks_exact(256);
     for block in &mut blocks {
         // SAFETY: The target has NEON, all sixteen loads stay within
         // the 256-byte chunk and do not require aligned pointers.
+        // The lookup table is exactly one vector of 16 bytes.
         let any = unsafe {
-            let test = |i: usize| vceqq_u8(vld1q_u8(block.as_ptr().add(i)), vdupq_n_u8(byte));
+            let test = |i: usize| {
+                let bytes = vld1q_u8(block.as_ptr().add(i));
+                let expected = if MULTIPLE {
+                    vqtbl1q_u8(vld1q_u8(table.as_ptr()), vandq_u8(bytes, vdupq_n_u8(15)))
+                } else {
+                    vdupq_n_u8(byte)
+                };
+                vceqq_u8(bytes, expected)
+            };
             let a = vorrq_u8(test(0), test(16));
             let b = vorrq_u8(test(32), test(48));
             let c = vorrq_u8(test(64), test(80));
@@ -161,15 +191,44 @@ pub(super) fn contains(byte: u8, data: &[u8]) -> bool {
             ))
         };
         if any != 0 {
-            return true;
+            return None;
         }
     }
-    memchr::memchr(byte, blocks.remainder()).is_some()
+    Some(blocks.remainder())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(all(
+        target_arch = "aarch64",
+        target_feature = "neon",
+        target_endian = "little"
+    ))]
+    #[test]
+    fn wide_lookup_matches_scalar_membership_in_every_lane() {
+        let probe = super::super::Probe {
+            offset: 1,
+            bytes: *b"@-:#",
+            len: 4,
+        };
+        let table = probe.table().unwrap();
+        let mut data = [0xff; 513];
+        for byte in 0..=255 {
+            data.fill(byte);
+            assert_eq!(
+                table_absent(&table, probe, &data),
+                !probe.bytes.contains(&byte)
+            );
+        }
+        data.fill(0xff);
+        for i in 0..data.len() {
+            data[i] = probe.bytes[i % 4];
+            assert!(!table_absent(&table, probe, &data), "lane {i}");
+            data[i] = 0xff;
+        }
+    }
 
     #[test]
     fn bitmap_preserves_lane_order_for_every_tail_and_alignment() {

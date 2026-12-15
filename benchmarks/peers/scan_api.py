@@ -50,6 +50,11 @@ def config(proxy, api, token, rules):
     }
 
 
+class ScanServer(ThreadingHTTPServer):
+    # Eight clients connect together for each timed trial, alongside the control connection.
+    request_queue_size = 32
+
+
 def serve():
     from stream_dlp_adapter.sessions import SessionGuard
     from stream_dlp_native import Scanner
@@ -91,7 +96,7 @@ def serve():
             self.end_headers()
             self.wfile.write(response)
 
-    with ThreadingHTTPServer((HOST, api), Handler) as httpd:
+    with ScanServer((HOST, api), Handler) as httpd:
         httpd.serve_forever()
 
 

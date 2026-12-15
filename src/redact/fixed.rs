@@ -178,7 +178,9 @@ impl Fixed {
             let primary = Column::new(table.offset, table.byte, table.filter);
             let other = if min_digits == 0 {
                 Column::new(prefix - 1, first[prefix - 1], common[prefix - 1])
-            } else if table.offset != 0 && (multiple || min_digits != max_digits) {
+            } else if table.offset != 0
+                && (multiple || min_digits != max_digits || check_letters != 0)
+            {
                 Column::new(0, first[0], common[0])
             } else {
                 Column::new(prefix + min_digits - 1, b'0', 0xf0)
@@ -204,6 +206,12 @@ impl Fixed {
         // Formatting punctuation is frequent in logs. Reject a missing
         // decimal suffix before doing a dictionary lookup.
         if self.min_digits != 0 && !data[start + self.prefix + self.min_digits - 1].is_ascii_digit()
+        {
+            return None;
+        }
+        if self.check_letters != 0
+            && self.min_digits == self.max_digits
+            && (data[start + self.prefix + self.min_digits] & 0xc0) != 0x40
         {
             return None;
         }
@@ -305,6 +313,24 @@ impl Fixed {
         true
     }
 
+    // Positions are relative to the trigger, not the beginning of the
+    // identifier. An incomplete candidate must still reach the verifier.
+    #[cfg(all(
+        target_arch = "aarch64",
+        target_feature = "neon",
+        target_endian = "little"
+    ))]
+    #[inline]
+    pub(super) fn invalid_digits(&self, offset: usize, data: &[u8], positions: &[usize]) -> bool {
+        if self.min_digits == 0 {
+            return false;
+        }
+        let digit = self.prefix + self.min_digits - 1 - offset;
+        positions
+            .iter()
+            .all(|pos| data.get(pos + digit).is_some_and(|b| !b.is_ascii_digit()))
+    }
+
     pub(super) fn emit<W: Write + ?Sized>(
         &self,
         data: &[u8],
@@ -313,7 +339,7 @@ impl Fixed {
         covered: usize,
         out: &mut W,
     ) -> io::Result<usize> {
-        let width = self.prefix + self.min_digits;
+        let width = self.prefix + self.min_digits + usize::from(self.check_letters != 0);
         let limit = stop.min((data.len() + 1).saturating_sub(width));
         let mut keep = from + covered;
         let mut remove = |start: usize| -> io::Result<()> {
@@ -326,11 +352,14 @@ impl Fixed {
             Ok(())
         };
         if from < limit {
+            // Decimal policies can reject noisy delimiters with a second column.
+            // Plain literals benefit from the byte search at lower densities.
+            let sample = if self.min_digits == 0 { 128 } else { 256 };
             if let Some(screen) = self.screen.as_ref().filter(|_| {
                 limit - from <= super::JOIN
                     || self.filter != u8::MAX
-                    || (limit - from >= 128
-                        && memchr::memchr_iter(self.byte, &data[from + self.offset..][..128])
+                    || (limit - from >= sample
+                        && memchr::memchr_iter(self.byte, &data[from + self.offset..][..sample])
                             .nth(1)
                             .is_some())
             }) {

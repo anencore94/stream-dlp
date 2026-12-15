@@ -106,6 +106,7 @@ pub(crate) struct Columns {
     left: bool,
     right: bool,
     pub(crate) probe: Probe,
+    pub(super) single: Option<Probe>,
 }
 
 fn word(b: u8) -> bool {
@@ -151,6 +152,7 @@ impl Columns {
         let mut keys = vec![0u32; rows.len()];
         let mut bits = 0;
         let mut best = None;
+        let mut single = None;
         for (i, table) in codes.iter_mut().enumerate() {
             let mut sets = vec![];
             for (row, key) in rows.iter().zip(&mut keys) {
@@ -191,6 +193,9 @@ impl Columns {
                 }
             }
             if (1..=2).contains(&p.len) {
+                if p.len == 1 && single.is_none() {
+                    single = Some(p);
+                }
                 let rank = (
                     !p.bytes[..p.len as usize]
                         .iter()
@@ -224,6 +229,7 @@ impl Columns {
             left,
             right,
             probe: best?.1,
+            single,
             screen,
         }))
     }

@@ -24,6 +24,45 @@ pub(crate) struct Probe {
 }
 
 impl Probe {
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    #[inline(always)]
+    fn quick_absent(self, data: &[u8]) -> bool {
+        use std::arch::aarch64::*;
+        let [a, b, ..] = self.bytes;
+        if (256..=JOIN).contains(&data.len()) {
+            return self.len == 1 && data[0] != a && !screen::contains(a, data);
+        }
+        if self.len > 2 {
+            return false;
+        }
+        if data.len() == 1 {
+            return data[0] != a && (self.len == 1 || data[0] != b);
+        }
+        // SAFETY: Each load is bounded by the length check. Use the
+        // first and last vector for reads that aren't a multiple of 16.
+        unsafe {
+            if (16..=32).contains(&data.len()) {
+                let x = vld1q_u8(data.as_ptr());
+                let y = vld1q_u8(data.as_ptr().add(data.len() - 16));
+                let test = |v| vorrq_u8(vceqq_u8(x, vdupq_n_u8(v)), vceqq_u8(y, vdupq_n_u8(v)));
+                let mut m = test(a);
+                if self.len == 2 {
+                    m = vorrq_u8(m, test(b));
+                }
+                return vmaxvq_u8(m) == 0;
+            }
+            if data.len() == 8 {
+                let x = vld1_u8(data.as_ptr());
+                let mut m = vceq_u8(x, vdup_n_u8(a));
+                if self.len == 2 {
+                    m = vorr_u8(m, vceq_u8(x, vdup_n_u8(b)));
+                }
+                return vmaxv_u8(m) == 0;
+            }
+        }
+        false
+    }
+
     pub(crate) fn merge(mut self, next: Self) -> Option<Self> {
         if self.offset != next.offset {
             return None;
@@ -42,7 +81,7 @@ impl Probe {
         let [a, b, c, d] = self.bytes;
         match self.len {
             #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
-            1 if data.len() >= 512 => !screen::contains(a, data),
+            1 if data.len() >= 256 => !screen::contains(a, data),
             1 => memchr::memchr(a, data).is_none(),
             2 => memchr::memchr2(a, b, data).is_none(),
             3 => memchr::memchr3(a, b, c, data).is_none(),
@@ -208,6 +247,7 @@ impl Redactor<'_> {
 
     /// Feed a fragment and write settled bytes to the same sink on every call.
     /// A failed or interrupted write sequence permanently invalidates this stream.
+    #[inline]
     pub fn push<W: Write + ?Sized>(&mut self, data: &[u8], out: &mut W) -> io::Result<()> {
         if self.failed {
             return Err(io::Error::other("redaction stream failed"));
@@ -218,9 +258,29 @@ impl Redactor<'_> {
         self.failed = true;
         // When the pending suffix is no longer than the probe offset,
         // a possible match must have its trigger in the new fragment.
-        if let Some(probe) = self.policy.probe {
-            let n = probe.offset;
+        if let Some(mut probe) = self.policy.probe {
             let pending = self.buffer.len() - self.context;
+            // An exact single byte can rule out a large clean fragment in
+            // one pass. Keep the punctuation probe for verification when
+            // that byte occurs in a short read.
+            if probe.len > 1 && data.len() >= 256 && (data.len() > JOIN || pending < probe.offset) {
+                if let Some(single) = self.policy.columns.as_ref().and_then(|c| c.single) {
+                    if data.len() > JOIN {
+                        probe = single;
+                    } else if self.covered == 0 && pending <= single.offset && single.absent(data) {
+                        self.clean(single.offset, data, out)?;
+                        self.failed = false;
+                        return Ok(());
+                    }
+                }
+            }
+            let n = probe.offset;
+            #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+            if self.covered == 0 && pending <= n && probe.quick_absent(data) {
+                self.clean(n, data, out)?;
+                self.failed = false;
+                return Ok(());
+            }
             #[cfg(all(
                 target_arch = "aarch64",
                 target_feature = "neon",
@@ -288,10 +348,26 @@ impl Redactor<'_> {
         Ok(())
     }
 
-    #[inline]
+    #[inline(always)]
     fn clean<W: Write + ?Sized>(&mut self, n: usize, data: &[u8], out: &mut W) -> io::Result<()> {
         let pending = self.buffer.len() - self.context;
-        if data.len() > n {
+        if n == 0 {
+            out.write_all(data)?;
+            self.buffer.clear();
+            self.buffer.push(data[data.len() - 1]);
+            self.context = 1;
+        } else if data.len() > n {
+            if n < 8 && n == pending && self.context == 1 && data.len() >= 8 && data.len() <= JOIN {
+                // With a full pending prefix, a clean read releases exactly
+                // data.len() bytes. Write them together and save the last
+                // n+1 bytes (including left context) from one unaligned word.
+                let word = u64::from_le_bytes(*data.last_chunk::<8>().unwrap()) >> ((7 - n) * 8);
+                self.buffer.extend_from_slice(data);
+                out.write_all(&self.buffer[1..=data.len()])?;
+                self.buffer[..8].copy_from_slice(&word.to_le_bytes());
+                self.buffer.truncate(n + 1);
+                return Ok(());
+            }
             if pending != 0 {
                 out.write_all(&self.buffer[self.context..])?;
             }
@@ -300,6 +376,10 @@ impl Redactor<'_> {
             self.buffer.clear();
             self.buffer.extend_from_slice(&data[stop - 1..]);
             self.context = 1;
+        } else if data.len() == 1 && pending == n && self.context == 1 {
+            out.write_all(&self.buffer[1..2])?;
+            self.buffer.copy_within(1.., 0);
+            self.buffer[n] = data[0];
         } else {
             // A tiny read may only settle bytes in the previous suffix.
             if pending + data.len() > n {

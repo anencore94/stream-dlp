@@ -726,3 +726,45 @@ fn changing_probe_lengths_preserves_pending_prefixes_and_boundaries() {
         .collect();
     assert_eq!(run(&p, &parts), oracle(&rules, &data));
 }
+
+#[test]
+fn clean_reads_shift_left_context_one_byte_at_a_time() {
+    for offset in 1..=10 {
+        let prefix = "A".repeat(offset);
+        let rule = format!(r"\b{prefix}-[0-9]{{2}}\b");
+        let rules = [rule.as_str()];
+        let p = Policy::compile(&rules, &[]).unwrap();
+        let input = format!("abcd0123456789 {prefix}-12 _{prefix}-12 {prefix}-3X {prefix}-34");
+        let bytes = input.as_bytes();
+        let expected = oracle(&rules, bytes);
+        assert_eq!(run(&p, &bytes.chunks(1).collect::<Vec<_>>()), expected);
+    }
+}
+
+#[test]
+fn wide_clean_reads_detect_each_separator_at_block_edges() {
+    // '-' and '=' share the same low nibble in the second policy.
+    for last in ['#', '='] {
+        let fourth = format!(r"\bD{last}[0-9]{{2}}\b");
+        let rules = [
+            r"\bA-[0-9]{2}\b",
+            r"\bB:[0-9]{2}\b",
+            r"\bC/[0-9]{2}\b",
+            &fourth,
+        ];
+        let p = Policy::compile(&rules, &[]).unwrap();
+        for size in [385, 511, 512, 513, 1024, 4096] {
+            let mut data = vec![0xff; size * 3];
+            for (first, sep) in [(b'a', b'-'), (b'B', b':'), (b'c', b'/'), (b'D', last as u8)] {
+                for pos in [0, 1, 15, 16, 127, 255, 256, 257, size - 2, size - 1] {
+                    let at = data.len() + pos - 1;
+                    data.resize(data.len() + size * 3, 0xff);
+                    data[at..at + 4].copy_from_slice(&[first, sep, b'1', b'2']);
+                }
+            }
+            let expected = oracle(&rules, &data);
+            assert_eq!(expected.len(), data.len() - 4 * 4 * 10);
+            assert_eq!(run(&p, &data.chunks(size).collect::<Vec<_>>()), expected);
+        }
+    }
+}

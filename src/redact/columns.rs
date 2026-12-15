@@ -106,7 +106,7 @@ pub(crate) struct Columns {
     left: bool,
     right: bool,
     pub(crate) probe: Probe,
-    pub(super) single: Option<Probe>,
+    pub(crate) single: Option<Probe>,
 }
 
 fn word(b: u8) -> bool {

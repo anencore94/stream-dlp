@@ -323,45 +323,28 @@ impl Fixed {
         if data.len() >= 512 && !super::screen::contains(self.byte, &data[first..]) {
             return true;
         }
-        let digit = self.prefix + self.min_digits - 1 - self.offset;
-        for pos in memchr::memchr_iter(self.byte, &data[first..]) {
-            if data
-                .get(first + pos + digit)
-                .is_some_and(|b| !b.is_ascii_digit())
-            {
-                continue;
-            }
-            if let Some(head) = self.head {
-                let byte = if pos < pending.len() {
-                    pending[pos]
-                } else {
-                    data[pos - pending.len()]
-                };
-                if !byte.eq_ignore_ascii_case(&head) {
-                    continue;
-                }
-            }
-            return false;
-        }
-        true
+        memchr::memchr_iter(self.byte, &data[first..]).all(|pos| self.reject(pending, data, pos))
     }
 
-    // Positions are relative to the trigger, not the beginning of the
-    // identifier. An incomplete candidate must still reach the verifier.
-    #[cfg(all(
-        target_arch = "aarch64",
-        target_feature = "neon",
-        target_endian = "little"
-    ))]
-    #[inline]
-    pub(super) fn invalid_digits(&self, offset: usize, data: &[u8], positions: &[usize]) -> bool {
+    // pos is the start relative to pending followed by data. A missing
+    // digit still needs more input unless the first letter already differs.
+    #[inline(always)]
+    pub(super) fn reject(&self, pending: &[u8], data: &[u8], pos: usize) -> bool {
         if self.min_digits == 0 {
             return false;
         }
-        let digit = self.prefix + self.min_digits - 1 - offset;
-        positions
-            .iter()
-            .all(|pos| data.get(pos + digit).is_some_and(|b| !b.is_ascii_digit()))
+        let digit = self.prefix + self.min_digits - 1 - pending.len();
+        if data.get(pos + digit).is_some_and(|b| !b.is_ascii_digit()) {
+            return true;
+        }
+        self.head.is_some_and(|head| {
+            let byte = if pos < pending.len() {
+                pending[pos]
+            } else {
+                data[pos - pending.len()]
+            };
+            !byte.eq_ignore_ascii_case(&head)
+        })
     }
 
     pub(super) fn emit<W: Write + ?Sized>(

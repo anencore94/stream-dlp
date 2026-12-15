@@ -1,0 +1,179 @@
+{
+  "baseline": "a28ae7583ea841e1fadea3ec5ee94bc38daff227",
+  "candidate": "f4aadec3222803e77744e558b8a740a057d0b6b0",
+  "rows_us": {
+    "async pass-through": {
+      "before": 0.125,
+      "after": 0.125
+    },
+    "16 string members": {
+      "before": 22.833,
+      "after": 19.9785
+    },
+    "1 MiB free text": {
+      "before": 48.5835,
+      "after": 52.125
+    },
+    "64 KiB newline-heavy argument": {
+      "before": 124.667,
+      "after": 133.4795
+    },
+    "17 string members": {
+      "before": 23.625,
+      "after": 25.104
+    },
+    "1 KiB tool argument": {
+      "before": 11.791,
+      "after": 9.937999999999999
+    },
+    "model-name check": {
+      "before": 0.125,
+      "after": 0.125
+    },
+    "1 MiB tool argument": {
+      "before": 897.6665,
+      "after": 215.3125
+    },
+    "1 MiB escaped late match": {
+      "before": 896.0415,
+      "after": 249.72899999999998
+    },
+    "1 MiB literal late match": {
+      "before": 843.416,
+      "after": 158.042
+    },
+    "small JSON with duplicate key": {
+      "before": 9.875,
+      "after": 10.917
+    },
+    "1 MiB nested argument": {
+      "before": 898.479,
+      "after": 960.5205
+    },
+    "32 B free text, plain hook": {
+      "before": 1.125,
+      "after": 1.167
+    },
+    "64 KiB tool argument": {
+      "before": 70.542,
+      "after": 26.708
+    },
+    "1 MiB argument, 64 rules": {
+      "before": 1095.541,
+      "after": 396.1875
+    },
+    "1 MiB early match": {
+      "before": 821.9585,
+      "after": 122.25
+    },
+    "small mixed JSON": {
+      "before": 13.958,
+      "after": 14.167
+    },
+    "1 MiB tool result": {
+      "before": 64.5625,
+      "after": 60.167
+    },
+    "32 B free text, agent hook": {
+      "before": 1.709,
+      "after": 1.709
+    },
+    "32 B tool argument": {
+      "before": 11.125,
+      "after": 9.542
+    },
+    "1 MiB escaped content": {
+      "before": 897.5,
+      "after": 222.75
+    }
+  },
+  "http": {
+    "32-1-allow": {
+      "before": {
+        "p50_ms": 8.6815625,
+        "requests_s": 105.21812972778176
+      },
+      "after": {
+        "p50_ms": 8.029937,
+        "requests_s": 118.93567438547213
+      }
+    },
+    "32-1-block": {
+      "before": {
+        "p50_ms": 3.7818750000000003,
+        "requests_s": 249.80302510502088
+      },
+      "after": {
+        "p50_ms": 3.537688,
+        "requests_s": 273.1442312816228
+      }
+    },
+    "32-8-allow": {
+      "before": {
+        "p50_ms": 60.625417,
+        "requests_s": 35.74812264217816
+      },
+      "after": {
+        "p50_ms": 69.531417,
+        "requests_s": 61.66574762697748
+      }
+    },
+    "32-8-block": {
+      "before": {
+        "p50_ms": 24.141458,
+        "requests_s": 320.9282850624
+      },
+      "after": {
+        "p50_ms": 23.9650835,
+        "requests_s": 327.2124907952899
+      }
+    },
+    "1048576-1-allow": {
+      "before": {
+        "p50_ms": 14.9726875,
+        "requests_s": 65.47800403619901
+      },
+      "after": {
+        "p50_ms": 13.9695625,
+        "requests_s": 69.29765147618461
+      }
+    },
+    "1048576-1-block": {
+      "before": {
+        "p50_ms": 5.928625,
+        "requests_s": 162.50856784307047
+      },
+      "after": {
+        "p50_ms": 5.394479499999999,
+        "requests_s": 156.00475057464206
+      }
+    },
+    "1048576-8-allow": {
+      "before": {
+        "p50_ms": 102.846417,
+        "requests_s": 77.4506786405446
+      },
+      "after": {
+        "p50_ms": 96.812625,
+        "requests_s": 77.03596121057242
+      }
+    },
+    "1048576-8-block": {
+      "before": {
+        "p50_ms": 41.274979,
+        "requests_s": 192.35603485981304
+      },
+      "after": {
+        "p50_ms": 35.492853999999994,
+        "requests_s": 222.14363222549903
+      }
+    }
+  },
+  "samples_per_arm": 256,
+  "python": "3.12.11",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "litellm": "1.115.0.dev1",
+  "runner_image": null,
+  "order": "ABBA",
+  "seed": 20261211
+}

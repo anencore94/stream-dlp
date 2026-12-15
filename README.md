@@ -2,7 +2,9 @@
 
 Stream DLP checks what a coding agent sends to tools and what tool results enter model context. A file reader can return a private pricing function with renamed variables. Stream DLP matches it against a local reference and gives the application a verdict before the next model call.
 
-Built by [Jaeyeon Kim](https://github.com/anencore94) · MIT · [Run a local pilot](docs/pilot.md) · [Tested boundaries](docs/scope.md)
+Built by [Jaeyeon Kim](https://github.com/anencore94) · MIT · [Try the offline demo](docs/pilot.md#try-the-offline-demo) · [Run a local pilot](docs/pilot.md) · [Tested boundaries](docs/scope.md)
+
+[![A renamed pricing function is blocked in the offline Stream DLP demo](docs/playground.png)](docs/pilot.md#try-the-offline-demo)
 
 **What sets it apart**
 

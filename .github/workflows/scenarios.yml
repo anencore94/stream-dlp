@@ -57,6 +57,7 @@ jobs:
           python -m pip install 'ruff==0.17.6'
           ruff check --isolated --select E9,F,S307,S506,ASYNC,PLE bindings/python/python integration scripts benchmarks
           python -I benchmarks/redact/summarize.py benchmarks/results/stream-redaction > "$RUNNER_TEMP/redact-summary.csv"
+          python -I benchmarks/redact/compare.py > "$RUNNER_TEMP/redact-changes.csv"
           python -I benchmarks/scorecard.py --check
           python -I benchmarks/test_scorecard.py -v
 

@@ -43,13 +43,13 @@ The [general workload](../benchmarks/redact/src/main.rs) uses alternatives, char
 | Initial redactor optimizations at `4b3b404` | 2,212 | Teddy candidate search 1,150, forward and reverse regex searches 373, memmove 200 | 0.65 GiB/s |
 | Batched column verification | 2,292 | Column emission and verification 1,884, memmove 287 | 6.90 GiB/s |
 
-`cargo test --release --locked -p stream-dlp --lib --test redact` passed 3 unit and 12 integration tests on Rust 1.85.0 and 1.100.0. The tests compare candidate order against scalar filtering and final output against independent whole-field regex searches. Use the full benchmark for unsampled comparisons.
+The [redaction tests](../tests/redact.rs) compare candidate order against scalar filtering and final output against independent whole-field regex searches. Use the full benchmark for unsampled comparisons.
 
 ## Negative matches and noisy logs
 
 For short decimal identifiers, the redactor can discard a candidate if the required digit is already known to be invalid or the initial letter is wrong. A candidate with an incomplete ending still waits for more input. This lets a small chunk following an almost-matching identifier skip the join buffer. Long stretches of punctuation use the same two-position screen as the regex plan. The full verifier still decides every deletion.
 
-On AArch64 with NEON, long single-byte probes compare 256 bytes per iteration. Other platforms and short tails use the portable byte search. `cargo test --locked --release -p stream-dlp --lib --test redact` passed on Rust 1.85.0 and 1.100.0. The 15 redaction tests include a marker shifted through every lane and valid IDs immediately following dense near misses. Large fragments with repeated delimiters are filtered in batches by checking the delimiter and a second mandatory position. A valid match crossing the last lane or the next chunk still reaches the exact matcher.
+On AArch64 with NEON, long single-byte probes compare 256 bytes per iteration. Other platforms and short tails use the portable byte search. The redaction tests include a marker shifted through every lane and valid IDs immediately following dense near misses. Large fragments with repeated delimiters are filtered in batches by checking the delimiter and a second mandatory position. A valid match crossing the last lane or the next chunk still reaches the exact matcher.
 
 ## Short fragments
 
@@ -57,7 +57,7 @@ Consider a log forwarder receiving 256 bytes per read. A marker may start in the
 
 On little-endian AArch64 with NEON, a fragment of 16–32 bytes or one to six complete 64-byte blocks can use exact trigger positions. For a 16–32 byte read the first and last vectors can overlap. Combining the two bitmaps at their original offsets visits each candidate only once. If the previous tail ends just before the required trigger, the scan runs directly on the incoming bytes. With a full tail, the scan starts inside the joined buffer. The redactor stores up to 32 positions as 16-bit offsets into the fragment and sends them to the existing key or column verifier. When a late candidate still needs context, the redactor settles earlier starts and retains a full tail. A 33rd position, a trigger table collision or a read too short to settle any start sends the original bytes to the normal scanner before any writes. Other chunk sizes and platforms also use the portable join. Decimal runs of up to eight digits can be checked with integer operations on independent byte lanes.
 
-`cargo test --release --locked -p stream-dlp --lib --test redact` passed 4 unit and 27 integration tests on Rust 1.85.0 and 1.100.0. The new log tests cover every trigger position for reads of 16 through 32 bytes and switch repeatedly between one-byte, short and large reads. Coverage includes arbitrary byte values in decimal runs, changing chunk sizes, overlapping matches, incomplete suffixes and writer failure after partial output.
+The log tests cover every trigger position for reads of 16 through 32 bytes and switch repeatedly between one-byte, short and large reads. Coverage includes arbitrary byte values in decimal runs, changing chunk sizes, overlapping matches, incomplete suffixes and writer failure after partial output.
 
 ## Clean reads and log traffic
 
@@ -69,7 +69,7 @@ A character class may allow two separators while another position in the pattern
 
 For clean reads of at least 256 bytes, the redactor writes any pending prefix separately and then forwards the settled part of the incoming slice. This avoids copying a whole clean chunk through the join buffer. Use a buffered writer if a second write would mean another system call. A failure in either write permanently stops the stream.
 
-The `clean_reads_and_punctuation_bursts_preserve_left_context` integration test moves a marker through each split next to a word, a space or a non-ASCII byte. It also checks read sizes from one to 1,024 bytes and the 32-position limit. `cargo test --release --locked -p stream-dlp --lib --test redact` passed 4 unit tests and 27 integration tests with Rust 1.85 and 1.100.
+The `clean_reads_and_punctuation_bursts_preserve_left_context` integration test moves a marker through each split next to a word, a space or a non-ASCII byte. It also checks read sizes from one to 1,024 bytes. The `punctuation_bursts_keep_valid_suffixes_across_the_candidate_limit` test places valid IDs in positions 31, 32 and 33, including across read boundaries.
 
 ## Packed keys and large logs
 
@@ -77,8 +77,10 @@ When multiple packed keys land in the same slot the compiler tries up to eight o
 
 For a long log containing frequent punctuation, the first candidate can indicate whether a second mandatory byte would rule out false matches cheaply. The choice between one-byte search and the two-column filter affects the amount of work. Both paths check every surviving start. Short tails that fit in a machine word share the same copy routine for matching and clean reads.
 
-`cargo test --release --locked -p stream-dlp --lib --test redact` passed 3 unit and 20 integration tests on Rust 1.85 and 1.100. The packed-key test exercises 16, 64 and 128 rules on both sides of the short read cutoff and compares the output with independent searches over the original field.
+The packed-key test exercises 16, 64 and 128 rules on both sides of the short read cutoff and compares the output with independent searches over the original field.
 
 ## Reproduce
 
-Run `cargo test --locked --release --test redact` for split points, greedy expressions, binary data, overlapping matches, errors and independent whole-field comparisons. Run `cargo run --release --locked --manifest-path benchmarks/redact/Cargo.toml --features pcre2 -- --full` to compare equivalent output on literals, fixed and variable IDs and mixed regexes. See the [256-byte results and reproduction steps](../benchmarks/results/redact-256/README.md), the [previous comparison](../benchmarks/results/redact-followup/README.md) and the [original baseline](../benchmarks/results/stream-redaction/README.md) for engine versions, per-workload results and the distinction between push latency and throughput.
+`cargo test --locked --release -p stream-dlp --lib --test redact` passed 4 unit and 27 integration tests on Rust 1.85.0 and 1.100.0. They cover split points, greedy expressions, binary data, overlapping matches, errors and independent whole-field comparisons.
+
+See the [415-case comparison and profiles](../benchmarks/results/redact-small/README.md) for the effect of short reads, repeated delimiters and chunk size. Run `cargo run --release --locked --manifest-path benchmarks/redact/Cargo.toml --features pcre2 -- --full` to compare equivalent output on literals, fixed and variable IDs and mixed regexes. See the [256-byte results and reproduction steps](../benchmarks/results/redact-256/README.md), the [previous comparison](../benchmarks/results/redact-followup/README.md) and the [original baseline](../benchmarks/results/stream-redaction/README.md) for engine versions, per-workload results and the distinction between push latency and throughput.

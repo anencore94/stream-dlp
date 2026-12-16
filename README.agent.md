@@ -1,0 +1,51 @@
+# StreamRedact for coding agents
+
+Use this guide when adding StreamRedact to an application. For a walkthrough see the [human README](README.md). For changes to this repository follow [AGENTS.md](AGENTS.md).
+
+## Choose the output contract first
+
+- **Delete or replace** matches in an independent byte field when earlier output may be released. Send only the bytes returned by the redactor.
+- **Block** when a denied request must send zero provider bytes. Buffer the complete request within an application limit. Inspect every required field before opening the upstream connection. Deny on inspection error, missing required fields or overflow.
+- If the caller has not specified whether partial output is acceptable, clarify before connecting a sink. Streaming output cannot be recalled.
+
+## Verify locally
+
+Use a fresh CPython 3.10+ virtual environment and synthetic data. Run the following snippets without network access after installation.
+
+```sh
+python -m pip install 'streamredact==0.2.1'
+```
+
+```python
+from streamredact import Scanner
+
+policy = Scanner([r"DEMO-[0-9]{6}\b"], [])
+chunks = [b"ticket DEMO-12", b"3456 closed"]
+redactor = policy.redactor()
+out = b"".join(redactor.push(chunk) for chunk in chunks) + redactor.finish()
+assert out == b"ticket  closed"
+```
+
+In the same interpreter, test the host's dispatch decision. Here the entire request is one plain byte field. The list stands in for the provider.
+
+```python
+sent = []
+
+def dispatch(body):
+    if policy.scan_chunks([body]) is None:
+        sent.append(body)
+
+dispatch(b"".join(chunks))
+assert sent == []
+dispatch(b"ticket DEMO-1234567 closed")
+assert sent == [b"ticket DEMO-1234567 closed"]
+```
+
+## Integrate and report
+
+1. Compile bounded patterns once. Matching ignores ASCII case by default. The final `\b` above excludes IDs followed by another word character.
+2. Decode JSON, SSE or other framing first. Keep one redactor per logical field, including across deltas. Append each push result in order and finish exactly once. Re-encode before transport. To mark matches use `Redactor(patterns=patterns, replacement=b"[ID]")` from `streamredact`.
+3. Never retry with the original bytes after a filter failure. Deletion can join fragments. Test the resulting payload against the downstream format.
+4. Test every split point, an incomplete suffix at EOF, independent fields, an allowed control and a denied request against a recording sink. Report package version, mode, test commands and byte counts. Keep source values out of diagnostics.
+
+See [runnable recipes](examples/streaming/recipes.py), [Rust integration](docs/stream-redaction.md) and [gateway boundaries](integration/gateways.md).

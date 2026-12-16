@@ -1,18 +1,21 @@
 # StreamRedact
 
-**Remove matching bytes from a live stream, even when a match crosses reads.** Feed the Rust engine one chunk at a time from Python, Rust or a command-line pipe. It forwards settled bytes and keeps a bounded suffix for the next read.
+**Redact sensitive bytes before they leave your stream.** A log reader gets `ticket DEMO-12` and then `3456 closed`. Neither chunk contains the full ID. StreamRedact remembers enough of the first read to produce `ticket [ID] closed`.
 
-[Byte lab](docs/stream-lab.md) · [Five runnable examples](examples/streaming/recipes.py) · [Rust API](docs/stream-redaction.md) · [415 benchmarks](benchmarks/results/redact-32/README.md) · [Jaeyeon Kim](https://github.com/anencore94) · MIT
+- **Filter a stream** to delete matches or replace them with a marker. Earlier bytes can leave immediately and cannot be recalled.
+- **Block a request** when denial must mean zero provider bytes. Hold the entire request, scan it and only connect or send after an allow decision.
 
-**0.2.0** · [PyPI](https://pypi.org/project/streamredact/0.2.0/) · [crates.io](https://crates.io/crates/streamredact/0.2.0) · [Changelog](CHANGELOG.md) · [Run a three-route LiteLLM pilot](docs/rollout.md#repeat-a-local-rollout)
+[Download the offline demo](https://github.com/anencore94/streamredact/releases/download/v0.2.1/stream-lab.html) · [Demo walkthrough](docs/stream-lab.md) · [README for coding agents](README.agent.md) · [Rust API](docs/stream-redaction.md) · MIT
+
+**0.2.1** · [PyPI](https://pypi.org/project/streamredact/0.2.1/) · [crates.io](https://crates.io/crates/streamredact/0.2.1) · [Changelog](CHANGELOG.md) · [Run a three-route LiteLLM pilot](docs/rollout.md#repeat-a-local-rollout)
 
 ## Quickstart
 
-Use Python 3.10+ in a virtual environment. For Rust, run `cargo add streamredact@0.2.0` in your project.
+Use Python 3.10+ in a virtual environment. For Rust, run `cargo add streamredact@0.2.1` in your project.
 
 ```sh
-python -m pip install 'streamredact==0.2.0'
-printf 'ticket DEMO-123456 closed' | streamredact redact --pattern 'DEMO-[0-9]{6}'
+python -m pip install 'streamredact==0.2.1'
+printf 'ticket DEMO-123456 closed' | streamredact redact --pattern 'DEMO-[0-9]{6}\b'
 # ticket  closed
 ```
 
@@ -22,10 +25,14 @@ In Python, feed the same ID in two pieces. Append every return value in order, i
 
 ```python
 from streamredact import Redactor
-r = Redactor(patterns=[r"DEMO-[0-9]{6}"])
-output = r.push(b"ticket DEMO-12") + r.push(b"3456 closed") + r.finish()
-assert output == b"ticket  closed"
+
+r = Redactor(patterns=[r"DEMO-[0-9]{6}\b"], replacement=b"[ID]")
+out = r.push(b"ticket DEMO-12") + r.push(b"3456 closed") + r.finish()
+assert out == b"ticket [ID] closed"
+print(out.decode())
 ```
+
+Omit `replacement` to delete the ID. Keep every return value in order and call `finish()` once per field. The trailing `\b` prevents a partial match on `DEMO-1234567`.
 
 Try `python -I examples/streaming/recipes.py` for log pipes, model text deltas, JSON tool results, trace attributes and pre-dispatch checks. Parse structured protocols first. Use a fresh redactor per decoded field.
 
@@ -63,7 +70,7 @@ echo '{"dlp_presets": ["secrets", "pii-kr"]}' > .streamredact/example.json
 streamredact-tool-hook --print-config .streamredact/example.json
 ```
 
-**3. Install the optional proxy adapter** with `python -m pip install 'streamredact[litellm]==0.2.0'`. It checks Chat Completions, Anthropic Messages and Responses requests and replies, including streams ([guide](integration/gateways.md#litellm-on-every-route)).
+**3. Install the optional proxy adapter** with `python -m pip install 'streamredact[litellm]==0.2.1'`. It checks Chat Completions, Anthropic Messages and Responses requests and replies, including streams ([guide](integration/gateways.md#litellm-on-every-route)).
 
 ```yaml
 guardrails:
@@ -101,7 +108,7 @@ The gateway examples below use configuration files from this repository. Run the
 For an existing gateway, set distinct `STREAMREDACT_CLIENT_TOKEN` and `STREAMREDACT_UPSTREAM_TOKEN` secrets. Clients use the exact configured model, the client token and base URL `http://127.0.0.1:8787/v1`. The example policy contains synthetic patterns.
 
 ```sh
-python -m pip install 'streamredact[gateway]==0.2.0'
+python -m pip install 'streamredact[gateway]==0.2.1'
 # Choose one backend.
 streamredact-gateway --gateway bifrost --base-url http://127.0.0.1:8080 --model openai/gpt-4o-mini --policy integration/gateway-policy.json
 streamredact-gateway --gateway litellm --base-url http://127.0.0.1:4000 --model demo --policy integration/gateway-policy.json
@@ -174,7 +181,7 @@ The index compares contiguous windows after removing ASCII whitespace, including
 
 ## Use Rust
 
-Add `streamredact = "0.2.0"` under `[dependencies]`. To try the example from this repository with Rust 1.85+, run `cargo run --locked --release --example redact_streams`. It shares one policy across 1,000 streams on eight threads.
+Add `streamredact = "0.2.1"` under `[dependencies]`. To try the example from this repository with Rust 1.85+, run `cargo run --locked --release --example redact_streams`. It shares one policy across 1,000 streams on eight threads.
 
 ```rust
 use streamredact::{Hit, Policy};
@@ -209,7 +216,7 @@ The development `CodeIndex` accepts 32–1,024 non-whitespace bytes per window (
 
 ## Use with LiteLLM
 
-Install `python -m pip install 'streamredact[litellm]==0.2.0'`. Follow the [gateway guide](integration/gateways.md#litellm-on-every-route) for unified rules with LiteLLM 1.113.0. The [strict upload ingress](integration/README.md#inspect-chat-completions-during-upload) handles Chat Completions only. Blocked requests send zero provider bytes. A blocked reply has already reached the gateway from the provider.
+Install `python -m pip install 'streamredact[litellm]==0.2.1'`. Follow the [gateway guide](integration/gateways.md#litellm-on-every-route) for unified rules with LiteLLM 1.113.0. The [strict upload ingress](integration/README.md#inspect-chat-completions-during-upload) handles Chat Completions only. Blocked requests send zero provider bytes. A blocked reply has already reached the gateway from the provider.
 
 ## Performance and verification
 
@@ -304,7 +311,7 @@ To run it locally, put Rust and Python 3.12 on your PATH. Set `STREAMREDACT_TEST
 2. **P1 · precision and cost, implemented in development.** [Opt-in checksum checks, renamed code and recent signal groups](docs/precision.md) run through installed bindings and live gateway scenarios. The [paired measurements](benchmarks/peers/precision.md) cover near misses, session memory and extra code inspection cost. Test representative private traces before enforcing these controls.
 3. **P2 · Go and WebAssembly, development preview.** [Embed a field scanner](docs/go-wasm.md) in Go or JavaScript. Go applications with a C toolchain can [link Rust directly](docs/go-native.md). Bifrost and kagent Go clients can inspect text and tools before dispatch. CI checks byte ranges, limits and failure handling. Session tracking and normalization remain outside this ABI.
 4. **P3 · first-run experience and every LiteLLM route, in 0.2.0.** [Built-in presets](docs/presets.md), the `streamredact scan` command and [`StreamRedactGuardrail`](integration/gateways.md#litellm-on-every-route) for Chat, Messages and Responses with streams held until the verdict. Live proxy tests, [randomized properties](tests/properties.rs) and fuzz targets run in CI.
-5. **Next.** Publish 0.2.0 to PyPI and crates.io from verified CI wheels. Reload policies without a restart. Export decision counts and latency as OpenTelemetry metrics from the standalone gateway. Add a `pii-global` preset (email, IBAN, international phone numbers) with labeled near misses. Propose `StreamRedactGuardrail` for LiteLLM's guardrail documentation.
+5. **Next.** Reload policies without a restart. Export decision counts and latency as OpenTelemetry metrics from the standalone gateway. Add a `pii-global` preset (email, IBAN, international phone numbers) with labeled near misses. Propose `StreamRedactGuardrail` for LiteLLM's guardrail documentation.
 
 ### Phase status
 
@@ -323,4 +330,4 @@ Phases 1 through 3 are in version 0.2.0. Phase 4 is a development preview for co
 
 ## Migrating from stream-dlp 0.2.0
 
-Install `streamredact==0.2.0` in a fresh environment. Switch Python imports from `stream_dlp` to `streamredact` and from `stream_dlp_adapter` to `streamredact_adapter`. Use the `streamredact`, `streamredact-gateway` and `streamredact-tool-hook` commands. Update LiteLLM class names from `StreamDlp` and `StreamDlpGuardrail` to `StreamRedact` and `StreamRedactGuardrail`. Change the default guardrail name to `streamredact` and the environment variable prefix to `STREAMREDACT_`. Keep existing `dlp_` policy keys. Recheck a permitted and a denied request before switching traffic.
+Install `streamredact==0.2.1` in a fresh environment. Switch Python imports from `stream_dlp` to `streamredact` and from `stream_dlp_adapter` to `streamredact_adapter`. Use the `streamredact`, `streamredact-gateway` and `streamredact-tool-hook` commands. Update LiteLLM class names from `StreamDlp` and `StreamDlpGuardrail` to `StreamRedact` and `StreamRedactGuardrail`. Change the default guardrail name to `streamredact` and the environment variable prefix to `STREAMREDACT_`. Keep existing `dlp_` policy keys. Recheck a permitted and a denied request before switching traffic.

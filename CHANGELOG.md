@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor release may change public APIs; each change is listed here. Python and Rust share a version from 0.2.0.
 
-## 0.2.0 — unreleased
+## 0.2.0 — 2026-12-16
 
 The first release for coding agents and multi-protocol gateways. 0.1.x covered single-field scans and the LiteLLM Chat pre-call hook.
 

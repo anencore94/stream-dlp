@@ -4,14 +4,14 @@
 
 [Byte lab](docs/stream-lab.md) · [Five runnable examples](examples/streaming/recipes.py) · [Rust API](docs/stream-redaction.md) · [415 benchmarks](benchmarks/results/redact-32/README.md) · [Jaeyeon Kim](https://github.com/anencore94) · MIT
 
-**0.2.0 release candidate** · Use this checkout or its matching wheel. The older registry packages do not include the streaming examples below. [Run a three-route LiteLLM pilot](docs/rollout.md#repeat-a-local-rollout).
+**0.2.0** · [PyPI](https://pypi.org/project/stream-dlp/0.2.0/) · [crates.io](https://crates.io/crates/stream-dlp/0.2.0) · [Changelog](CHANGELOG.md) · [Run a three-route LiteLLM pilot](docs/rollout.md#repeat-a-local-rollout)
 
 ## Quickstart
 
-From the 0.2.0 candidate checkout with Python 3.10+ and Rust installed, run the following commands. The new APIs require this checkout or its candidate wheel.
+Use Python 3.10+ in a virtual environment. For Rust, run `cargo add stream-dlp@0.2.0` in your project.
 
 ```sh
-python -m pip install ./bindings/python
+python -m pip install 'stream-dlp==0.2.0'
 printf 'ticket DEMO-123456 closed' | stream-dlp redact --pattern 'DEMO-[0-9]{6}'
 # ticket  closed
 ```
@@ -63,7 +63,7 @@ echo '{"dlp_presets": ["secrets", "pii-kr"]}' > .stream-dlp/example.json
 stream-dlp-tool-hook --print-config .stream-dlp/example.json
 ```
 
-**3. Install the optional proxy adapter** with `python -m pip install './bindings/python[litellm]'`. It checks Chat Completions, Anthropic Messages and Responses requests and replies, including streams ([guide](integration/gateways.md#litellm-on-every-route)).
+**3. Install the optional proxy adapter** with `python -m pip install 'stream-dlp[litellm]==0.2.0'`. It checks Chat Completions, Anthropic Messages and Responses requests and replies, including streams ([guide](integration/gateways.md#litellm-on-every-route)).
 
 ```yaml
 guardrails:
@@ -94,14 +94,14 @@ guardrails:
 
 For agents running on Kubernetes, see [kagent and Agent Substrate](integration/agent-egress.md). Use the platform to restrict destinations and apply the rules at the egress gateway, the MCP service and the model service.
 
-**Release status.** This checkout is version `0.2.0`; see the [changelog](CHANGELOG.md). Until 0.2.0 appears on PyPI and crates.io, build from source. The published Python `0.1.3` and Rust `0.1.1` releases cover the earlier scanner APIs.
+The gateway examples below use configuration files from this repository. Run them from the repository root.
 
 ### Run the standalone gateway
 
 For an existing gateway, set distinct `STREAM_DLP_CLIENT_TOKEN` and `STREAM_DLP_UPSTREAM_TOKEN` secrets. Clients use the exact configured model, the client token and base URL `http://127.0.0.1:8787/v1`. The example policy contains synthetic patterns.
 
 ```sh
-python -m pip install './bindings/python[gateway]'
+python -m pip install 'stream-dlp[gateway]==0.2.0'
 # Choose one backend.
 stream-dlp-gateway --gateway bifrost --base-url http://127.0.0.1:8080 --model openai/gpt-4o-mini --policy integration/gateway-policy.json
 stream-dlp-gateway --gateway litellm --base-url http://127.0.0.1:4000 --model demo --policy integration/gateway-policy.json
@@ -172,9 +172,9 @@ fn main() -> Result<(), stream_dlp::PolicyError> {
 
 The index compares contiguous windows after removing ASCII whitespace, including whitespace inside comments and string literals. It verifies candidate fingerprints against the normalized source held in memory. A match reports the source index and original byte range. Common imports can match multiple projects. Renames, other edits and excerpts shorter than the chosen width can evade detection. Select distinctive references and evaluate the width against your own allowed and restricted samples.
 
-## Use Rust from this checkout
+## Use Rust
 
-With Rust 1.85+ run `cargo run --locked --release --example redact_streams` to share one policy across 1,000 streams on eight threads. For a sibling project add `stream-dlp = { path = "../stream-dlp" }` under `[dependencies]`, adjusting the checkout path.
+Add `stream-dlp = "0.2.0"` under `[dependencies]`. To try the example from this repository with Rust 1.85+, run `cargo run --locked --release --example redact_streams`. It shares one policy across 1,000 streams on eight threads.
 
 ```rust
 use stream_dlp::{Hit, Policy};
@@ -209,7 +209,7 @@ The development `CodeIndex` accepts 32–1,024 non-whitespace bytes per window (
 
 ## Use with LiteLLM
 
-Install `python -m pip install './bindings/python[litellm]'` from this checkout. Follow the [gateway guide](integration/gateways.md#litellm-on-every-route) for unified rules with LiteLLM 1.113.0. The [strict upload ingress](integration/README.md#inspect-chat-completions-during-upload) handles Chat Completions only. Blocked requests send zero provider bytes. A blocked reply has already reached the gateway from the provider.
+Install `python -m pip install 'stream-dlp[litellm]==0.2.0'`. Follow the [gateway guide](integration/gateways.md#litellm-on-every-route) for unified rules with LiteLLM 1.113.0. The [strict upload ingress](integration/README.md#inspect-chat-completions-during-upload) handles Chat Completions only. Blocked requests send zero provider bytes. A blocked reply has already reached the gateway from the provider.
 
 ## Performance and verification
 
@@ -308,13 +308,13 @@ To run it locally, put Rust and Python 3.12 on your PATH. Set `STREAM_DLP_TEST_P
 
 ### Phase status
 
-Phases 1 and 2 are released. This checkout includes Phase 3. Phase 4 is a development preview for coding agents. Its first release gate is a reproducible agent run with clean, blocked and unsupported tool inputs on both supported platforms. Phase 5 has a local protocol preview. Cluster rollout remains unverified. Later phases are proposals.
+Phases 1 through 3 are in version 0.2.0. Phase 4 is a development preview for coding agents. Its first release gate is a reproducible agent run with clean, blocked and unsupported tool inputs on both supported platforms. Phase 5 has a local protocol preview. Cluster rollout remains unverified. Later phases are proposals.
 
 | Phase and status | Use case | Completion evidence |
 | --- | --- | --- |
 | **1. Single-field inspection · released** | A Rust service or Python callback checks a field for bounded patterns and nearby words. A LiteLLM operator enables the same rules before provider egress. | Rust `0.1.1` and Python `0.1.2` install from public registries. Split-match tests pass and the installed PyPI adapter has demonstrated one provider call on allow and zero on deny. |
 | **2. Incremental Python API · released** | A Python producer feeds one field to `push()` as bytes arrive and calls `finish()` before allowing it. | [PyPI 0.1.3](https://pypi.org/project/stream-dlp/0.1.3/) passed seven streaming API tests on both macOS arm64 and Linux x86_64. Each live LiteLLM proxy forwarded the allowed request once and made zero provider POSTs for all five denied requests. [Verification run](https://github.com/anencore94/stream-dlp/actions/runs/44346823090) |
-| **3. Streaming Chat Completions · release candidate** | An ASGI gateway scans decoded message content during upload and releases allowed bytes to LiteLLM. | Chunk and escape parity, final-text rewrites, last-chunk denial and the clean control run against a live proxy. [Use and verification](integration/README.md#inspect-chat-completions-during-upload) · [Latency and memory results](benchmarks/results/README.md#chat-completions-request-ingestion) |
+| **3. Streaming Chat Completions · released** | An ASGI gateway scans decoded message content during upload and releases allowed bytes to LiteLLM. | Chunk and escape parity, final-text rewrites, last-chunk denial and the clean control run against a live proxy. [Use and verification](integration/README.md#inspect-chat-completions-during-upload) · [Latency and memory results](benchmarks/results/README.md#chat-completions-request-ingestion) |
 | **4. Coding agent tools and protected code · development** | A runtime checks a tool dispatch and a file result. A gateway inspects a complete Chat Completions tool transcript. | [Executable scenarios](#feature-acceptance) cover direct checks and provider egress. [Labeled evaluation](benchmarks/results/README.md#coding-agent-file-reads) measures copied snippets, reformatting, boilerplate and renames. The [scripted session replay](benchmarks/agent-sessions.md) records false alarms and misses across file reads, diffs and tests. Evaluate representative private traces before rollout. |
 | **5. Agent platforms and protocols · development** | A kagent file reader uses guarded model and MCP origins. An optional Substrate processor checks HTTP headers. A shared policy guards [LiteLLM and Bifrost](integration/gateways.md). | [Loopback and schema tests](integration/agent-egress.md) cover the Go model client, stateless MCP and the header hook. Next verify cluster admission, network isolation, credential rotation, p95/p99 and memory under concurrent tool calls. The [protocol preview](docs/protocols.md) covers text and tool histories in Responses and Anthropic Messages. [Private Rust hooks](docs/native-hooks.md) can rewrite and veto the complete body on all three routes. |
 | **5b. Local agents and Chat replies · development** | A [Pi session](integration/local-agents.md) checks tool history or holds a text reply through the final SSE event. | Verify Pi file reads, normalized fields, privacy denials and bounded quality retries. Track [first output, CPU and peak memory](benchmarks/agent-runtime.md) and evaluate false positives on representative local workloads. |

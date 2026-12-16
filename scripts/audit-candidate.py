@@ -39,6 +39,10 @@ def check_archive(path, project):
         if entries[f"{prefix}/Cargo.lock"] != (ROOT / "Cargo.lock").read_bytes():
             raise ValueError("sdist lockfile differs from the checkout")
 
+    for name in entries:
+        if any(part.startswith("._") or part in (".DS_Store", "__MACOSX") for part in Path(name).parts):
+            raise ValueError(f"unexpected filesystem metadata in {name}")
+
     meta = BytesParser().parsebytes(entries[metadata])
     if (meta["Name"], meta["Version"], meta["License-Expression"]) != (project["name"], version, "MIT"):
         raise ValueError(f"wrong name, version or license in {metadata}")

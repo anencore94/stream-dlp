@@ -1,10 +1,11 @@
+import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 const browser=await chromium.launch({channel:'chrome'});
 try {
-  for(const width of [390,1280]){
+  for(const width of [320,390,1280]){
     const page=await browser.newPage({viewport:{width,height:960},offline:true});
     const issues=[];
     page.on('pageerror',e=>issues.push(e.message));
@@ -14,6 +15,52 @@ try {
     assert.equal(await page.textContent('#out'),'job=72  customer=  status=ready');
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.screenshot({path:'dist/lab/preview-'+width+'.png',fullPage:true});
+    const checkPython = async expected => {
+      const code = await page.inputValue('#code');
+      assert(code.includes('policy = Scanner('));
+      if (process.env.LAB_PYTHON) {
+        const actual = execFileSync(process.env.LAB_PYTHON, ['-I','-c',code], {encoding:'utf8'});
+        assert.equal(actual, expected);
+      }
+    };
+    await checkPython('job=72  customer=  status=ready');
+    await page.press('#step','Home');
+    assert.equal(await page.textContent('#read'),'0');
+    await page.press('#step','ArrowRight');
+    assert.equal(await page.textContent('#read'),'8');
+    await page.press('#next','Enter');
+    assert.equal(await page.textContent('#read'),'16');
+    await page.press('#prev','Space');
+    assert.equal(await page.textContent('#read'),'8');
+    await page.press('#play','Enter');
+    assert.equal(await page.textContent('#play'),'Pause');
+    await page.press('#play','Enter');
+    assert.equal(await page.textContent('#play'),'Resume');
+    await page.press('#step','End');
+    assert.match(await page.textContent('#status'),/31 sent/);
+    await page.getByRole('button',{name:'Model reply'}).click();
+    assert.equal(await page.textContent('#out'),'Your case  is open.');
+    await checkPython('Your case  is open.');
+    await page.fill('#field','가 "REF-1234"\n🙂');
+    await checkPython('가 ""\n🙂');
+    await page.getByRole('button',{name:'Block request'}).click();
+    assert.equal(await page.textContent('#stage'),'Blocked');
+    assert.equal(await page.textContent('#sent'),'0');
+    await checkPython('Blocked 0 bytes sent\n');
+    await page.fill('#field','DEMO-12345X');
+    await checkPython('Allowed 11 bytes sent\n');
+    await page.fill('#field','🙂'.repeat(1025));
+    assert.equal(await page.getAttribute('#field','aria-invalid'),'true');
+    assert.equal(await page.inputValue('#code'),'');
+    assert(await page.isDisabled('#copy'));
+    await page.getByRole('button',{name:'Log line'}).click();
+    assert(await page.isEnabled('#copy'));
+    await page.evaluate(()=>{
+      Object.defineProperty(navigator,'clipboard',{value:undefined});
+    });
+    await page.click('#copy');
+    assert.match(await page.textContent('#feedback'),/Code selected/);
+    assert(await page.locator('#code').evaluate(e=>e.selectionEnd-e.selectionStart===e.value.length));
     for(const n of ['1','4','8','16','32','256']){
       await page.selectOption('#size',n);
       assert.equal(await page.textContent('#out'),'job=72  customer=  status=ready');

@@ -234,6 +234,16 @@ impl Columns {
         }))
     }
 
+    #[cfg(all(
+        target_arch = "aarch64",
+        target_feature = "neon",
+        target_endian = "little"
+    ))]
+    #[inline(always)]
+    pub(super) fn possible_head(&self, byte: u8) -> bool {
+        self.codes[0][byte as usize] != u32::MAX
+    }
+
     #[inline(always)]
     pub(super) fn accepts(&self, data: &[u8], start: usize) -> bool {
         let end = start + self.codes.len();

@@ -96,6 +96,12 @@ pub struct Policy {
     overlap: usize,
     probe: Option<redact::Probe>,
     long_probe: Option<redact::Probe>,
+    #[cfg(all(
+        target_arch = "aarch64",
+        target_feature = "neon",
+        target_endian = "little"
+    ))]
+    block: Option<(usize, [u8; 16])>,
     fixed: Option<Box<redact::Fixed>>,
     columns: Option<Box<redact::Columns>>,
 }
@@ -267,6 +273,12 @@ impl Policy {
             probe = Some(plan.probe);
         }
         let long_probe = columns.as_ref().and_then(|c| c.single).or(probe);
+        #[cfg(all(
+            target_arch = "aarch64",
+            target_feature = "neon",
+            target_endian = "little"
+        ))]
+        let block = probe.and_then(|p| p.block());
         let checked = (mask != 0).then(|| {
             Box::new(checksum::Checked {
                 rules: rules.clone(),
@@ -282,6 +294,12 @@ impl Policy {
                     overlap,
                     probe,
                     long_probe,
+                    #[cfg(all(
+                        target_arch = "aarch64",
+                        target_feature = "neon",
+                        target_endian = "little"
+                    ))]
+                    block,
                     fixed,
                     columns,
                 });
@@ -326,6 +344,12 @@ impl Policy {
             overlap,
             probe,
             long_probe,
+            #[cfg(all(
+                target_arch = "aarch64",
+                target_feature = "neon",
+                target_endian = "little"
+            ))]
+            block,
             fixed,
             columns,
         })

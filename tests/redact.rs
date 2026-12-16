@@ -861,3 +861,120 @@ fn mixed_prefix_tables_preserve_all_128_routes_and_near_misses() {
         );
     }
 }
+
+#[test]
+fn thirty_two_byte_reads_settle_every_lane_and_restore_the_tail() {
+    for (patterns, token) in [
+        (vec![r"\bA-[0-9]{3}\b"], "a-012"),
+        (vec![r"\bID123-[0-9]{2,8}\b"], "ID123-01234567"),
+        (vec![r"\b(?:AB|XY)012[-_][a-f0-9]{5}\b"], "xY012_f0e1a"),
+        (
+            vec![
+                r"\bA-[0-9]{2}\b",
+                r"\bB:[0-9]{2}\b",
+                r"\bC/[0-9]{2}\b",
+                r"\bD#[0-9]{2}\b",
+            ],
+            "d#99",
+        ),
+        (
+            vec![r"\bA-[0-9]{2}\b", r"\bB=[0-9]{2}\b", r"\bC/[0-9]{2}\b"],
+            "b=13",
+        ),
+        (vec![r"XX@XX"], "xx@xx@xx"),
+        (vec!["ABCDE12#"], "abcde12#"),
+        (
+            vec![r"aa-[a-z]{40}"],
+            "aa-abcdefghijklmnopqrstuvwxyzabcdefghijklmn",
+        ),
+    ] {
+        let policy = Policy::compile(&patterns, &[]).unwrap();
+        for lane in 0..32 {
+            let mut data = vec![b' '; 384];
+            let at = 64 + lane;
+            data[at - 1] = 0xff;
+            data[at..at + token.len()].copy_from_slice(token.as_bytes());
+            data[155..165].copy_from_slice(b"#/:---/-:#");
+            data[187..187 + token.len()].copy_from_slice(token.as_bytes());
+            data[285..285 + token.len()].copy_from_slice(token.as_bytes());
+            data.extend_from_slice(&token.as_bytes()[..token.len() - 1]);
+            let expected = oracle(&patterns, &data);
+            for step in [0, 1, 8, 31, 32, 33, 64, 129] {
+                let mut r = policy.redactor();
+                let mut out = vec![];
+                let mut rest = data.as_slice();
+                for len in [32, 32, 32, step, 32, 32, 32, 32, 32, 32] {
+                    let (part, after) = rest.split_at(len.min(rest.len()));
+                    rest = after;
+                    r.push(part, &mut out).unwrap();
+                    assert!(expected.starts_with(&out), "{patterns:?} {lane} {step}");
+                    assert!(r.retained_bytes() <= token.len() + 1);
+                }
+                for part in rest.chunks(32) {
+                    r.push(part, &mut out).unwrap();
+                }
+                r.finish(&mut out).unwrap();
+                assert_eq!(out, expected, "{patterns:?} {lane} {step}");
+            }
+        }
+    }
+}
+
+#[test]
+fn deferred_literals_keep_original_bytes_on_match_miss_and_eof() {
+    for width in 1..=8 {
+        let key = format!("@{}", "q".repeat(width - 1));
+        let rules = [key.as_str()];
+        let policy = Policy::compile(&rules, &[]).unwrap();
+        for offset in 0..32 {
+            for last in [b'Q', 0xff, b'@'] {
+                let mut field: Vec<_> = (0..128u8).map(|i| i.wrapping_add(101)).collect();
+                let at = 32 + offset;
+                field[at..at + width].copy_from_slice(key.as_bytes());
+                if width > 1 {
+                    field[at + width - 1] = last;
+                }
+                let expected = oracle(&rules, &field);
+                for next in [1, 31, 32, 33, 64] {
+                    let mut r = policy.redactor();
+                    let mut out = vec![];
+                    for part in [
+                        &field[..32],
+                        &field[32..64],
+                        &field[64..64 + next],
+                        &field[64 + next..],
+                    ] {
+                        r.push(part, &mut out).unwrap();
+                        assert!(r.retained_bytes() <= width + 1);
+                        assert!(expected.starts_with(&out));
+                    }
+                    r.finish(&mut out).unwrap();
+                    assert_eq!(out, expected);
+                }
+                assert_eq!(
+                    run(&policy, &[&field[..32], &field[32..64]]),
+                    oracle(&rules, &field[..64])
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn short_window_releases_clean_bytes_and_fails_closed_on_write_error() {
+    let policy = Policy::compile(&[r"\bID123-[0-9]{6}\b"], &[]).unwrap();
+    let mut storage = [0u8; 65];
+    let mut sink = &mut storage[..];
+    let mut stream = policy.redactor();
+    stream.push(&[b'x'; 32], &mut sink).unwrap();
+    assert_eq!(sink.len(), 38);
+    stream.push(&[b'y'; 32], &mut sink).unwrap();
+    assert_eq!(sink.len(), 6);
+    assert_eq!(stream.retained_bytes(), 6);
+    assert!(stream.push(&[b'z'; 32], &mut sink).is_err());
+    assert!(stream.push(&[b'q'; 32], &mut sink).is_err());
+    assert!(stream.finish(&mut sink).is_err());
+    assert_eq!(&storage[..32], &[b'x'; 32]);
+    assert_eq!(&storage[32..64], &[b'y'; 32]);
+    assert_eq!(storage[64], b'z');
+}

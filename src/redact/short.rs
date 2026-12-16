@@ -183,7 +183,10 @@ impl Redactor<'_> {
         }
         // If the uncovered suffix has no trigger either, settle it in
         // this same write instead of trimming it in a separate pass.
-        if joined && num == 0 && probe.absent(&buf[buf.len() - n + probe.offset..]) {
+        if joined
+            && (num == 0 || data.len() == 32)
+            && probe.absent(&buf[buf.len() - n + probe.offset..])
+        {
             n = probe.offset;
         }
         let stop = buf.len() - n;

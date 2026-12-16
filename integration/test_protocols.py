@@ -71,6 +71,26 @@ class ProtocolTests(unittest.TestCase):
             result[key] = [{"type": kind, "text": "DEMO-123456"}, {"type": kind, "text": "x"}]
             self.assertTrue(inspect_request(self.policy, protocol, body))
 
+    def test_adjacent_results_are_opt_in_and_request_local(self):
+        policy = AgentPolicy(self.policy.scanner, join_tool_results=True)
+        for protocol, body, items, key in (
+            ("responses", (r := responses()), r["input"], "output"),
+            ("anthropic", (a := anthropic()), a["messages"][-1]["content"], "content"),
+        ):
+            items[-1][key] = "DEMO-"
+            self.assertFalse(inspect_request(policy, protocol, body))
+            items.append(copy.deepcopy(items[-1]))
+            items[-1][key] = "123456"
+            self.assertFalse(inspect_request(self.policy, protocol, body))
+            self.assertTrue(inspect_request(policy, protocol, body))
+            items[-1][key] = "12345"
+            self.assertFalse(inspect_request(policy, protocol, body))
+        first = {"role": "tool", "tool_call_id": "one", "content": "DEMO-"}
+        last = {"role": "tool", "tool_call_id": "two", "content": "123456"}
+        self.assertTrue(policy.inspect({"messages": [first, last]}))
+        self.assertFalse(policy.inspect({"messages": [first, {"role": "user", "content": ""}, last]}))
+        self.assertFalse(policy.inspect({"messages": [last]}))
+
     def test_text_only_requests_and_code_index(self):
         source = b"return unit_price * count - private_discount"
         index = CodeIndex([source], width=len(source.replace(b" ", b"")))

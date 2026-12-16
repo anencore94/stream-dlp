@@ -166,6 +166,15 @@ def inspect_request(policy: AgentPolicy, protocol: str, data: dict) -> bool:
     limit = data.get("max_output_tokens", 1) if responses else data.get("max_tokens")
     if type(limit) is not int or limit < 1:
         raise ValueError("expected a positive token limit")
-    return policy._matches(_tools(data, responses)) or policy._matches(
-        _responses(data) if responses else _anthropic(data)
-    )
+    if policy._matches(_tools(data, responses)) or policy._matches(
+            _responses(data) if responses else _anthropic(data)):
+        return True
+    if not policy.join_tool_results:
+        return False
+    if responses:
+        items = data["input"]
+        return isinstance(items, list) and policy._adjacent_results(
+            item["output"] if item.get("type") == "function_call_output" else None for item in items)
+    return any(policy._adjacent_results(
+        item["content"] if item.get("type") == "tool_result" else None for item in message["content"])
+        for message in data["messages"] if isinstance(message["content"], list))

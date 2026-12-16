@@ -197,13 +197,16 @@ class AgentPolicy:
     """Check outbound agent fields locally. True blocks, False allows, ValueError rejects unsupported input."""
 
     def __init__(self, scanner, *, code_index=None, normalize=False, cross_turn=False,
-                 rename_index=None, signal_policy=None):
+                 rename_index=None, signal_policy=None, join_tool_results=False):
         if type(normalize) is not bool:
             raise ValueError("normalize must be a boolean")
         if type(cross_turn) is not bool:
             raise ValueError("cross_turn must be a boolean")
         if signal_policy is not None and (not cross_turn or not isinstance(signal_policy, SignalPolicy)):
             raise ValueError("a transcript signal policy requires cross_turn=True")
+        if type(join_tool_results) is not bool:
+            raise ValueError("join_tool_results must be a boolean")
+        self.join_tool_results = join_tool_results
         self.signal_policy = signal_policy
         self.rename_index = rename_index
         self.cross_turn = cross_turn
@@ -229,6 +232,20 @@ class AgentPolicy:
                 return True
         return False
 
+    def _adjacent_results(self, values):
+        """Only called after validating every individual field in this request."""
+        parts = []
+        for value in values:
+            if value is None:
+                if len(parts) > 1 and self.inspect_tool_result("".join(parts)):
+                    return True
+                parts.clear()
+            elif isinstance(value, str):
+                parts.append(value)
+            else:
+                parts.append("".join(item["text"] for item in value))
+        return len(parts) > 1 and self.inspect_tool_result("".join(parts))
+
     def inspect_tool_call(self, name: str, arguments: str) -> bool:
         """Inspect the function name and raw and decoded JSON arguments before dispatch."""
         return self._matches(_call_fields(name, arguments))
@@ -247,6 +264,9 @@ class AgentPolicy:
         if self._matches(_tool_fields(data)):
             return True
         if any(self._matches(_message_fields(message)) for message in messages):
+            return True
+        if self.join_tool_results and self._adjacent_results(
+                m["content"] if m["role"] == "tool" else None for m in messages):
             return True
         if not self.cross_turn:
             return False

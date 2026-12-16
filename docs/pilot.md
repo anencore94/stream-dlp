@@ -67,3 +67,7 @@ sh examples/playground/check-kit.sh
 ```
 
 The [test](../examples/playground/check-kit.sh) builds a ZIP under `dist`, verifies its checksums, installs from the extracted wheel with the package index disabled, and checks the demo, restored rule and missing rule. The kit is a local candidate. No step publishes it.
+
+## Outputs from adjacent tools
+
+When your host concatenates tool text without separators, enable `dlp_join_tool_results: true` in the agent policy or construct `AgentPolicy(scanner, join_tool_results=True)`. Each result is checked independently first. This adds one combined inspection for each consecutive run of Chat tool messages, Responses function outputs or Anthropic tool results within one message. Intervening content breaks a run. Nothing persists between requests. Leave the option off for independent results. For ordered fragments across requests use a host-owned SessionGuard with authenticated tenant and session keys. This option applies to the strict agent adapters, not the LiteLLM unified extractor.

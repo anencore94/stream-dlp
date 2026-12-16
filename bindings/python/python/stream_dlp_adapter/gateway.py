@@ -134,7 +134,7 @@ def _valid_token(value):
 
 def create_gateway(policy, *, gateway, base_url, model, token, client_token,
                    max_body_bytes=4 * 1024 * 1024, max_in_flight=8, upload_timeout=30.0,
-                   max_streams=None, stream_timeout=None, protocol="chat", rewrite=None, allow_if=None, native_hook=None, hook_timeout=5.0,
+                   max_streams=None, stream_timeout=120.0, protocol="chat", rewrite=None, allow_if=None, native_hook=None, hook_timeout=5.0,
                    inspect_output=False, max_response_bytes=4 * 1024 * 1024, response_timeout=120.0,
                    quality_patterns=(), fallback_base_url=None, fallback_token=None, cooldown_seconds=30.0):
     """Build an ASGI service for one protocol and model with fixed upstream credentials.
@@ -222,8 +222,7 @@ def create_gateway(policy, *, gateway, base_url, model, token, client_token,
                 raise _Rejected("Gateway rejected the request", status)
             if (media not in ("application/json", "text/event-stream")
                     or response.headers.get("content-encoding", "identity").lower() != "identity"
-                    or ((inspect_output or max_streams is not None or stream_timeout is not None)
-                        and streaming != (media == "text/event-stream"))):
+                    or streaming != (media == "text/event-stream")):
                 raise _Rejected("Unsupported gateway response", 502)
             if inspect_output:
                 return await inspect_completion(response, policy=policy, model=model, streaming=streaming,
@@ -239,12 +238,13 @@ def create_gateway(policy, *, gateway, base_url, model, token, client_token,
         await send({"type": "http.response.start", "status": 200,
                     "headers": [(b"content-type", media.encode()), (b"cache-control", b"no-store")]})
 
-    if max_streams is not None and (type(max_streams) is not int or not 1 <= max_streams <= max_in_flight):
+    if max_streams is None:
+        max_streams = max(1, max_in_flight - 1)
+    if type(max_streams) is not int or not 1 <= max_streams <= max_in_flight:
         raise ValueError("max_streams must be between 1 and max_in_flight")
-    if stream_timeout is not None and (type(stream_timeout) not in (int, float)
-                                       or not math.isfinite(stream_timeout) or stream_timeout <= 0):
+    if type(stream_timeout) not in (int, float) or not math.isfinite(stream_timeout) or stream_timeout <= 0:
         raise ValueError("stream_timeout must be positive and finite")
-    streams = BoundedSemaphore(max_streams or max_in_flight)
+    streams = BoundedSemaphore(max_streams)
 
     async def forward(body, send):
         body, streaming = await _verified(body, guard, max_body_bytes, rewrite, allow_if, native_hook, hook_timeout)
@@ -253,8 +253,6 @@ def create_gateway(policy, *, gateway, base_url, model, token, client_token,
         if not streams.acquire(blocking=False):
             raise _Rejected("Stream capacity reached", 429)
         try:
-            if stream_timeout is None:
-                return await dispatch(body, send, streaming)
             started = False
 
             async def tracked(event):
@@ -364,8 +362,8 @@ def main():
     parser.add_argument("--port", default=8787, type=int)
     parser.add_argument("--max-body-bytes", default=4 * 1024 * 1024, type=int)
     parser.add_argument("--upload-timeout", type=float, default=30.0, help="Upload deadline in seconds")
-    parser.add_argument("--max-streams", type=int, help="Limit concurrent streaming requests within max-in-flight")
-    parser.add_argument("--stream-timeout", type=float, help="Absolute upstream stream deadline in seconds")
+    parser.add_argument("--max-streams", type=int, help="Max concurrent streams (default max-in-flight minus one, minimum one)")
+    parser.add_argument("--stream-timeout", type=float, default=120.0, help="Absolute stream deadline in seconds (default 120)")
     parser.add_argument("--max-in-flight", default=8, type=int)
     parser.add_argument("--inspect-output", action="store_true", help="Hold Chat text until inspected")
     parser.add_argument("--max-response-bytes", type=int, default=4 * 1024 * 1024)

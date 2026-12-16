@@ -31,6 +31,9 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
 
         async def target(request):
             seen.append(request)
+            if not json.loads(request.content).get("stream"):
+                return httpx.Response(200, headers={"content-type": "application/json"},
+                                      stream=httpx.ByteStream(b"{}"))
             return httpx.Response(200, headers={"content-type": "text/event-stream"},
                                   stream=httpx.ByteStream(b"data: stream\n\n"))
 
@@ -64,7 +67,8 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
         status = sent[0]["status"]
         if status == 200:
             self.assertEqual(len(seen), 1)
-            self.assertEqual(sent[1]["body"], b"data: stream\n\n")
+            expected = b"data: stream\n\n" if json.loads(seen[0].content).get("stream") else b"{}"
+            self.assertEqual(sent[1]["body"], expected)
         else:
             self.assertEqual(seen, [])
             self.assertNotIn("DEMO-", repr(sent))

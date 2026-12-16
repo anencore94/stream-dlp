@@ -87,8 +87,10 @@ For a long log containing frequent punctuation, the first candidate can indicate
 
 The packed-key test exercises 16, 64 and 128 rules on both sides of the short read cutoff and compares the output with independent searches over the original field.
 
+The column verifier checks widths from 8 through 16 in fixed groups. It can read the same position twice because combining its code with itself leaves the result unchanged. The `column_windows_validate_every_position_and_alternative` test corrupts each byte in turn and checks that mixing two alternatives cannot produce a match. It also covers shorter widths and reads from 8 to 1,024 bytes.
+
 ## Reproduce
 
-`cargo test --locked --release -p stream-dlp --lib --test redact` passed 4 unit and 31 integration tests on Rust 1.85.0 and 1.100.0. They cover split points, greedy expressions, binary data, overlapping matches, errors and independent whole-field comparisons.
+`cargo test --locked --release -p stream-dlp --lib --test redact` passed 4 unit and 32 integration tests on Rust 1.85.0 and 1.100.0. They cover split points, greedy expressions, binary data, overlapping matches, errors and independent whole-field comparisons.
 
 See the [415-case comparison and profiles](../benchmarks/results/redact-small/README.md) for the effect of short reads, repeated delimiters and chunk size. Run `cargo run --release --locked --manifest-path benchmarks/redact/Cargo.toml --features pcre2 -- --full` to compare equivalent output on literals, fixed and variable IDs and mixed regexes. See the [256-byte results and reproduction steps](../benchmarks/results/redact-256/README.md), the [previous comparison](../benchmarks/results/redact-followup/README.md) and the [original baseline](../benchmarks/results/stream-redaction/README.md) for engine versions, per-workload results and the distinction between push latency and throughput.

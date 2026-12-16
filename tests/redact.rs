@@ -978,3 +978,33 @@ fn short_window_releases_clean_bytes_and_fails_closed_on_write_error() {
     assert_eq!(&storage[32..64], &[b'y'; 32]);
     assert_eq!(storage[64], b'z');
 }
+
+#[test]
+fn column_windows_validate_every_position_and_alternative() {
+    for width in 4..=16 {
+        let pattern = format!(r"(?:AB|CD)[-_][0-9a-f]{{{}}}", width - 3);
+        let rules = [pattern.as_str()];
+        let policy = Policy::compile(&rules, &[]).unwrap();
+        let token = format!("CD_{}", "f".repeat(width - 3));
+        let mut data = vec![b' '; 29];
+        for pos in 0..width {
+            let mut bad = token.as_bytes().to_vec();
+            bad[pos] = b'!';
+            data.extend_from_slice(&bad);
+            data.extend_from_slice(b" AD_");
+            data.extend_from_slice(&token.as_bytes()[3..]);
+            data.push(b' ');
+            data.extend_from_slice(token.as_bytes());
+            data.resize(data.len() + 33, b' ');
+        }
+        let expected = oracle(&rules, &data);
+        assert_eq!(expected.len(), data.len() - width * width);
+        for size in [8, 32, 64, 256, 1024] {
+            assert_eq!(
+                run(&policy, &data.chunks(size).collect::<Vec<_>>()),
+                expected,
+                "{width} at {size}"
+            );
+        }
+    }
+}

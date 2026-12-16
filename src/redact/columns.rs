@@ -254,16 +254,39 @@ impl Columns {
         }
         let span = &data[start..end];
         let mut key = 0;
-        let mut cols = self.codes.chunks_exact(4);
-        let mut bytes = span.chunks_exact(4);
-        for (codes, chunk) in cols.by_ref().zip(bytes.by_ref()) {
-            key |= codes[0][chunk[0] as usize]
-                | codes[1][chunk[1] as usize]
-                | codes[2][chunk[2] as usize]
-                | codes[3][chunk[3] as usize];
-        }
-        for (table, &b) in cols.remainder().iter().zip(bytes.remainder()) {
-            key |= table[b as usize];
+        // Fixed groups avoid a byte-at-a-time tail. The last four
+        // may overlap a previous group. OR-ing the same column code
+        // twice leaves both the key and the invalid marker unchanged.
+        if (8..=16).contains(&span.len()) {
+            let tables = self.codes.first_chunk::<8>().unwrap();
+            let bytes = span.first_chunk::<8>().unwrap();
+            for i in 0..8 {
+                key |= tables[i][bytes[i] as usize];
+            }
+            if span.len() > 12 {
+                let tables = self.codes[8..].first_chunk::<4>().unwrap();
+                let bytes = span[8..].first_chunk::<4>().unwrap();
+                for i in 0..4 {
+                    key |= tables[i][bytes[i] as usize];
+                }
+            }
+            let tables = self.codes.last_chunk::<4>().unwrap();
+            let bytes = span.last_chunk::<4>().unwrap();
+            for i in 0..4 {
+                key |= tables[i][bytes[i] as usize];
+            }
+        } else {
+            let mut cols = self.codes.chunks_exact(4);
+            let mut bytes = span.chunks_exact(4);
+            for (codes, chunk) in cols.by_ref().zip(bytes.by_ref()) {
+                key |= codes[0][chunk[0] as usize]
+                    | codes[1][chunk[1] as usize]
+                    | codes[2][chunk[2] as usize]
+                    | codes[3][chunk[3] as usize];
+            }
+            for (table, &b) in cols.remainder().iter().zip(bytes.remainder()) {
+                key |= table[b as usize];
+            }
         }
         key != u32::MAX && self.valid[key as usize / 64] & (1 << (key % 64)) != 0
     }

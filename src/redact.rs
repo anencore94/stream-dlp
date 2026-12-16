@@ -412,7 +412,12 @@ impl Redactor<'_> {
                 if (data.len() % 64 == 0 || (16..=32).contains(&data.len()))
                     && (pending == n || pending == self.policy.overlap)
                     && (self.policy.fixed.is_some() || self.policy.columns.is_some())
-                    && self.short(probe, data, out)?
+                    // Give the inlined scanner a constant copy length for 256-byte reads.
+                    && if data.len()==256 {
+                        self.short(probe, &data[..256],out)?
+                    } else {
+                        self.short(probe, data, out)?
+                    }
                 {
                     self.failed = false;
                     return Ok(());

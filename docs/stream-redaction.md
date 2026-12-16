@@ -124,3 +124,7 @@ printf 'abc abc' | stream-dlp redact --pattern abc --count
 ```
 
 Stdout contains a single space. Stderr reports two groups in JSON after successful completion. For a nonblocking writer, pass a staging Vec to push and finish. Track the offset accepted by the sink and retry only the unsent bytes after readiness. Drain before reading another bounded chunk. Passing a failing writer directly makes the stream terminal, including WouldBlock. Replaying input after a partial write can duplicate output.
+
+## Nonblocking sinks
+
+`PendingOutput` tracks accepted bytes for a single field. Stage one bounded input chunk with `pending.stage(|buf| field.push(chunk, buf))?`. Call `pending.drain_to(&mut socket)`. On WouldBlock, wait for writable readiness and retry only drain_to. A busy stage returns WouldBlock without calling the closure. Stage `field.finish(buf)` once after the last successful drain and drain the tail too. Flush the socket separately. Other errors end the field. This adapter stores the output of one operation, so size chunks for possible marker expansion. The [1,000-field test](../tests/redact.rs) varies partial writes, interruptions and WouldBlock.

@@ -1120,3 +1120,49 @@ fn backpressure_retries_only_pending_output() {
     );
     assert!(field.finish(&mut Vec::new()).is_err());
 }
+
+#[test]
+fn resume_a_thousand_fields_without_replaying_input() {
+    struct Sink(u64, Vec<u8>);
+    impl Write for Sink {
+        fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1);
+            match self.0 % 5 {
+                0 => Err(io::ErrorKind::WouldBlock.into()),
+                1 => Err(io::ErrorKind::Interrupted.into()),
+                _ => {
+                    let n = (1 + (self.0 % 4) as usize).min(data.len());
+                    self.1.extend_from_slice(&data[..n]);
+                    Ok(n)
+                }
+            }
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let policy = Policy::compile(&["DEMO-[0-9]{6}"], &[]).unwrap();
+    for seed in 0..1000 {
+        let mut field = policy.redactor();
+        let mut pending = stream_dlp::PendingOutput::default();
+        let mut sink = Sink(seed, Vec::new());
+        let mut drain = |p: &mut stream_dlp::PendingOutput| {
+            while let Err(e) = p.drain_to(&mut sink) {
+                assert_eq!(e.kind(), io::ErrorKind::WouldBlock);
+                assert!(p.remaining() > 0);
+                assert_eq!(
+                    p.stage::<()>(|_| panic!("busy")).unwrap_err().kind(),
+                    io::ErrorKind::WouldBlock
+                );
+            }
+        };
+        for chunk in b"start DEMO-123456 end suffix".chunks(1 + seed as usize % 16) {
+            pending.stage(|buf| field.push(chunk, buf)).unwrap();
+            drain(&mut pending);
+        }
+        pending.stage(|buf| field.finish(buf)).unwrap();
+        drain(&mut pending);
+        assert_eq!(sink.1, b"start  end suffix");
+        assert_eq!(pending.remaining(), 0);
+    }
+}

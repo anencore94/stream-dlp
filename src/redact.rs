@@ -713,3 +713,53 @@ impl Replacer {
         Ok(())
     }
 }
+
+/// Stage output from one push or finish and resume partial nonblocking writes.
+/// Use one instance per field and bound the input chunk size. Drain before the
+/// next stage. After a failed stage abandon the field.
+#[derive(Default)]
+pub struct PendingOutput {
+    bytes: Vec<u8>,
+    sent: usize,
+}
+
+impl PendingOutput {
+    /// Accept input exactly once. A busy buffer rejects the operation without calling it.
+    pub fn stage<T>(
+        &mut self,
+        operation: impl FnOnce(&mut Vec<u8>) -> io::Result<T>,
+    ) -> io::Result<T> {
+        if self.remaining() != 0 {
+            return Err(io::ErrorKind::WouldBlock.into());
+        }
+        self.sent = 0;
+        self.bytes.clear();
+        let result = operation(&mut self.bytes);
+        if result.is_err() {
+            self.bytes.clear();
+        }
+        result
+    }
+
+    /// Bytes the writer has not yet accepted.
+    pub fn remaining(&self) -> usize {
+        self.bytes.len() - self.sent
+    }
+
+    /// On WouldBlock, wait for readiness and call this again with the same writer.
+    /// A successful drain does not flush the underlying writer.
+    pub fn drain_to(&mut self, writer: &mut (impl Write + ?Sized)) -> io::Result<()> {
+        while self.remaining() != 0 {
+            match writer.write(&self.bytes[self.sent..]) {
+                Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+                Ok(n) if n <= self.remaining() => self.sent += n,
+                Ok(_) => return Err(io::ErrorKind::InvalidData.into()),
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(e),
+            }
+        }
+        self.bytes.clear();
+        self.sent = 0;
+        Ok(())
+    }
+}

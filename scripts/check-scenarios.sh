@@ -19,7 +19,7 @@ python="$stage/venv/bin/python"
 cd "$stage"
 PIP_CONFIG_FILE=/dev/null "$python" -I -m pip --isolated --require-virtualenv install \
     --config-settings=maturin.build-args=--locked \
-    "$root/examples/private-policy" "$root/bindings/python[litellm,substrate,gateway]" 'litellm[proxy]==1.113.0'
+    "$root/examples/private-policy" "$root/bindings/python[litellm,substrate,gateway,signed-approval]" 'litellm[proxy]==1.113.0'
 STREAM_DLP_TEST_NATIVE_HOOK=1 "$root/scripts/check-installed-scenarios.sh" "$python"
 "$python" -E -s "$root/integration/optional/test_native_hook.py" -v
 "$python" -I "$root/integration/optional/test_substrate.py" -v

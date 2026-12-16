@@ -3,7 +3,6 @@
 from email.parser import BytesParser
 from hashlib import sha256
 from pathlib import Path
-import platform
 import sys
 from tarfile import open as open_tar
 import tomllib
@@ -18,13 +17,18 @@ def check_archive(path, project):
     version = project["version"]
     prefix = f"stream_dlp-{version}"
     if path.suffix == ".whl":
-        platforms = {"Darwin": "macosx_11_0_arm64", "Linux": "manylinux2014_x86_64.manylinux_2_17_x86_64"}
-        expected = f"{prefix}-cp310-abi3-{platforms[platform.system()]}.whl"
-        if path.name != expected:
-            raise ValueError(f"expected {expected}, found {path.name}")
+        platforms = ["macosx_11_0_arm64"] + [
+            f"manylinux2014_{arch}.manylinux_2_17_{arch}" for arch in ("x86_64", "aarch64")
+        ]
+        expected = {f"{prefix}-cp310-abi3-{tags}.whl": tags for tags in platforms}
+        if path.name not in expected:
+            raise ValueError(f"unexpected wheel {path.name}")
         with ZipFile(path) as wheel:
             entries = {name: wheel.read(name) for name in wheel.namelist()}
         base = f"{prefix}.dist-info/"
+        tags = BytesParser().parsebytes(entries[base + "WHEEL"]).get_all("Tag", [])
+        if sorted(tags) != sorted("cp310-abi3-" + t for t in expected[path.name].split(".")):
+            raise ValueError(f"wrong wheel tags in {path.name}")
         metadata, licenses, sources = base + "METADATA", base + "licenses/", ""
     else:
         if path.name != f"{prefix}.tar.gz":

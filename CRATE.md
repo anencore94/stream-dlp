@@ -1,9 +1,9 @@
 # StreamRedact
 
-Remove sensitive bytes from a stream even when a match spans multiple reads. Compile a policy once and create a redactor per logical field. The matcher retains a bounded suffix between chunks.
+Remove sensitive bytes from a stream even when a match spans multiple reads. Compile a policy once and create a redactor per logical field. The matcher retains a bounded suffix between chunks. Streaming deletion and replacement can release earlier bytes. For zero provider bytes on denial, buffer the entire request and scan before sending.
 
 ```sh
-cargo add streamredact@0.2.0
+cargo add streamredact@0.2.1
 ```
 
 ```rust
@@ -18,9 +18,8 @@ redact.finish(&mut out).unwrap();
 assert_eq!(out, b"ticket  closed");
 ```
 
-Call `finish` at the end of every field. Use `Policy::replacer_shared` for a visible marker. Patterns ignore ASCII case by default. Decode structured fields before inspection and re-encode them for transport.
+The second argument to `Policy::compile` is the list of proximity rules. Call `finish` at the end of every field. Use `Policy::replacer_shared` for a visible marker. Patterns ignore ASCII case by default. Decode structured fields before inspection and re-encode them for transport.
 
-Streaming can release safe bytes before the end of the field. To prevent any bytes reaching a destination when a request is denied, hold the entire request until the scan finishes.
 
 [API documentation](https://docs.rs/streamredact) · [Python and CLI](https://pypi.org/project/streamredact/) · MIT
 

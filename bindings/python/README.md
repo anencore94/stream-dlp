@@ -1,6 +1,24 @@
 # StreamRedact
 
-Remove matching bytes across chunk boundaries or replace each overlapping group with a marker. This guide covers version 0.2.0.
+**Redact sensitive bytes before they leave your stream.** A log reader gets `ticket DEMO-12` and then `3456 closed`. Neither chunk contains the full ID. StreamRedact remembers enough of the first read to produce `ticket [ID] closed`.
+
+- **Filter a stream** to delete matches or replace them with a marker. Earlier bytes can leave immediately and cannot be recalled.
+- **Block a request** when denial must mean zero provider bytes. Hold the entire request, scan it and only connect or send after an allow decision.
+
+```sh
+python -m pip install 'streamredact==0.2.1'
+```
+
+```python
+from streamredact import Redactor
+
+r = Redactor(patterns=[r"DEMO-[0-9]{6}\b"], replacement=b"[ID]")
+out = r.push(b"ticket DEMO-12") + r.push(b"3456 closed") + r.finish()
+assert out == b"ticket [ID] closed"
+print(out.decode())
+```
+
+Omit `replacement` to delete the ID. Keep every return value in order and call `finish()` once per field. The trailing `\b` prevents a partial match on `DEMO-1234567`.
 
 ```sh
 printf 'ticket DEMO-123456 closed' | streamredact redact --pattern 'DEMO-[0-9]{6}' --replacement '[ID]' --count
@@ -15,7 +33,7 @@ StreamRedact checks AI agent tool arguments and results locally before they leav
 For a local wheel, add `--no-index --find-links ./wheels` to the install command. From a source checkout, use `python -m pip install ./bindings/python` instead.
 
 ```sh
-python -m pip install 'streamredact==0.2.0'
+python -m pip install 'streamredact==0.2.1'
 streamredact evaluate --demo
 streamredact scan --preset secrets --preset pii-kr .   # rule, line, column; never the value
 streamredact presets --patterns                         # list the built-in rules
@@ -83,7 +101,7 @@ Use authenticated host IDs and ordered turns from zero. Refuse dispatch on excep
 Install the development wheel with the `gateway` extra. In an activated environment with the wheel in `./wheels`, run the following commands after setting `STREAMREDACT_CLIENT_TOKEN` and `STREAMREDACT_UPSTREAM_TOKEN` to different secrets. The latter is your Bifrost virtual key or LiteLLM proxy key.
 
 ```sh
-python -m pip install 'streamredact[gateway]==0.2.0'
+python -m pip install 'streamredact[gateway]==0.2.1'
 printf '%s\n' '{"dlp_patterns":["DEMO-[0-9]{6}"]}' > policy.json
 streamredact-gateway --gateway bifrost --base-url http://127.0.0.1:8080 --model openai/gpt-4o-mini --policy policy.json
 ```
@@ -107,7 +125,7 @@ The optional `[substrate]` extra installs the gRPC and Envoy protobuf dependenci
 Install in a Python virtual environment. Version 0.2.0 includes the agent and code APIs.
 
 ```sh
-python -m pip install 'streamredact==0.2.0'
+python -m pip install 'streamredact==0.2.1'
 ```
 
 ```python
@@ -195,7 +213,7 @@ A caller building its own gateway can open a `scanner.chat_stream()` session and
 Install the adapter extra in the proxy's Python environment. The development scenario suite uses LiteLLM 1.113.0.
 
 ```sh
-python -m pip install 'streamredact[litellm]==0.2.0'
+python -m pip install 'streamredact[litellm]==0.2.1'
 ```
 
 Save this as `litellm.yaml`.
@@ -274,14 +292,8 @@ The Rust regex engine defaults to ASCII case-insensitive matching. A pattern mus
 
 Run `printf 'a DEMO-123456!' | streamredact redact --pattern 'DEMO-[0-9]{6}'` to get `a !`. Repeat `--pattern`, add `--preset`, or use a JSON `--policy FILE` containing patterns, presets, proximity and Luhn settings. The CLI compiles before reading stdin and returns 2 for invalid policies. It treats the entire pipe as one binary field.
 
-```python
-from streamredact import Redactor
-r = Redactor(patterns=[r"DEMO-[0-9]{6}"])
-assert r.push(b"a DEM") + r.push(b"O-123456!") + r.finish() == b"a !"
-```
-
 For many fields, create a `Scanner(patterns, [])` once and call its `redactor()` for each field. Pass bytes, keep all returned bytes in order and finish exactly once. Deletion may join unrelated fragments and release earlier output. Parse structured data first. Use whole-request blocking when the provider must receive zero bytes on denial.
 
 ## Migrating from stream-dlp 0.2.0
 
-Install `streamredact==0.2.0` in a fresh environment. Switch Python imports from `stream_dlp` to `streamredact` and from `stream_dlp_adapter` to `streamredact_adapter`. Use the `streamredact`, `streamredact-gateway` and `streamredact-tool-hook` commands. Update LiteLLM class names from `StreamDlp` and `StreamDlpGuardrail` to `StreamRedact` and `StreamRedactGuardrail`. Change the default guardrail name to `streamredact` and the environment variable prefix to `STREAMREDACT_`. Keep existing `dlp_` policy keys. Recheck a permitted and a denied request before switching traffic.
+Install `streamredact==0.2.1` in a fresh environment. Switch Python imports from `stream_dlp` to `streamredact` and from `stream_dlp_adapter` to `streamredact_adapter`. Use the `streamredact`, `streamredact-gateway` and `streamredact-tool-hook` commands. Update LiteLLM class names from `StreamDlp` and `StreamDlpGuardrail` to `StreamRedact` and `StreamRedactGuardrail`. Change the default guardrail name to `streamredact` and the environment variable prefix to `STREAMREDACT_`. Keep existing `dlp_` policy keys. Recheck a permitted and a denied request before switching traffic.

@@ -2,6 +2,10 @@
 
 Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor release may change public APIs; each change is listed here. Python and Rust share a version from 0.2.0.
 
+## StreamRedact 0.2.1 — 2026-12-16
+
+Documentation release. The Python package opens with a split-read example. The human and coding agent guides distinguish streaming output from pre-dispatch blocking. No engine or API changes.
+
 ## StreamRedact 0.2.0 — 2026-12-16
 
 First release under the new name. See the [migration notes](README.md#migrating-from-stream-dlp-020). Entries below describe the original stream-dlp releases.

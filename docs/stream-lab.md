@@ -1,6 +1,6 @@
 # Replay a split match offline
 
-Open `stream-lab.html` in a browser with WebAssembly SIMD enabled. Everything needed to run the lab is in the file. Use synthetic input. There are no HTTP requests, model calls or API keys.
+[Download stream-lab.html](https://github.com/anencore94/streamredact/releases/download/v0.2.1/stream-lab.html) and open the saved file in a browser with WebAssembly SIMD enabled. Everything needed to run the lab is in the file. Use synthetic input. There are no HTTP requests, model calls or API keys.
 
 [![Byte lab displaying an ID removed across two reads](stream-lab.png)](stream-lab.png)
 

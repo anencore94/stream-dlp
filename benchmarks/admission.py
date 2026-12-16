@@ -14,8 +14,8 @@ from statistics import median
 from unittest.mock import patch
 
 import httpx
-from stream_dlp_adapter.gateway import create_gateway
-from stream_dlp_adapter.rules import load_agent_policy
+from streamredact_adapter.gateway import create_gateway
+from streamredact_adapter.rules import load_agent_policy
 
 POLICY = Path(__file__).resolve().parents[1] / "integration/gateway-policy.json"
 SCOPE = {"type": "http", "method": "POST", "path": "/v1/chat/completions",
@@ -99,7 +99,7 @@ async def main():
     count = parser.parse_args().requests
     if count < 1:
         parser.error("positive request count required")
-    report = {"stream_dlp": version("stream-dlp"), "python": platform.python_version(),
+    report = {"streamredact": version("streamredact"), "python": platform.python_version(),
               "platform": platform.platform(), "httpx": httpx.__version__, "samples": count,
               "policy_sha256": hashlib.sha256(POLICY.read_bytes()).hexdigest(), "cases": []}
     for size in (4096, 65536, 1048576, 2097152):

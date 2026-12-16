@@ -1842,7 +1842,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "stream-dlp"
+name = "streamredact"
 version = "0.2.0"
 dependencies = [
  "memchr",
@@ -1853,7 +1853,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "stream-dlp-comparison"
+name = "streamredact-comparison"
 version = "0.1.0"
 dependencies = [
  "nix",
@@ -1861,7 +1861,7 @@ dependencies = [
  "regex",
  "serde_json",
  "siphon-core",
- "stream-dlp",
+ "streamredact",
 ]
 
 [[package]]

@@ -14,7 +14,7 @@ import sys
 import time
 import zipfile
 
-from stream_dlp_native import Scanner, stream_dlp_native
+from streamredact_native import Scanner, streamredact_native
 
 PATTERNS = [r"\bDEMO-[0-9]{6}\b"]
 PROXIMITY = [("account", "transfer", 12)]
@@ -135,11 +135,11 @@ def benchmark_empty_push(scanner, rounds, target_ns):
 
 
 def measured_artifact(wheel):
-    extension = Path(stream_dlp_native.__file__).resolve()
+    extension = Path(streamredact_native.__file__).resolve()
     if not extension.is_relative_to(Path(sys.prefix).resolve()):
         raise RuntimeError("install the wheel in the active environment before benchmarking")
     binary = extension.read_bytes()
-    metadata = {"python_package_version": version("stream-dlp"),
+    metadata = {"python_package_version": version("streamredact"),
                 "extension_sha256": hashlib.sha256(binary).hexdigest()}
     if wheel is not None:
         with zipfile.ZipFile(wheel) as archive:

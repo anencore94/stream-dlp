@@ -10,7 +10,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 from litellm.exceptions import GuardrailRaisedException
-from stream_dlp_adapter.litellm import StreamDlp
+from streamredact_adapter.litellm import StreamRedact
 from routes import SEED, payload, timings
 
 
@@ -24,7 +24,7 @@ async def run(published, full):
     for rule_count in ((1, 64) if full else (1,)):
         # The matching rule is last. The added bounded regexes never match these fixtures.
         patterns = [rf"EXAMPLE{i:03}-[0-9]{{6}}" for i in range(rule_count-1)] + [r"\bDEMO-[0-9]{6}\b"]
-        hook = StreamDlp(guardrail_name="bench", dlp_patterns=patterns, dlp_proximity=[],
+        hook = StreamRedact(guardrail_name="bench", dlp_patterns=patterns, dlp_proximity=[],
                          **({} if published else {"dlp_agent_mode": True}))
         for size in ((1024, 65536, 1048576) if full else (1024,)):
             for field in ("text", "argument", "result"):
@@ -61,10 +61,10 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     published = args.package == "published"
-    if published != (version("stream-dlp") == "0.1.3"):
+    if published != (version("streamredact") == "0.1.3"):
         parser.error("installed package does not match selection")
     result = {"schema": 1, "package": args.package, "profile": args.profile,
-              "python": platform.python_version(), "litellm": version("litellm"), "stream_dlp": version("stream-dlp"),
+              "python": platform.python_version(), "litellm": version("litellm"), "streamredact": version("streamredact"),
               "seed": SEED, "rows": asyncio.run(run(published, args.profile == "full"))}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2) + "\n")

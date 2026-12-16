@@ -7,7 +7,7 @@
 //! matches across chunk boundaries and reports offsets within the field.
 //!
 //! ```
-//! use stream_dlp::{Hit, Policy};
+//! use streamredact::{Hit, Policy};
 //!
 //! let policy = Policy::compile(
 //!     &[r"\bDEMO-[0-9]{6}\b"],
@@ -17,7 +17,7 @@
 //! scan.push(b"demo-");
 //! scan.push(b"123456");
 //! assert_eq!(scan.finish(), Some(Hit { rule: 0, start: 0, end: 11 }));
-//! # Ok::<(), stream_dlp::PolicyError>(())
+//! # Ok::<(), streamredact::PolicyError>(())
 //! ```
 //!
 //! Supply decoded field bytes when the input is wrapped in a format such as
@@ -50,7 +50,7 @@ use unicode_normalization::UnicodeNormalization;
 /// of the original or use its byte offsets to edit the original text.
 ///
 /// ```
-/// assert_eq!(stream_dlp::normalize_for_match("송\u{200b}금 １２-３"), "송금123");
+/// assert_eq!(streamredact::normalize_for_match("송\u{200b}금 １２-３"), "송금123");
 /// ```
 pub fn normalize_for_match(text: &str) -> String {
     text.chars()

@@ -18,7 +18,7 @@ The checks reuse the [peer corpus](corpus.py) and [source fixtures](../code_exce
 
 A restricted layout allows the scanner to search for the delimiter, check the digit suffix and boundaries, then look up the case-folded name. This applies when multiple rules have the form `\bNAME-[0-9]{6}\b`, share the same delimiter, ASCII name width and digit count, and carry no checksum checks. The supported delimiters are `-`, `_`, `:`, `/` and `#`. Name and digit widths are each 1–64. Mixed layouts use the general matcher. [Differential tests](../../tests/precision.rs) cover boundaries, duplicates, case, chunk cuts and fallback.
 
-The table shows the native 32-rule arm with 64 KiB fields. Measurements are on macOS arm64 with eight logical CPUs, Rust 1.100.0 release, Stream DLP 0.2.0-dev.5, Python 3.12.11 and binding 0.2.0.dev7.
+The table shows the native 32-rule arm with 64 KiB fields. Measurements are on macOS arm64 with eight logical CPUs, Rust 1.100.0 release, StreamRedact 0.2.0-dev.5, Python 3.12.11 and binding 0.2.0.dev7.
 
 | Input | Workers | Matcher | p50 µs | p95 µs | Fields/s | CPU µs/field | Peak RSS MiB |
 | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run the official v2.9.0 HTTP transport, verified against its published SHA-256.
 set -eu
-python=${1:?Pass a Python interpreter with the local Stream DLP gateway extra installed}
+python=${1:?Pass a Python interpreter with the local StreamRedact gateway extra installed}
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
@@ -14,8 +14,8 @@ case "$(uname -s)-$(uname -m)" in
     *) echo "No pinned Bifrost binary for this platform" >&2; exit 1 ;;
 esac
 binary="$stage/bifrost-http"
-if [ -n "${STREAM_DLP_BIFROST_BINARY:-}" ]; then
-    cp "$STREAM_DLP_BIFROST_BINARY" "$binary"
+if [ -n "${STREAMREDACT_BIFROST_BINARY:-}" ]; then
+    cp "$STREAMREDACT_BIFROST_BINARY" "$binary"
 else
     curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 300 \
         "https://downloads.getmaxim.ai/bifrost/v2.9.0/$platform/bifrost-http" -o "$binary"

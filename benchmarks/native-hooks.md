@@ -35,7 +35,7 @@ The Python example inspects one decoded message. The Rust example searches the e
 
 ## Observed costs
 
-[Saved measurements](results/native-hooks.json) from macOS arm64, Python 3.12.11, Stream DLP 0.2.0.dev4, private-policy 0.1.0 and HTTPX 0.29.0. Each configuration had eight warmups and 128 timed samples per size and workload. Every denial added zero transport calls and bytes. The test fixes the input and randomization seed. Timing varies with the machine and other work.
+[Saved measurements](results/native-hooks.json) from macOS arm64, Python 3.12.11, StreamRedact 0.2.0.dev4, private-policy 0.1.0 and HTTPX 0.29.0. Each configuration had eight warmups and 128 timed samples per size and workload. Every denial added zero transport calls and bytes. The test fixes the input and randomization seed. Timing varies with the machine and other work.
 
 | KiB | Input | Configuration | Admission p50 µs | Admission p95 µs | CPU µs / exchange | Exchanges / s | Private pair p50 µs |
 |---:|---|---|---:|---:|---:|---:|---:|

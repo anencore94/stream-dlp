@@ -93,7 +93,7 @@ def measure(clients, waves):
                                       for name in ROUTES for blocked in (False, True)]
                 results.append(record)
     return dict(platform=platform.system(), arch=platform.machine(), python=platform.python_version(),
-                versions={key: version(key) for key in ("stream-dlp", "litellm", "psutil")},
+                versions={key: version(key) for key in ("streamredact", "litellm", "psutil")},
                 clients=clients, waves=waves, phases=results)
 
 

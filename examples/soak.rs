@@ -6,7 +6,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use stream_dlp::{PendingOutput, Policy};
+use streamredact::{PendingOutput, Policy};
 
 struct Sink(Vec<u8>, usize);
 impl Write for Sink {

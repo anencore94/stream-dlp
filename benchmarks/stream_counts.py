@@ -3,7 +3,7 @@ import json
 import platform
 import statistics
 import time
-from stream_dlp import Scanner
+from streamredact import Scanner
 
 
 def measure():

@@ -1,6 +1,6 @@
 //! An agent appends one proposed text field at a time. Denied fields never enter history.
 use std::sync::Arc;
-use stream_dlp::Policy;
+use streamredact::Policy;
 
 #[test]
 fn any_split_and_retry_across_allowed_fields() {

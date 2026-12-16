@@ -21,6 +21,8 @@ def read(path):
     records = {}
     with path.open() as f:
         for row in csv.DictReader(f):
+            if row["engine"] == "stream-dlp":  # Preserve the original benchmark files.
+                row["engine"] = "streamredact"
             key = (row["family"], int(row["rules"]), row["load"], int(row["chunk_bytes"]), row["engine"])
             samples = [float(x) for x in row["round_ns"].split("|")]
             assert len(samples) == int(row["rounds"]) == 9 and int(row["reps"]) > 0
@@ -34,7 +36,7 @@ def read(path):
             elapsed = float(row["ns_per_field"])
             assert abs(262144e9 / (1024**3 * elapsed) - float(row["gib_s"])) < 0.001
             assert abs(elapsed * key[3] / 262144 - float(row["ns_per_chunk"])) < 0.02
-            if key[-1] == "stream-dlp":
+            if key[-1] == "streamredact":
                 widths = {"literal": 8, "id": 12, "variable": 14, "mixed": 12, "general": 11}
                 width = widths[key[0]]
                 assert 0 < int(row["first_output_after_bytes"]) <= key[3] + width
@@ -61,7 +63,7 @@ def results(directory):
         expected = set()
         for case in matrix():
             family, count, load, chunk = case
-            engines = ["stream-dlp"]
+            engines = ["streamredact"]
             if kind == "engines":
                 engines.extend(["regex", "regex-automata", "pcre2-jit"])
                 if family == "literal":
@@ -78,7 +80,7 @@ def results(directory):
                 result = dict(family=family, rules=count, load=load, chunk=chunk, engine=label,
                               gib_s=round(size * 1e9 / (1024**3 * ns), 4),
                               ns_chunk=round(ns * chunk / size, 2))
-                if engine == "stream-dlp":
+                if engine == "streamredact":
                     for col in ("first_output_after_bytes", "retained_bytes", "state_bytes",
                                 "steady_allocs", "push_p99_ns"):
                         result[col] = max(int(r[col]) for r, _ in records)

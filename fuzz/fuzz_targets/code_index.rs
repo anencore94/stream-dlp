@@ -2,7 +2,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use stream_dlp::CodeIndex;
+use streamredact::CodeIndex;
 
 fuzz_target!(|input: &[u8]| {
     if input.len() < 4 {

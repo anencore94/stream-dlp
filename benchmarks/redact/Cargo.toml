@@ -7,7 +7,7 @@ publish = false
 [workspace]
 
 [dependencies]
-stream-dlp = { path = "../.." }
+streamredact = { path = "../.." }
 aho-corasick = "=1.1.5"
 regex-automata = "=0.4.19"
 regex = "=1.13.2"

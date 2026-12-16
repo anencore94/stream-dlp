@@ -57,7 +57,7 @@ def fixtures():
 
 
 def stage_profile(hook, body, samples):
-    from stream_dlp_adapter import agent
+    from streamredact_adapter import agent
     arg = body["messages"][1]["tool_calls"][0]["function"]["arguments"]
     parsed = agent._load_json(arg)
     fields = (arg, *agent._json_fields(parsed))
@@ -95,7 +95,7 @@ def stage_profile(hook, body, samples):
 
 async def measure(samples, epoch):
     from litellm.exceptions import GuardrailRaisedException
-    from stream_dlp_adapter.litellm import StreamDlp
+    from streamredact_adapter.litellm import StreamRedact
     from hooks import passthrough
 
     async def metadata(user, cache, data, call_type):
@@ -104,7 +104,7 @@ async def measure(samples, epoch):
         return data
 
     def guard(patterns, agent_mode):
-        return StreamDlp(guardrail_name="bench", dlp_patterns=patterns, dlp_proximity=[],
+        return StreamRedact(guardrail_name="bench", dlp_patterns=patterns, dlp_proximity=[],
                          dlp_agent_mode=agent_mode)
 
     pattern = r"\bDEMO-[0-9]{6}\b"
@@ -161,8 +161,8 @@ def http_cases(path, count):
 def worker(args):
     path = args.installed.resolve()
     sys.path[:0] = [str(path), str(HERE), str(ROOT / "integration")]
-    from stream_dlp_adapter import agent
-    from stream_dlp_native import stream_dlp_native as native
+    from streamredact_adapter import agent
+    from streamredact_native import streamredact_native as native
     for module in (agent, native):
         if not Path(module.__file__).resolve().is_relative_to(path):
             raise RuntimeError(f"{module.__name__} came from the wrong installation")

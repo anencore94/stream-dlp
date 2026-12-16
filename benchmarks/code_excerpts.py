@@ -10,8 +10,8 @@ from importlib.metadata import version
 from statistics import median
 from time import perf_counter_ns, process_time_ns
 
-from stream_dlp_adapter.agent import AgentPolicy
-from stream_dlp_native import CodeIndex, Scanner, stream_dlp_native
+from streamredact_adapter.agent import AgentPolicy
+from streamredact_native import CodeIndex, Scanner, streamredact_native
 
 SHARED = b"from pathlib import Path\nfrom typing import Iterable, Optional\n"
 WIDTHS = (48, 64, 96)
@@ -115,10 +115,10 @@ def measure(index, size, repeats=100):
 
 def main():
     sources = [SHARED + implementation(i) for i in range(256)]
-    with open(stream_dlp_native.__file__, "rb") as binary:
+    with open(streamredact_native.__file__, "rb") as binary:
         digest = sha256(binary.read()).hexdigest()
     report = {"platform": platform.platform(), "python": platform.python_version(),
-              "version": version("stream-dlp"), "extension_sha256": digest,
+              "version": version("streamredact"), "extension_sha256": digest,
               "source_bytes": sum(map(len, sources)), "files": len(sources), "chunk_bytes": 4096, "results": []}
     for width in WIDTHS:
         index = CodeIndex(sources, width=width)

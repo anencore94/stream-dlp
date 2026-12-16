@@ -1,4 +1,4 @@
-"""Exercise an installed Stream DLP build against a real Bifrost HTTP process.
+"""Exercise an installed StreamRedact build against a real Bifrost HTTP process.
 
 A file-reading agent sends Chat, Responses and Anthropic tool transcripts.
 For each protocol a clean call and its streamed equivalent reach the provider.
@@ -209,7 +209,7 @@ def configure(directory, provider_port):
                                "max_retries": 0},
         } for provider, (model, key) in providers.items()},
         "governance": {"virtual_keys": [{
-            "id": "vk-test", "name": "stream-dlp", "value": "env.TEST_VK", "is_active": True,
+            "id": "vk-test", "name": "streamredact", "value": "env.TEST_VK", "is_active": True,
             "provider_configs": [{"provider": provider, "allowed_models": [model],
                                   "key_ids": ["*"], "weight": 1} for provider, (model, _) in providers.items()],
         }]},
@@ -240,7 +240,7 @@ def request(port, token, chunks=None, *, path=CHAT, direct=False):
 
 @contextmanager
 def bifrost(binary, provider_port):
-    with TemporaryDirectory(prefix="stream-dlp-bifrost-") as tmp:
+    with TemporaryDirectory(prefix="streamredact-bifrost-") as tmp:
         configure(Path(tmp), provider_port)
         with socket.socket() as sock:
             sock.bind((HOST, 0))
@@ -274,9 +274,9 @@ def bifrost(binary, provider_port):
 
 
 def gateway(port, token, protocol, *, native_hook=None):
-    from stream_dlp_adapter.agent import AgentPolicy
-    from stream_dlp_adapter.gateway import create_gateway
-    from stream_dlp_native import Scanner
+    from streamredact_adapter.agent import AgentPolicy
+    from streamredact_adapter.gateway import create_gateway
+    from streamredact_native import Scanner
 
     policy = AgentPolicy(Scanner([r"\bDEMO-[0-9]{6}\b"], []))
     app = create_gateway(policy, gateway="bifrost", base_url=f"http://{HOST}:{port}",
@@ -312,14 +312,14 @@ def running_gateway(app):
             deadline = time.monotonic() + 15
             while not server.started:
                 if not worker.is_alive() or time.monotonic() > deadline:
-                    raise RuntimeError("Stream DLP failed to start")
+                    raise RuntimeError("StreamRedact failed to start")
                 time.sleep(0.05)
             yield sock.getsockname()[1], waiting
         finally:
             server.should_exit = True
             worker.join(timeout=15)
             if worker.is_alive():
-                raise RuntimeError("Stream DLP failed to stop")
+                raise RuntimeError("StreamRedact failed to stop")
 
 
 class BifrostTests(unittest.TestCase):
@@ -338,7 +338,7 @@ class BifrostTests(unittest.TestCase):
                             self.assertEqual(len(provider.bodies), start)
                             with gateway(port, token, protocol) as (front, waiting):
                                 self.exercise(provider, front, waiting, protocol)
-                            if os.getenv("STREAM_DLP_TEST_NATIVE_HOOK") == "1":
+                            if os.getenv("STREAMREDACT_TEST_NATIVE_HOOK") == "1":
                                 from private_policy import create_hook
 
                                 with gateway(port, token, protocol, native_hook=create_hook()) as (front, _):

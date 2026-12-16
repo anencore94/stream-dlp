@@ -15,7 +15,7 @@ BINDING = ROOT / "bindings" / "python"
 
 def check_archive(path, project):
     version = project["version"]
-    prefix = f"stream_dlp-{version}"
+    prefix = f"streamredact-{version}"
     if path.suffix == ".whl":
         platforms = ["macosx_11_0_arm64"] + [
             f"manylinux2014_{arch}.manylinux_2_17_{arch}" for arch in ("x86_64", "aarch64")
@@ -56,7 +56,7 @@ def check_archive(path, project):
         if entries[sources + name] != source.read_bytes():
             raise ValueError(f"packaged module differs from source: {name}")
     for name in ("policy.json", "cases.jsonl", "pricing.txt"):
-        fixture = "stream_dlp_adapter/pilot/" + name
+        fixture = "streamredact_adapter/pilot/" + name
         if entries[sources + fixture] != (BINDING / "python" / fixture).read_bytes():
             raise ValueError(f"packaged example differs from source: {fixture}")
     forbidden = [str(ROOT).encode(), str(Path.home()).encode(), b"/Users/", b"/home/runner/", b"/var/folders/"]

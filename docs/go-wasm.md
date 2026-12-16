@@ -1,4 +1,4 @@
-# Embed Stream DLP in Go or JavaScript
+# Embed StreamRedact in Go or JavaScript
 
 An agent reads a public README and sends it to a model. A later tool result ends with `DEMO-123456`. Let the first request through and refuse the second **before** dispatch, including when the caller wants a streamed response. The adapters use the same Rust scanner compiled to WebAssembly. Inspection runs locally without Python, cgo, WASI or an inspection service.
 
@@ -8,7 +8,7 @@ Use this development preview when you build your own Go client. For an existing 
 
 ## Get the tested bundle
 
-Download `stream-dlp-go-wasm` from a trusted main run of [Go and WebAssembly](../.github/workflows/go-wasm.yml), or build from the repository root with stable Rust, Clippy, rustfmt, Node 24 and Go with toolchain downloads enabled. The test script uses Go 1.27.4 and fetches kagent at a pinned commit. Only tests need a C compiler for Go's race detector.
+Download `streamredact-go-wasm` from a trusted main run of [Go and WebAssembly](../.github/workflows/go-wasm.yml), or build from the repository root with stable Rust, Clippy, rustfmt, Node 24 and Go with toolchain downloads enabled. The test script uses Go 1.27.4 and fetches kagent at a pinned commit. Only tests need a C compiler for Go's race detector.
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -26,7 +26,7 @@ The optimized bundle requires a WebAssembly SIMD runtime. Go uses the pinned waz
 From your application's Go module, use a local replacement. No public Go module version is required. Use Go 1.25+ for the scanner or Go 1.27.4 for the pinned gateway examples. Go fetches third-party dependencies at build time.
 
 ```sh
-sdk=github.com/anencore94/stream-dlp/bindings/go
+sdk=github.com/anencore94/streamredact/bindings/go
 go mod edit "-require=$sdk@v0.0.0" "-replace=$sdk=$DLP_DIR/go"
 ```
 
@@ -41,12 +41,12 @@ import (
     "log"
     "os"
     "path/filepath"
-    dlp "github.com/anencore94/stream-dlp/bindings/go"
+    dlp "github.com/anencore94/streamredact/bindings/go"
 )
 
 func main() {
     ctx := context.Background()
-    wasm, err := os.ReadFile(filepath.Join(os.Getenv("DLP_DIR"), "stream_dlp_wasm.wasm"))
+    wasm, err := os.ReadFile(filepath.Join(os.Getenv("DLP_DIR"), "streamredact_wasm.wasm"))
     if err != nil { log.Fatal(err) }
     policy := []byte(`{"dlp_patterns":["DEMO-[0-9]{6}"]}`)
     engine, err := dlp.New(ctx, wasm, policy, 2)
@@ -80,7 +80,7 @@ go mod edit "-require=$sdk/bifrost@v0.0.0" "-replace=$sdk/bifrost=$DLP_DIR/go/bi
 go mod edit -replace=github.com/mark3labs/mcp-go=github.com/maximhq/mcp-go@v0.0.0-20261201222051-03f9d89f8289
 ```
 
-Import `bifrostdlp "github.com/anencore94/stream-dlp/bindings/go/bifrost"`. On a dedicated Chat Completions client, append the plugin **last**, after trusted rewrites and before starting the client. Run `go mod tidy` after adding the imports.
+Import `bifrostdlp "github.com/anencore94/streamredact/bindings/go/bifrost"`. On a dedicated Chat Completions client, append the plugin **last**, after trusted rewrites and before starting the client. Run `go mod tidy` after adding the imports.
 
 ```go
 cfg.LLMPlugins = append(cfg.LLMPlugins, &bifrostdlp.Plugin{Engine: engine})
@@ -99,7 +99,7 @@ For custom kagent Go builds using the ADK v2 model interface, add the base repla
 go mod edit "-require=$sdk/kagent@v0.0.0" "-replace=$sdk/kagent=$DLP_DIR/go/kagent"
 ```
 
-Import `guard "github.com/anencore94/stream-dlp/bindings/go/kagent"`. Wrap the kagent model when constructing the agent and give the agent only the guarded model. Run `go mod tidy` after adding the imports.
+Import `guard "github.com/anencore94/streamredact/bindings/go/kagent"`. Wrap the kagent model when constructing the agent and give the agent only the guarded model. Run `go mod tidy` after adding the imports.
 
 ```go
 next, err := models.NewOpenAIModel(ctx, config)
@@ -116,8 +116,8 @@ Run as an ES module beside the unpacked files with Node. In a browser, pass trus
 
 ```js
 import { readFile } from "node:fs/promises";
-import { createScanner } from "./stream-dlp.mjs";
-const bytes = await readFile(new URL("./stream_dlp_wasm.wasm", import.meta.url));
+import { createScanner } from "./streamredact.mjs";
+const bytes = await readFile(new URL("./streamredact_wasm.wasm", import.meta.url));
 const scanner = await createScanner(bytes, { dlp_patterns: ["DEMO-[0-9]{6}"] });
 const utf8 = new TextEncoder();
 scanner.begin();
@@ -143,7 +143,7 @@ Keep one active field per scanner. Only `null` from `finish()` permits release. 
 [Paired benchmark results](../benchmarks/embedding.md) cover an allowed log, prose, near-miss source and a 128-file policy. Compare the old and optimized builds with `./scripts/bench-embedding.sh`. For a quick check of the installed bundle, run the following from the unpacked artifact.
 
 ```sh
-export STREAM_DLP_WASM="$DLP_DIR/stream_dlp_wasm.wasm"
+export STREAMREDACT_WASM="$DLP_DIR/streamredact_wasm.wasm"
 cd "$DLP_DIR/go"
 GOWORK=off GOTOOLCHAIN=go1.27.4 go test -mod=readonly -run '^$' -bench '^Benchmark(Families|Scan)$' -benchtime=300ms -count=3 -benchmem
 ```

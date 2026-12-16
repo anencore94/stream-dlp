@@ -9,9 +9,9 @@ from contextlib import contextmanager
 
 import uvicorn
 from mcp.server.mcpserver import MCPServer
-from stream_dlp_adapter.agent import AgentPolicy
-from stream_dlp_adapter.mcp import McpGuard
-from stream_dlp_native import Scanner
+from streamredact_adapter.agent import AgentPolicy
+from streamredact_adapter.mcp import McpGuard
+from streamredact_native import Scanner
 
 
 @contextmanager

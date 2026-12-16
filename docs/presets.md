@@ -1,10 +1,10 @@
 # Built-in rule presets
 
-A team installs Stream DLP and wants it to stop an agent from sending a cloud key or a customer's resident registration number before anyone writes a regex. Presets are named rule packs compiled by the Rust core. Every binding, the LiteLLM guardrails, the standalone gateway, the Go engines and the `stream-dlp` CLI load the same rules.
+A team installs StreamRedact and wants it to stop an agent from sending a cloud key or a customer's resident registration number before anyone writes a regex. Presets are named rule packs compiled by the Rust core. Every binding, the LiteLLM guardrails, the standalone gateway, the Go engines and the `streamredact` CLI load the same rules.
 
 ```sh
-stream-dlp presets --patterns          # list every rule and regex
-stream-dlp scan --preset secrets .     # scan a checkout before giving it to an agent
+streamredact presets --patterns          # list every rule and regex
+streamredact scan --preset secrets .     # scan a checkout before giving it to an agent
 ```
 
 In a policy file or LiteLLM `litellm_params`, add the packs after your own rules:

@@ -69,6 +69,6 @@ The [load driver](go_json.py) repeatedly checks the same prebuilt Chat document 
 To repeat fuzzing after the native build, run from `bindings/go`.
 
 ```sh
-GOWORK=off GOTOOLCHAIN=go1.27.4 CGO_ENABLED=1 STREAM_DLP_TEST_BACKEND=native \
-  go test -tags streamdlp_native -mod=readonly -run '^$' -fuzz '^FuzzInspectJSON$' -fuzztime=30s -parallel=3 .
+GOWORK=off GOTOOLCHAIN=go1.27.4 CGO_ENABLED=1 STREAMREDACT_TEST_BACKEND=native \
+  go test -tags streamredact_native -mod=readonly -run '^$' -fuzz '^FuzzInspectJSON$' -fuzztime=30s -parallel=3 .
 ```

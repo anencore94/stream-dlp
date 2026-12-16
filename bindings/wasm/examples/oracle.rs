@@ -1,7 +1,7 @@
 //! Native reference answers for independent Go and JavaScript WASM hosts.
 use serde_json::json;
 use std::sync::Arc;
-use stream_dlp::{CodeIndex, Policy, RenameIndex};
+use streamredact::{CodeIndex, Policy, RenameIndex};
 
 fn main() {
     let patterns = [r"DEMO-[0-9]{6}", r"4[0-9]{15}"];

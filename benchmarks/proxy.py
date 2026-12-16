@@ -45,18 +45,18 @@ litellm_settings:
 """)
     if enabled:
         patterns, pairs = policy(rules, gap)
-        (temp / "bench_adapter.py").write_text(f"""from guardrail import StreamDlp, inspect_messages
-from stream_dlp_native import Scanner
+        (temp / "bench_adapter.py").write_text(f"""from guardrail import StreamRedact, inspect_messages
+from streamredact_native import Scanner
 
 scanner = Scanner({patterns!r}, {pairs!r})
 
-class BenchDlp(StreamDlp):
+class BenchDlp(StreamRedact):
     def inspect(self, data):
         return inspect_messages(data, scanner)
 """)
         with config.open("a") as file:
             file.write("""guardrails:
-  - guardrail_name: stream-dlp-benchmark
+  - guardrail_name: streamredact-benchmark
     litellm_params:
       guardrail: bench_adapter.BenchDlp
       mode: pre_call

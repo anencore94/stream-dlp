@@ -2,7 +2,7 @@
 
 import unittest
 
-from stream_dlp_native import CodeIndex
+from streamredact_native import CodeIndex
 
 
 class CodeIndexTests(unittest.TestCase):

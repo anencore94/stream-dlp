@@ -9,8 +9,8 @@ import unittest
 from pathlib import Path
 
 import private_policy
-from stream_dlp_adapter.gateway import create_gateway
-from stream_dlp_adapter.rules import load_agent_policy
+from streamredact_adapter.gateway import create_gateway
+from streamredact_adapter.rules import load_agent_policy
 
 from bifrost_runtime import CLIENT_KEY, HOST, PROTOCOLS, Provider, ProviderRequest, request, running_gateway, transcript
 
@@ -41,6 +41,13 @@ def native_gateway(provider, protocol):
 
 
 class NativeHookSdkTests(unittest.TestCase):
+    def test_streamredact_scans_bytes_after_private_rewrite(self):
+        from streamredact import Scanner
+
+        changed = private_policy.create_hook().rewrite("chat", b"INJECT_DLP")
+        scanner = Scanner([r"DEMO-[0-9]{6}"], [])
+        self.assertEqual(scanner.scan_chunks([changed[:5], changed[5:]]), (0, 0, 11))
+
     def test_same_hook_rewrites_all_markers_and_preserves_clean_bytes(self):
         hook = private_policy.create_hook()
         for protocol in PROTOCOLS:

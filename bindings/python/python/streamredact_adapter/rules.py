@@ -3,7 +3,7 @@
 from pathlib import Path
 from hashlib import sha256
 
-from stream_dlp_native import CodeIndex, RenameIndex, Scanner, preset_names, preset_rules
+from streamredact_native import CodeIndex, RenameIndex, Scanner, preset_names, preset_rules
 
 from ._chat_policy import DEFAULT_PATTERNS, DEFAULT_PROXIMITY
 from .agent import AgentPolicy, _load_json
@@ -80,7 +80,7 @@ def _compile_rules(params, *, sources=None):
 
     allowed = _FIELDS | {"dlp_agent_mode"}
     if any(key.startswith("dlp_") and key not in allowed for key in params if isinstance(key, str)):
-        raise ValueError("unknown StreamDlp rule setting")
+        raise ValueError("unknown StreamRedact rule setting")
     agent = params.get("dlp_agent_mode", False)
     if not isinstance(agent, bool):
         raise ValueError("dlp_agent_mode must be a boolean")

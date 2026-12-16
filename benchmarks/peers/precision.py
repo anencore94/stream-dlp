@@ -13,8 +13,8 @@ from pathlib import Path
 
 import corpus
 import run
-from stream_dlp_adapter.sessions import SessionGuard, SignalPolicy
-from stream_dlp_native import CodeIndex, RenameIndex, Scanner
+from streamredact_adapter.sessions import SessionGuard, SignalPolicy
+from streamredact_native import CodeIndex, RenameIndex, Scanner
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import code_excerpts as code
@@ -172,7 +172,7 @@ def benchmark(smoke):
 
 
 def main(smoke):
-    result = {**run.metadata(), "smoke": smoke, "binding": version("stream-dlp"),
+    result = {**run.metadata(), "smoke": smoke, "binding": version("streamredact"),
               "rustc": subprocess.check_output(["rustc", "-V"], text=True).strip(),
               "core": run.native_versions()["stream"],
               "coverage": coverage(), "excerpts": excerpts(smoke), "sessions": sessions(),

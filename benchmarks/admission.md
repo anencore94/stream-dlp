@@ -4,7 +4,7 @@ An agent uploads a mostly clean history. An allowed request must reach the inten
 
 ## Reproduce
 
-Use separate virtual environments for the [dev2 baseline](https://github.com/anencore94/stream-dlp/commit/407db4360c1c5994b10da4bc397a0905a61bd005) and the dev3 checkout. Install each checkout's `bindings/python[gateway]` with Rust available or use the matching candidate wheel. Use the **same dev3 harness** with each installed package.
+Use separate virtual environments for the [dev2 baseline](https://github.com/anencore94/streamredact/commit/407db4360c1c5994b10da4bc397a0905a61bd005) and the dev3 checkout. Install each checkout's `bindings/python[gateway]` with Rust available or use the matching candidate wheel. Use the **same dev3 harness** with each installed package.
 
 ```sh
 python -m pip install './bindings/python[gateway]' 'httpx==0.29.0' -r benchmarks/requirements.txt

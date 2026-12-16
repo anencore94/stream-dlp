@@ -1,6 +1,6 @@
 # LiteLLM tool argument inspection on Linux
 
-The [full CI experiment](https://github.com/anencore94/stream-dlp/actions/runs/48756901440) compared baseline `a28ae75` and candidate `8636f89` on one Ubuntu 24.04 runner with LiteLLM 1.115.0.dev1. Both wheels used the same prebuilt, decoded Chat requests and application dependencies. The [method and scenarios](../../litellm/README.md#tool-argument-profiling) describe the alternating build order and wire checks.
+The [full CI experiment](https://github.com/anencore94/streamredact/actions/runs/48756901440) compared baseline `a28ae75` and candidate `8636f89` on one Ubuntu 24.04 runner with LiteLLM 1.115.0.dev1. Both wheels used the same prebuilt, decoded Chat requests and application dependencies. The [method and scenarios](../../litellm/README.md#tool-argument-profiling) describe the alternating build order and wire checks.
 
 For the 1 MiB permitted string argument, standalone standard-library JSON decoding took 735.8 µs in the baseline. Its Rust scan over the already encoded raw and decoded fields took 53.3 µs. In the candidate, decoding and returning the string fields took 99.7 µs. These stage medians time individual operations on prepared inputs. The following medians time the complete pre-call callback, with 256 samples per build and case.
 

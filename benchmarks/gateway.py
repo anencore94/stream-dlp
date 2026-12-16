@@ -17,8 +17,8 @@ from statistics import median
 import httpx
 import psutil
 import uvicorn
-from stream_dlp_adapter import gateway
-from stream_dlp_native import stream_dlp_native
+from streamredact_adapter import gateway
+from streamredact_native import streamredact_native
 
 POLICY = Path(__file__).resolve().parents[1] / "integration/gateway-policy.json"
 PATH = "/v1/chat/completions"
@@ -156,9 +156,9 @@ async def run(requests):
         cases = [await measure({"direct": mock, "guarded": guarded}, counts, proc, size, n, requests, rng)
                  for size in (4096, 65536) for n in (1, 8)]
     return {"platform": platform.platform(), "python": platform.python_version(), "seed": SEED,
-            "versions": {p: version(p) for p in ("stream-dlp", "uvicorn", "httpx", "psutil")},
+            "versions": {p: version(p) for p in ("streamredact", "uvicorn", "httpx", "psutil")},
             "sha256": {m.__name__: hashlib.sha256(await asyncio.to_thread(Path(m.__file__).read_bytes)).hexdigest()
-                       for m in (gateway, stream_dlp_native)},
+                       for m in (gateway, streamredact_native)},
             "policy": json.loads(await asyncio.to_thread(POLICY.read_bytes)), "warmup_waves": 8, "requests_per_arm": requests,
             "mock_requests_including_warmup": counts[0], "mock_bytes_including_warmup": counts[1],
             "cases": cases}

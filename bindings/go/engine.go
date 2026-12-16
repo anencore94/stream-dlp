@@ -1,13 +1,13 @@
-// Package streamdlp runs the Rust scanner locally. New uses isolated WASM
+// Package streamredact runs the Rust scanner locally. New uses isolated WASM
 // instances. NewNative opts into a statically linked Rust engine via cgo.
-package streamdlp
+package streamredact
 
 import (
 	"context"
 	"errors"
 	"sync"
 
-	"github.com/anencore94/stream-dlp/bindings/go/internal/inspect"
+	"github.com/anencore94/streamredact/bindings/go/internal/inspect"
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
 )

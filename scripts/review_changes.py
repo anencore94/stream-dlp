@@ -84,7 +84,7 @@ def findings(base, head, *, initial=False):
             else:
                 runtime.setdefault(package, (path, number))
         if (path.startswith("bindings/wasm/src/") and path.endswith(".rs")
-                or path == "bindings/wasm/stream-dlp.mjs"):
+                or path == "bindings/wasm/streamredact.mjs"):
             runtime.setdefault("WASM", (path, number))
         if added and path == "bindings/wasm/test.mjs":
             tested.add("WASM")

@@ -1,7 +1,7 @@
 //! An agent sends a long log followed by a protected excerpt. Tiny pushes
 //! bypass block skipping and serve as a streaming reference for both indices.
 use std::sync::Arc;
-use stream_dlp::{CodeIndex, Hit, Policy, RenameIndex};
+use streamredact::{CodeIndex, Hit, Policy, RenameIndex};
 
 const SOURCE: &[u8] = b"def estimate_quota(units): return units * 137 + 1234567";
 

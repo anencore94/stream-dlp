@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from stream_dlp_adapter.tool_hook import hook_config
+from streamredact_adapter.tool_hook import hook_config
 
 
 class ToolHookTests(unittest.TestCase):

@@ -11,8 +11,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from stream_dlp_adapter.gateway import create_gateway
-from stream_dlp_adapter.rules import load_agent_policy
+from streamredact_adapter.gateway import create_gateway
+from streamredact_adapter.rules import load_agent_policy
 from test_agent_wire import transcript
 from test_chat_ingress import body, live_gateway
 from verify import MASTER_KEY
@@ -26,8 +26,8 @@ def proxy(upstream, policy, *, model="demo", protocol=None, inspect_output=False
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    binary = Path(sys.executable).with_name("stream-dlp-gateway")
-    env = {**os.environ, "STREAM_DLP_UPSTREAM_TOKEN": MASTER_KEY, "STREAM_DLP_CLIENT_TOKEN": CLIENT}
+    binary = Path(sys.executable).with_name("streamredact-gateway")
+    env = {**os.environ, "STREAMREDACT_UPSTREAM_TOKEN": MASTER_KEY, "STREAMREDACT_CLIENT_TOKEN": CLIENT}
     options = ["--protocol", protocol] if protocol else []
     if inspect_output:
         options.append("--inspect-output")
@@ -36,7 +36,7 @@ def proxy(upstream, policy, *, model="demo", protocol=None, inspect_output=False
     try:
         for _ in range(200):
             if process.poll() is not None:
-                raise RuntimeError("stream-dlp-gateway exited during startup")
+                raise RuntimeError("streamredact-gateway exited during startup")
             try:
                 with socket.create_connection(("127.0.0.1", port), timeout=0.5):
                     break
@@ -107,7 +107,7 @@ class GatewayWireTests(unittest.TestCase):
         # A response match prevents release to the caller, after provider billing.
         self.assertEqual(self.mock.snapshot()[0], before + 4)
 
-    @unittest.skipUnless(os.getenv("STREAM_DLP_TEST_NATIVE_HOOK") == "1", "requires private example wheel")
+    @unittest.skipUnless(os.getenv("STREAMREDACT_TEST_NATIVE_HOOK") == "1", "requires private example wheel")
     def test_private_extension_before_litellm(self):
         from optional.bifrost_runtime import running_gateway
         from private_policy import create_hook
@@ -184,11 +184,11 @@ class PolicyTests(unittest.TestCase):
             self.assertFalse(policy.inspect_tool_result("def public_cost(n): return n"))
 
     def test_inline_settings_cannot_override_shared_policy(self):
-        from stream_dlp_adapter.litellm import StreamDlp
+        from streamredact_adapter.litellm import StreamRedact
         for settings in ({"dlp_policy_file": str(POLICY.resolve()), "dlp_patterns": []},
                          {"dlp_policy_file": "relative.json"}):
             with self.assertRaises(ValueError):
-                StreamDlp(guardrail_name="test", **settings)
+                StreamRedact(guardrail_name="test", **settings)
 
     def test_destination_and_credentials_must_be_explicit(self):
         args = dict(gateway="bifrost", base_url="http://127.0.0.1:8080", model="demo",

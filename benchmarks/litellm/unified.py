@@ -8,11 +8,11 @@ from importlib.metadata import version
 from pathlib import Path
 
 from litellm.exceptions import GuardrailRaisedException
-from stream_dlp_adapter.litellm import StreamDlpGuardrail
+from streamredact_adapter.litellm import StreamRedactGuardrail
 
 
 async def measure(samples):
-    hook = StreamDlpGuardrail(guardrail_name="bench", dlp_patterns=[r"\bPROJECT-ORION\b"])
+    hook = StreamRedactGuardrail(guardrail_name="bench", dlp_patterns=[r"\bPROJECT-ORION\b"])
     rows = []
     for size in (32, 65536, 1 << 20):
         for match in (False, True):
@@ -39,7 +39,7 @@ async def measure(samples):
                     times.append(elapsed / 1000)
             rows.append({"argument_bytes": size, "decision": "block" if match else "allow",
                          "median_us": statistics.median(times), "samples_us": times})
-    return {"litellm": version("litellm"), "stream_dlp": version("stream-dlp"), "rows": rows}
+    return {"litellm": version("litellm"), "streamredact": version("streamredact"), "rows": rows}
 
 
 if __name__ == "__main__":

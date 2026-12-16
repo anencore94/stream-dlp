@@ -20,13 +20,13 @@ from verify import MASTER_KEY, Mock, calls, request
 
 
 def verify_pypi_origin(report_path):
-    installed = version("stream-dlp")
+    installed = version("streamredact")
     with report_path.open() as f:
         entries = json.load(f)["install"]
-    package, = (p for p in entries if p["metadata"]["name"] == "stream-dlp")
+    package, = (p for p in entries if p["metadata"]["name"] == "streamredact")
     if package["metadata"]["version"] != installed or package["is_direct"]:
         raise RuntimeError("expected a fresh installation of the release by package name")
-    with urlopen(f"https://pypi.org/pypi/stream-dlp/{installed}/json", timeout=20) as response:
+    with urlopen(f"https://pypi.org/pypi/streamredact/{installed}/json", timeout=20) as response:
         files = json.load(response)["urls"]
     download = package["download_info"]
     sha256 = download["archive_info"]["hashes"]["sha256"]
@@ -36,18 +36,18 @@ def verify_pypi_origin(report_path):
 
 
 def assert_installed():
-    from stream_dlp_adapter import litellm as adapter
-    from stream_dlp_native import Scanner, stream_dlp_native
+    from streamredact_adapter import litellm as adapter
+    from streamredact_native import Scanner, streamredact_native
     import litellm
 
-    for module in (adapter, stream_dlp_native, litellm):
+    for module in (adapter, streamredact_native, litellm):
         path = Path(module.__file__).resolve()
         if not path.is_relative_to(Path(sys.prefix).resolve()):
             raise RuntimeError(f"outside the test environment: {path}")
     scanner = Scanner([r"\bWHEEL-[0-9]{6}\b"], [])
     if scanner.scan_chunks([b"Wheel-", b"123456"]) != (0, 0, 12):
         raise RuntimeError("installed binding produced the wrong span")
-    print(f"stream-dlp {version('stream-dlp')}, LiteLLM {version('litellm')}, Python {sys.version.split()[0]}")
+    print(f"streamredact {version('streamredact')}, LiteLLM {version('litellm')}, Python {sys.version.split()[0]}")
 
 
 def make_config(path, mock_port):
@@ -104,7 +104,7 @@ def check_requests(port):
 
 def verify():
     assert_installed()
-    with TemporaryDirectory(prefix="stream-dlp-wheel-test-") as directory, \
+    with TemporaryDirectory(prefix="streamredact-wheel-test-") as directory, \
          ThreadingHTTPServer(("127.0.0.1", 0), Mock) as mock:
         fixture = Path(directory)
         config = fixture / "config.yaml"

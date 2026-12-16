@@ -1,5 +1,5 @@
 use std::{hint::black_box, time::Instant};
-use stream_dlp::Policy;
+use streamredact::Policy;
 
 fn main() {
     let policy = Policy::compile(&[r"\bDEMO-[0-9]{6}\b"], &[("account", "transfer", 12)]).unwrap();

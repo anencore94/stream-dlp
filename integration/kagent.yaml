@@ -7,11 +7,11 @@ metadata:
 spec:
   provider: OpenAI
   model: demo
-  apiKeySecret: stream-dlp-client
+  apiKeySecret: streamredact-client
   apiKeySecretKey: model-key
   openAI:
     apiFormat: chatCompletions
-    baseUrl: https://stream-dlp-model.dlp.svc.cluster.local/v1
+    baseUrl: https://streamredact-model.dlp.svc.cluster.local/v1
 ---
 apiVersion: api.kagent.dev/v1alpha3
 kind: RemoteMCPServer
@@ -21,12 +21,12 @@ metadata:
 spec:
   description: Read selected project files through the guarded tool server.
   protocol: STREAMABLE_HTTP
-  url: https://stream-dlp-tools.dlp.svc.cluster.local/mcp
+  url: https://streamredact-tools.dlp.svc.cluster.local/mcp
   headersFrom:
     - name: X-Tool-Key
       valueFrom:
         type: Secret
-        name: stream-dlp-client
+        name: streamredact-client
         key: tool-key
 ---
 apiVersion: api.kagent.dev/v1alpha3

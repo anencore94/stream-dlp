@@ -40,10 +40,10 @@ async def worker(limit, clients):
     with redirect_stdout(sys.stderr):
         from litellm.proxy.common_utils.http_parsing_utils import read_request_body
         from starlette.requests import Request
-        from stream_dlp_adapter.ingress import ChatDlpIngress
-        from stream_dlp_adapter.litellm import StreamDlp
+        from streamredact_adapter.ingress import ChatDlpIngress
+        from streamredact_adapter.litellm import StreamRedact
 
-        guard = StreamDlp(guardrail_name="bench", dlp_patterns=[r"\bWHEEL-[0-9]{6}\b"],
+        guard = StreamRedact(guardrail_name="bench", dlp_patterns=[r"\bWHEEL-[0-9]{6}\b"],
                           dlp_proximity=[("origin", "target", 10)])
     f = Fixture(MIB, WIDTH, False)
     files = []
@@ -116,7 +116,7 @@ async def worker(limit, clients):
 
     gc.collect()
     mark("idle", hwm_bytes=peak_rss_bytes())
-    with patch("stream_dlp_adapter.ingress.SpooledTemporaryFile", new_spool):
+    with patch("streamredact_adapter.ingress.SpooledTemporaryFile", new_spool):
         await asyncio.gather(*(one_request(i) for i in range(clients)))
     if finished != clients:
         raise AssertionError("missing allowed requests")
@@ -170,15 +170,15 @@ def main():
     if args.repeats < 1:
         parser.error("repeats must be positive")
 
-    from stream_dlp_adapter import ingress
-    from stream_dlp_native import stream_dlp_native
+    from streamredact_adapter import ingress
+    from streamredact_native import streamredact_native
 
     result = {
         "system": platform.platform(), "python": platform.python_version(), "litellm": version("litellm"),
         "psutil": psutil.__version__, "body_bytes": MIB, "chunk_bytes": WIDTH, "repeats": args.repeats,
         "seed": 8115, "poll_interval_ms": 1,
         "checkout_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parent, text=True).strip(),
-        "extension_sha256": hashlib.sha256(Path(stream_dlp_native.__file__).read_bytes()).hexdigest(),
+        "extension_sha256": hashlib.sha256(Path(streamredact_native.__file__).read_bytes()).hexdigest(),
         "middleware_sha256": hashlib.sha256(Path(ingress.__file__).read_bytes()).hexdigest(),
         "cases": [],
     }

@@ -1,13 +1,13 @@
 # LiteLLM integration and recurring benchmarks
 
-An agent sends free text, calls a file tool or sends the result back to a model. These experiments exercise an installed Stream DLP package, a real LiteLLM gateway and a loopback HTTP provider. Each clean control must reach the provider exactly once. For a policy denial or unsupported input, the provider's connection, body byte and request counters must all stay unchanged. The wire tests run each fixture with ordinary and streamed responses, including an escaped identifier in a tool argument and a 1 MiB result with the identifier at the end.
+An agent sends free text, calls a file tool or sends the result back to a model. These experiments exercise an installed StreamRedact package, a real LiteLLM gateway and a loopback HTTP provider. Each clean control must reach the provider exactly once. For a policy denial or unsupported input, the provider's connection, body byte and request counters must all stay unchanged. The wire tests run each fixture with ordinary and streamed responses, including an escaped identifier in a tool argument and a 1 MiB result with the identifier at the end.
 
 | Deployment | Package | Paired comparison |
 | --- | --- | --- |
 | Python Chat proxy | Public 0.1.3 and checkout, separate jobs | Same Python proxy with and without the pre-call hook. The public wheel rejects tool calls including clean ones. The checkout enables agent mode. |
 | Supervised Chat proxy | Public 0.1.3 and checkout, separate jobs | Same supervisor with and without the hook. Each Chat wire test checks the Python serving header. A separate probe uses the same clean Messages request and configures only the guardrail differently. The baseline must be served by Rust, the guarded probe by Python with a settings reason. The Chat-only hook rejects this Messages probe before provider dispatch. |
-| Front proxy before supervised Chat and Responses | Checkout | Direct to the supervisor versus the Stream DLP CLI in front of the same configuration. Direct control requests identify the upstream's Python route. The front proxy limits the response headers exposed to clients. |
-| Front proxy before standalone Rust Messages | Checkout | Rust gateway binary alone versus the Stream DLP CLI in front of the binary. Only the standalone gateway has the mock provider URL. It has no Python companion. The scanner in this deployment lives in the front proxy. |
+| Front proxy before supervised Chat and Responses | Checkout | Direct to the supervisor versus the StreamRedact CLI in front of the same configuration. Direct control requests identify the upstream's Python route. The front proxy limits the response headers exposed to clients. |
+| Front proxy before standalone Rust Messages | Checkout | Rust gateway binary alone versus the StreamRedact CLI in front of the binary. Only the standalone gateway has the mock provider URL. It has no Python companion. The scanner in this deployment lives in the front proxy. |
 
 The pinned LiteLLM and litellm-proxy version is **1.115.0.dev1**. It includes a Rust gateway binary for the Ubuntu runner and a supervisor exposing route decisions. The experiment installs a2a-sdk 1.1.0 because this proxy imports its card resolver at startup. All provider credentials and payloads are synthetic.
 
@@ -24,7 +24,7 @@ The [GitHub Actions workflow](../../.github/workflows/litellm-routes.yml) runs s
 
 ## Reproduce locally
 
-Use a separate CPython 3.12 environment per package. Install from the repository root. For the published experiment replace the last argument with `'stream-dlp[litellm]==0.1.3'` and set `--package published`. Front-proxy cases require the checkout.
+Use a separate CPython 3.12 environment per package. Install from the repository root. For the published experiment replace the last argument with `'streamredact[litellm]==0.1.3'` and set `--package published`. Front-proxy cases require the checkout.
 
 ```sh
 python -m pip install --config-settings=maturin.build-args=--locked \
@@ -65,4 +65,4 @@ LITELLM_LOCAL_MODEL_COST_MAP=True python -I benchmarks/litellm/argument_cost.py 
 ```
 
 
-The checkout Python job also exercises the release's unified `StreamDlpGuardrail` against a live proxy. Its [callback benchmark](unified.py) times `apply_guardrail` directly on prebuilt tool calls with one regex. The JSON string length includes its key and delimiters. The `unified.json` artifact contains per-call samples in microseconds after eight warm-ups for each size and verdict. The [HTTP tests](../../integration/test_litellm_unified.py) exercise adapter extraction, SSE output and provider receipts.
+The checkout Python job also exercises the release's unified `StreamRedactGuardrail` against a live proxy. Its [callback benchmark](unified.py) times `apply_guardrail` directly on prebuilt tool calls with one regex. The JSON string length includes its key and delimiters. The `unified.json` artifact contains per-call samples in microseconds after eight warm-ups for each size and verdict. The [HTTP tests](../../integration/test_litellm_unified.py) exercise adapter extraction, SSE output and provider receipts.

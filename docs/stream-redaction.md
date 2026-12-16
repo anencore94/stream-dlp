@@ -3,7 +3,7 @@
 A log forwarder needs to release ordinary bytes while withholding matching fields, even if a record is split inside an identifier. Compile one Rust `Policy`, create a `Redactor` for each decoded field, and send every chunk to `push`. Call `finish` at the field boundary. Pass the same writer to every call.
 
 ```rust
-use stream_dlp::Policy;
+use streamredact::Policy;
 let p = Policy::compile(&[r"\bDEMO-[0-9]{6}\b"], &[])?;
 let mut output = Vec::new();
 let mut r = p.redactor();
@@ -91,20 +91,20 @@ The column verifier checks widths from 8 through 16 in fixed groups. It can read
 
 ## Reproduce
 
-`cargo test --locked --release -p stream-dlp --lib --test redact` passed 4 unit and 32 integration tests on Rust 1.85.0 and 1.100.0. They cover split points, greedy expressions, binary data, overlapping matches, errors and independent whole-field comparisons.
+`cargo test --locked --release -p streamredact --lib --test redact` passed 4 unit and 32 integration tests on Rust 1.85.0 and 1.100.0. They cover split points, greedy expressions, binary data, overlapping matches, errors and independent whole-field comparisons.
 
 See the [32-byte comparison and longer checks](../benchmarks/results/redact-32/README.md) for all 415 cases and individual run variation. See the [earlier comparison and profiles](../benchmarks/results/redact-small/README.md) for the effect of short reads, repeated delimiters and chunk size. Run `cargo run --release --locked --manifest-path benchmarks/redact/Cargo.toml --features pcre2 -- --full` to compare equivalent output on literals, fixed and variable IDs and mixed regexes. See the [256-byte results and reproduction steps](../benchmarks/results/redact-256/README.md), the [previous comparison](../benchmarks/results/redact-followup/README.md) and the [original baseline](../benchmarks/results/stream-redaction/README.md) for engine versions, per-workload results and the distinction between push latency and throughput.
 
 ## Python and command-line use
 
-A forwarder can run `stream-dlp redact --pattern 'DEMO-[0-9]{6}'` on a binary pipe. Treat stdin as one field. To keep separate messages independent, create a fresh `Redactor` for each message. Use [the Python API](../bindings/python/README.md#filter-a-byte-stream) or run `python -I examples/streaming/recipes.py` after installing the wheel. The five examples cover binary logs, model text deltas, a JSON tool message, trace attributes and a whole-field dispatch decision. Use an incremental decoder for text output. A byte regex can cut a multi-byte character.
+A forwarder can run `streamredact redact --pattern 'DEMO-[0-9]{6}'` on a binary pipe. Treat stdin as one field. To keep separate messages independent, create a fresh `Redactor` for each message. Use [the Python API](../bindings/python/README.md#filter-a-byte-stream) or run `python -I examples/streaming/recipes.py` after installing the wheel. The five examples cover binary logs, model text deltas, a JSON tool message, trace attributes and a whole-field dispatch decision. Use an incremental decoder for text output. A byte regex can cut a multi-byte character.
 
-With the candidate wheel installed, `python -I integration/test_stream_filter.py -v` passed three scenarios including a marker across a 64 KiB read boundary. All five recipe checks passed. `cargo test --locked --release -p stream-dlp --test redact` passed 33 cases, including independent streams that outlive the original policy handle.
+With the candidate wheel installed, `python -I integration/test_stream_filter.py -v` passed three scenarios including a marker across a 64 KiB read boundary. All five recipe checks passed. `cargo test --locked --release -p streamredact --test redact` passed 33 cases, including independent streams that outlive the original policy handle.
 
 ## Visible markers and framed data
 
 ```python
-from stream_dlp import Scanner
+from streamredact import Scanner
 policy = Scanner(patterns=["DEMO-[0-9]{6}"], presets=["pii-kr"])
 r = policy.redactor(replacement=b"[ID]")
 assert r.push(memoryview(b"DEMO-12")) + r.push(b"3456") + r.finish() == b"[ID]"
@@ -120,7 +120,7 @@ See [shared Rust streams](../examples/redact_streams.rs) and [length and CRC32 f
 Use `Scanner(["abc", "bcd"]).redactor(count=True)` or `Redactor(["abc", "bcd"], count=True)`. After `push(b"abcd")` and `finish()`, the combined output is empty and `replacements` is 1. In Rust use `policy.replacer_shared(b"")` and read the count returned by finish. The general matcher counts overlapping groups. The default fast deletion path still skips counting. Run `python -I benchmarks/stream_counts.py` to compare deletion, counted deletion and markers including Python output assembly on 1 MiB synthetic fields.
 
 ```sh
-printf 'abc abc' | stream-dlp redact --pattern abc --count
+printf 'abc abc' | streamredact redact --pattern abc --count
 ```
 
 Stdout contains a single space. Stderr reports two groups in JSON after successful completion. For a nonblocking writer, pass a staging Vec to push and finish. Track the offset accepted by the sink and retry only the unsent bytes after readiness. Drain before reading another bounded chunk. Passing a failing writer directly makes the stream terminal, including WouldBlock. Replaying input after a partial write can duplicate output.

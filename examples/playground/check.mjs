@@ -1,12 +1,12 @@
 // To run with an existing Chrome, install playwright-core@1.66.0 in a temporary
-// directory, copy this file there and run node <copy> dist/stream-dlp.html.
+// directory, copy this file there and run node <copy> dist/streamredact.html.
 // Set CHROME_PATH to select a different executable.
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
 
-const url = pathToFileURL(resolve(process.argv[2] || "dist/stream-dlp.html")).href;
+const url = pathToFileURL(resolve(process.argv[2] || "dist/streamredact.html")).href;
 const browser = await chromium.launch(process.env.CHROME_PATH
   ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" });
 

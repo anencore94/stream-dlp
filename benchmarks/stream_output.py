@@ -15,9 +15,9 @@ from unittest.mock import patch
 
 import httpx
 
-from stream_dlp_adapter.agent import AgentPolicy
-from stream_dlp_adapter.gateway import create_gateway
-from stream_dlp_native import Scanner
+from streamredact_adapter.agent import AgentPolicy
+from streamredact_adapter.gateway import create_gateway
+from streamredact_native import Scanner
 
 BODY = b'{"model":"demo","messages":[{"role":"user","content":"public"}],"stream":true}'
 SCOPE = {"type": "http", "method": "POST", "path": "/v1/chat/completions", "headers": [
@@ -139,7 +139,7 @@ def main():
                        "--requests", str(args.requests),
                        "--cell", str(size), str(delta), str(clients), str(guard)]
                 rows.append(json.loads(subprocess.check_output(cmd)))
-    print(json.dumps({"package": version("stream-dlp"), "python": platform.python_version(),
+    print(json.dumps({"package": version("streamredact"), "python": platform.python_version(),
                       "platform": platform.platform(), "httpx": httpx.__version__, "rows": rows}, indent=2))
 
 

@@ -1,6 +1,6 @@
 # Threat model
 
-Stream DLP decides whether bytes may leave a boundary: a tool call, a tool result, a model request or a model reply. This page states what it defends against, what it trusts and what it does not cover, so an operator can place other controls around it.
+StreamRedact decides whether bytes may leave a boundary: a tool call, a tool result, a model request or a model reply. This page states what it defends against, what it trusts and what it does not cover, so an operator can place other controls around it.
 
 ## Assets
 
@@ -8,7 +8,7 @@ Credentials, personal data, internal identifiers and protected source code that 
 
 ## Adversaries and failure modes
 
-| Source | Example | Defense in Stream DLP |
+| Source | Example | Defense in StreamRedact |
 | --- | --- | --- |
 | An agent that copies data by mistake | A tool result containing `.env` contents is appended to the next model request. | Tool-result checks, gateway checks and presets. |
 | Prompt injection steering an agent | A web page tells the agent to send a key to an attacker's tool. | Pre-dispatch tool-argument checks. The platform's network policy must still restrict destinations. |
@@ -20,7 +20,7 @@ Credentials, personal data, internal identifiers and protected source code that 
 
 - The policy file, reference source files and the hosting process are trusted and not writable by the agent.
 - The integration is the only route to the protected destination. Direct provider keys and alternate gateway routes are removed or isolated.
-- Hooks that run after Stream DLP and rewrite the request are trusted or checked again.
+- Hooks that run after StreamRedact and rewrite the request are trusted or checked again.
 - Private Rust and Python hooks run in process with full trust.
 
 ## Not covered

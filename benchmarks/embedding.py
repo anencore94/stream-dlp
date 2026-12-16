@@ -20,9 +20,9 @@ def matrix(out, seconds, go_backends=False):
         for concurrency in (1, 4):
             if go_backends:
                 for backend in (("wasm", "native") if concurrency == 1 else ("native", "wasm")):
-                    env = dict(os.environ, STREAM_DLP_WASM=str(out / "scanner.wasm"),
-                               STREAM_DLP_DURATION=f"{seconds}s", STREAM_DLP_LOAD=str(concurrency),
-                               STREAM_DLP_TEST_BACKEND=backend)
+                    env = dict(os.environ, STREAMREDACT_WASM=str(out / "scanner.wasm"),
+                               STREAMREDACT_DURATION=f"{seconds}s", STREAMREDACT_LOAD=str(concurrency),
+                               STREAMREDACT_TEST_BACKEND=backend)
                     cmd = [str(out / "go-load"), "-test.run=^TestFieldLoad$"]
                     yield dict(backend=backend, fixture=label, workers=concurrency,
                                **measure(cmd, data, seconds, env))
@@ -30,8 +30,8 @@ def matrix(out, seconds, go_backends=False):
             for host in ("native", "go"):
                 for version in (("before", "after") if concurrency == 1 else ("after", "before")):
                     base = out / version
-                    env = dict(os.environ, STREAM_DLP_WASM=str(base / "scanner.wasm"),
-                               STREAM_DLP_DURATION=f"{seconds}s", STREAM_DLP_LOAD=str(concurrency))
+                    env = dict(os.environ, STREAMREDACT_WASM=str(base / "scanner.wasm"),
+                               STREAMREDACT_DURATION=f"{seconds}s", STREAMREDACT_LOAD=str(concurrency))
                     if host == "native":
                         cmd = [str(base / "load"), "0", "0", str(concurrency), str(seconds), "mixed"]
                     else:

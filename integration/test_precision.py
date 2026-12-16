@@ -4,9 +4,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from stream_dlp_adapter.rules import load_agent_policy
-from stream_dlp_adapter.sessions import SessionGuard, SignalPolicy
-from stream_dlp_native import RenameIndex, Scanner
+from streamredact_adapter.rules import load_agent_policy
+from streamredact_adapter.sessions import SessionGuard, SignalPolicy
+from streamredact_native import RenameIndex, Scanner
 
 CARD = r"\b4[0-9]{3}(?:[ -]?[0-9]{4}){3}\b"
 SOURCE = b"def estimate_quota(units): return units * 137 + 1234567"

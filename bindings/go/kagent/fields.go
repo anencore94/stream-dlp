@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"sort"
 
-	"github.com/anencore94/stream-dlp/bindings/go/internal/sdk"
+	"github.com/anencore94/streamredact/bindings/go/internal/sdk"
 	"google.golang.org/adk/v2/model"
 	"google.golang.org/genai"
 )

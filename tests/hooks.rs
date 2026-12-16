@@ -1,7 +1,7 @@
 //! An agent may release only the final field returned by its private guard.
 use std::borrow::Cow;
-use stream_dlp::hooks::{GuardError, HookError, Protocol, RequestHook, guard_field};
-use stream_dlp::{CodeIndex, Hit, Policy};
+use streamredact::hooks::{GuardError, HookError, Protocol, RequestHook, guard_field};
+use streamredact::{CodeIndex, Hit, Policy};
 
 struct Private;
 

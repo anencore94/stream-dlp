@@ -3,7 +3,7 @@ import subprocess
 import sys
 import unittest
 
-from stream_dlp import Redactor, Scanner
+from streamredact import Redactor, Scanner
 
 
 class StreamFilter(unittest.TestCase):
@@ -45,7 +45,7 @@ class StreamFilter(unittest.TestCase):
             Scanner(presets=["unknown"])
 
     def test_cli_marker_case_and_failure(self):
-        cmd = [sys.executable, "-I", "-m", "stream_dlp_adapter.cli", "redact", "--pattern", "(?-i:ABC)"]
+        cmd = [sys.executable, "-I", "-m", "streamredact_adapter.cli", "redact", "--pattern", "(?-i:ABC)"]
         result = subprocess.run(cmd + ["--replacement", "[ID]"], input=b"abc ABC", capture_output=True)
         self.assertEqual(result.stdout, b"abc [ID]")
         self.assertEqual(result.returncode, 0)
@@ -60,7 +60,7 @@ class StreamFilter(unittest.TestCase):
         clean = Redactor(["abc"], count=True)
         self.assertEqual(clean.finish(), b"")
         self.assertEqual(clean.replacements, 0)
-        cmd = [sys.executable, "-I", "-m", "stream_dlp_adapter.cli", "redact", "--count", "--pattern", "xy"]
+        cmd = [sys.executable, "-I", "-m", "streamredact_adapter.cli", "redact", "--count", "--pattern", "xy"]
         result = subprocess.run(cmd, input=raw, capture_output=True, check=True)
         self.assertEqual(result.stdout, b"!abcd.")
         self.assertEqual(result.stderr.strip(), b'{"groups": 2}')
@@ -68,7 +68,7 @@ class StreamFilter(unittest.TestCase):
     def test_pipe(self):
         for args, status in [([], 2), (["--pattern", "["], 2), (["--pattern", "abc"], 0)]:
             result = subprocess.run(
-                [sys.executable, "-I", "-m", "stream_dlp_adapter.cli", "redact", *args],
+                [sys.executable, "-I", "-m", "streamredact_adapter.cli", "redact", *args],
                 input=b"\xff" * 65535 + b"abc\x00", capture_output=True, timeout=20,
             )
             self.assertEqual(result.returncode, status, result.stderr)

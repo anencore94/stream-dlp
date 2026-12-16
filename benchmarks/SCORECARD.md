@@ -1,4 +1,4 @@
-# Stream DLP benchmark scorecard
+# StreamRedact benchmark scorecard
 
 Use the row that corresponds to the deployment boundary. Each section comes from its own synthetic run on macOS arm64, CPython 3.12.11 and Rust release builds. The local load driver reported eight logical CPUs. Network tests used a loopback mock provider. These are historical fixtures. The data here make no speed comparison across gateways.
 
@@ -91,7 +91,7 @@ For a 1 ms per-result budget, evaluate large reads separately. A width of 48 blo
 
 [Loopback HTTP](results/spool-latency.json) · [Separate ASGI memory trials](results/spool-memory.json) · [Reproduce](README.md#tune-the-spool-for-concurrent-uploads)
 
-LiteLLM 1.110.0 and Stream DLP 0.1.4.dev0, one worker, 1 MiB allowed wire body, 16 KiB chunks. Each cell uses 128 requests. The baseline runs only the parsed pre-call hook. Spool rows add ingress inspection and retain the final hook. Memory is median growth above idle across three separate processes.
+LiteLLM 1.110.0 and StreamRedact 0.1.4.dev0, one worker, 1 MiB allowed wire body, 16 KiB chunks. Each cell uses 128 requests. The baseline runs only the parsed pre-call hook. Spool rows add ingress inspection and retain the final hook. Memory is median growth above idle across three separate processes.
 
 <!-- uploads -->
 | Clients | Path | p50 ms | p95 ms | Active req/s | Paused MiB | Peak MiB |

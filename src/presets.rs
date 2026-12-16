@@ -12,7 +12,7 @@
 //! Measure both directions on representative traffic before enforcing them.
 //!
 //! ```
-//! use stream_dlp::{Policy, presets};
+//! use streamredact::{Policy, presets};
 //!
 //! let rules = presets::expand(&["secrets"], &[])?;
 //! let policy = Policy::compile_with_luhn(&rules.patterns(), &[], &rules.luhn)?;
@@ -20,7 +20,7 @@
 //! scan.push(concat!("key=AKIA", "ABCDEFGHIJKLMNOP").as_bytes());
 //! let hit = scan.finish().unwrap();
 //! assert_eq!(rules.names[hit.rule], "secrets/aws-access-key-id");
-//! # Ok::<(), stream_dlp::PolicyError>(())
+//! # Ok::<(), streamredact::PolicyError>(())
 //! ```
 
 use crate::PolicyError;

@@ -88,7 +88,7 @@ def summarize(values, count, wall, cpu, idle_rss, peak_rss):
 
 
 def binding(size, rules, gap, dense, concurrency, seconds, reference=False):
-    from stream_dlp_native import Scanner
+    from streamredact_native import Scanner
 
     scanner = Scanner(*policy(rules, gap), reference=reference)
     text = payload(size, dense)
@@ -115,7 +115,7 @@ def run(args):
                 "machine": platform.machine(), "logical_cpus": os.cpu_count(), "python": sys.version,
                 "seconds": args.seconds, "repeats": args.repeat, "expected_groups": len(cases) * len(set(args.modes)), "chunk_bytes": 1024,
                 "cargo_lock_sha256": hashlib.sha256((ROOT / "Cargo.lock").read_bytes()).hexdigest()}
-    artifacts = {"rust": ROOT / "target/release/examples/load", "pyo3": ROOT / "stream_dlp_native.abi3.so"}
+    artifacts = {"rust": ROOT / "target/release/examples/load", "pyo3": ROOT / "streamredact_native.abi3.so"}
     metadata["artifact_sha256"] = {}
     for name, artifact in artifacts.items():
         if artifact.is_file():

@@ -1,19 +1,19 @@
 # Link the Rust scanner into a Go agent
 
-An agent reads a repository in small chunks and sends a tool result to a model. A public file can pass. A restricted ID split between two reads must block the request before the first provider byte. Use `NewNative` to run the scanner in process without loading a WASM file. Both Go constructors return `*streamdlp.Engine`. The existing Bifrost and kagent adapters take either one.
+An agent reads a repository in small chunks and sends a tool result to a model. A public file can pass. A restricted ID split between two reads must block the request before the first provider byte. Use `NewNative` to run the scanner in process without loading a WASM file. Both Go constructors return `*streamredact.Engine`. The existing Bifrost and kagent adapters take either one.
 
 ## Choose a build
 
 | Constructor | Build and runtime | Trade-off |
 | --- | --- | --- |
 | `New(ctx, wasm, policy, workers)` | [Portable WASM guide](go-wasm.md). Works with `CGO_ENABLED=0`. | Isolated instances with a 64 MiB linear memory cap per worker and interruptible execution. |
-| `NewNative(ctx, policy, workers)` | Compile with cgo, a matching Rust archive and `-tags streamdlp_native`. No Rust installation or WASM module at runtime. | Direct Rust execution in the host address space. No WASM sandbox or hard linear memory cap. |
+| `NewNative(ctx, policy, workers)` | Compile with cgo, a matching Rust archive and `-tags streamredact_native`. No Rust installation or WASM module at runtime. | Direct Rust execution in the host address space. No WASM sandbox or hard linear memory cap. |
 
 Pick a backend at application startup. A binary without native support returns `ErrUnavailable` from `NewNative`. A tagged build without the archive fails to link. Treat errors and matches as a refusal. Never retry on an unchecked route.
 
 ## Install and verify
 
-Download a `stream-dlp-go-native-<OS>-<architecture>` artifact from a trusted main run of [Go and WebAssembly](../.github/workflows/go-wasm.yml). CI builds for macOS arm64 and Linux x86-64 on Ubuntu 24.04 with glibc. Match the build OS, CPU and C toolchain to your target. Check `BUILD` and verify the checksums in the **extracted** directory. For older glibc or a different supported host, build on that host. The archive is static. Your Go executable may still use system libraries such as libc.
+Download a `streamredact-go-native-<OS>-<architecture>` artifact from a trusted main run of [Go and WebAssembly](../.github/workflows/go-wasm.yml). CI builds for macOS arm64 and Linux x86-64 on Ubuntu 24.04 with glibc. Match the build OS, CPU and C toolchain to your target. Check `BUILD` and verify the checksums in the **extracted** directory. For older glibc or a different supported host, build on that host. The archive is static. Your Go executable may still use system libraries such as libc.
 
 ```sh
 export DLP_DIR=/absolute/path/to/extracted-bundle
@@ -24,11 +24,11 @@ From a new directory with Go 1.25+ and a C compiler, create a standalone module.
 
 ```sh
 go mod init example.invalid/localagent
-sdk=github.com/anencore94/stream-dlp/bindings/go
+sdk=github.com/anencore94/streamredact/bindings/go
 go mod edit "-require=$sdk@v0.0.0" "-replace=$sdk=$DLP_DIR/go"
 ```
 
-Save this as `main.go`. Run `go mod tidy` and then `CGO_ENABLED=1 go run -tags streamdlp_native .`. Expect `blocked [0,11)`. [CI runs this exact example](../scripts/check-embedding-examples.sh) with the staged archive and no WASM file.
+Save this as `main.go`. Run `go mod tidy` and then `CGO_ENABLED=1 go run -tags streamredact_native .`. Expect `blocked [0,11)`. [CI runs this exact example](../scripts/check-embedding-examples.sh) with the staged archive and no WASM file.
 
 ```go
 package main
@@ -37,7 +37,7 @@ import (
     "context"
     "fmt"
     "log"
-    dlp "github.com/anencore94/stream-dlp/bindings/go"
+    dlp "github.com/anencore94/streamredact/bindings/go"
 )
 
 func main() {
@@ -61,7 +61,7 @@ For a live stream, use `field, err := engine.Begin(ctx)`, check the error, immed
 ## Use in an agent or gateway
 
 1. Follow the [Bifrost client registration](go-wasm.md#bifrost-go-client) or [kagent model wrapper](go-wasm.md#kagent-go-model) instructions in the same module. Keep the adapter dependencies and Go module replacements in your application's main module.
-2. Construct `engine` with `NewNative` above. Register `&bifrostdlp.Plugin{Engine: engine}` after trusted rewrites or give the agent `&guard.Model{Engine: engine, Next: next}`. Build the application with `CGO_ENABLED=1 go build -tags streamdlp_native .`.
+2. Construct `engine` with `NewNative` above. Register `&bifrostdlp.Plugin{Engine: engine}` after trusted rewrites or give the agent `&guard.Model{Engine: engine, Next: next}`. Build the application with `CGO_ENABLED=1 go build -tags streamredact_native .`.
 3. Use the [Bifrost integration test](../bindings/go/bifrost/plugin_test.go) and [kagent probe](../integration/optional/kagent_wasm.go) as examples. They assert zero additional HTTP calls and body bytes for blocked ordinary and streamed requests. Both exercise SDK clients against loopback providers. Stock gateway binaries, other routes, downstream rewrites and tool execution require separate controls.
 
 ## Inspect a Chat document

@@ -10,9 +10,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from bifrost_runtime import CHAT, HOST, Provider, ProviderRequest, running_gateway
-from stream_dlp_adapter.agent import AgentPolicy
-from stream_dlp_adapter.gateway import create_gateway
-from stream_dlp_native import Scanner
+from streamredact_adapter.agent import AgentPolicy
+from streamredact_adapter.gateway import create_gateway
+from streamredact_native import Scanner
 
 
 class ScriptedModel(ProviderRequest):
@@ -73,7 +73,7 @@ class PiTests(unittest.TestCase):
                 (Path(directory) / "fixture.txt").write_text(fixture)
                 tools = ["--tools", "read"]
             env = {"HOME": directory, "PI_CODING_AGENT_DIR": str(agent), "PATH": os.environ["PATH"],
-                   "PI_OFFLINE": "1", "STREAM_DLP_CLIENT_TOKEN": "client-test"}
+                   "PI_OFFLINE": "1", "STREAMREDACT_CLIENT_TOKEN": "client-test"}
             cmd = [shutil.which("pi") or "pi", "--offline", "--no-extensions", "--no-mcp", "--no-context-files",
                    "--no-skills", "--no-prompt-templates", "--no-session", "--no-approve", "--system-prompt",
                    "Use test data.", *tools, "--provider", "guarded", "--model", "demo", "-p", prompt]

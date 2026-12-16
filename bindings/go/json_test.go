@@ -1,4 +1,4 @@
-package streamdlp
+package streamredact
 
 import (
 	"bytes"
@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/anencore94/stream-dlp/bindings/go/internal/inspect"
+	"github.com/anencore94/streamredact/bindings/go/internal/inspect"
 )
 
 func TestJSONToolResults(t *testing.T) {

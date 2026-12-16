@@ -7,7 +7,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from threading import Lock
 
-from stream_dlp_native import Scanner, TurnScan
+from streamredact_native import Scanner, TurnScan
 
 
 @dataclass

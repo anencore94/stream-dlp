@@ -1,6 +1,6 @@
 # Security policy
 
-Stream DLP is a security control. A way to get protected data past a configured rule is a vulnerability, even when the input is unusual.
+StreamRedact is a security control. A way to get protected data past a configured rule is a vulnerability, even when the input is unusual.
 
 ## Report a vulnerability
 

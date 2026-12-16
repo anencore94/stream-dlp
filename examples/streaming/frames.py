@@ -2,7 +2,7 @@
 from struct import pack, unpack
 from zlib import crc32
 
-from stream_dlp import Scanner
+from streamredact import Scanner
 
 MAX = 65536
 

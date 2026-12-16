@@ -9,11 +9,11 @@ from unittest.mock import patch
 
 import httpx
 
-from stream_dlp_adapter.agent import AgentPolicy
-from stream_dlp_adapter.gateway import create_gateway
-from stream_dlp_adapter.rules import load_agent_policy
-from stream_dlp_adapter.sessions import SessionGuard
-from stream_dlp_native import Scanner
+from streamredact_adapter.agent import AgentPolicy
+from streamredact_adapter.gateway import create_gateway
+from streamredact_adapter.rules import load_agent_policy
+from streamredact_adapter.sessions import SessionGuard
+from streamredact_native import Scanner
 
 SCANNER = Scanner([r"\bDEMO-[0-9]{6}\b"], [])
 
@@ -31,7 +31,7 @@ class TurnTests(unittest.TestCase):
 
     def test_order_isolation_capacity_and_expiry(self):
         guard = SessionGuard(SCANNER, ttl=10, capacity=2)
-        with patch("stream_dlp_adapter.sessions.time.monotonic", return_value=10) as clock:
+        with patch("streamredact_adapter.sessions.time.monotonic", return_value=10) as clock:
             self.assertFalse(guard.inspect("a", "same", 0, b"DEMO-123"))
             self.assertFalse(guard.inspect("b", "same", 0, b"456"))
             with self.assertRaises(BufferError):

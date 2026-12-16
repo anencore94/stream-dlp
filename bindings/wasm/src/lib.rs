@@ -6,7 +6,7 @@ mod wasm;
 
 use serde::Deserialize;
 use std::sync::Arc;
-use stream_dlp::{CodeIndex, CodeScan, Hit, Policy, RenameIndex, RenameScan, Scan};
+use streamredact::{CodeIndex, CodeScan, Hit, Policy, RenameIndex, RenameScan, Scan};
 
 const CAP: usize = 65536;
 const MAX_FIELD: usize = 16 * 1024 * 1024;
@@ -35,7 +35,7 @@ impl Rules {
         let names: Vec<_> = config.dlp_presets.iter().map(String::as_str).collect();
         let own: Vec<_> = config.dlp_patterns.iter().map(String::as_str).collect();
         // Operator patterns keep their indices, so dlp_luhn still refers to them.
-        let expanded = stream_dlp::presets::expand(&names, &own).ok()?;
+        let expanded = streamredact::presets::expand(&names, &own).ok()?;
         let patterns = expanded.patterns();
         let mut luhn = config.dlp_luhn.clone();
         if luhn.iter().any(|&i| i >= own.len()) {

@@ -1,15 +1,15 @@
 [package]
-name = "stream-dlp"
+name = "streamredact"
 version = "0.2.0"
 edition = "2024"
 rust-version = "1.85"
 description = "Redact sensitive bytes across stream chunks and check requests before dispatch"
-repository = "https://github.com/anencore94/stream-dlp"
-readme = "README.md"
+documentation = "https://docs.rs/streamredact"
+readme = "CRATE.md"
 license = "MIT"
 keywords = ["dlp", "streaming", "regex", "guardrail"]
 categories = ["text-processing"]
-include = ["/src/**", "/tests/*.rs", "/examples/*.rs", "/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE"]
+include = ["/src/**", "/tests/*.rs", "/examples/*.rs", "/Cargo.toml", "/Cargo.lock", "/CRATE.md", "/LICENSE"]
 
 [workspace]
 members = ["bindings/python"]

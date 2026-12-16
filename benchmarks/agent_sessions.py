@@ -9,9 +9,9 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-from stream_dlp_adapter.agent import AgentPolicy, _load_json
-from stream_dlp_adapter.rules import load_agent_policy
-from stream_dlp_native import CodeIndex, Scanner
+from streamredact_adapter.agent import AgentPolicy, _load_json
+from streamredact_adapter.rules import load_agent_policy
+from streamredact_native import CodeIndex, Scanner
 
 SNAPSHOT = Path(__file__).with_name("results") / "agent-sessions.json"
 IMPORTS = """from dataclasses import dataclass, field

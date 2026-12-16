@@ -13,7 +13,7 @@ out=$(mktemp -d "$root/dist/go-$1.XXXXXXXX")
 rev=$(git rev-parse HEAD)
 cp LICENSE bindings/python/licenses/RUST-STANDARD-LIBRARY-COPYRIGHT.html "$out/"
 for guide in go-wasm go-native go-sdk; do
-    sed "s|](\.\./|](https://github.com/anencore94/stream-dlp/blob/$rev/|g" "docs/$guide.md" > "$out/$guide.md"
+    sed "s|](\.\./|](https://github.com/anencore94/streamredact/blob/$rev/|g" "docs/$guide.md" > "$out/$guide.md"
 done
 cargo metadata --locked --offline --manifest-path bindings/wasm/Cargo.toml --format-version 1 > "$work/metadata.json"
 node scripts/wasm-notices.mjs "$work/metadata.json" > "$out/THIRD-PARTY-NOTICES.txt"
@@ -33,13 +33,13 @@ for src in engine.go engine_test.go json.go json_test.go \
 done
 if [ "$1" = native ]; then
     mkdir -p "$out/go/lib"
-    cp bindings/go/lib/libstream_dlp_go.a "$out/go/lib/"
+    cp bindings/go/lib/libstreamredact_go.a "$out/go/lib/"
     cp bindings/go/native_stamp.go "$out/go/"
     printf '%s %s %s\n' "$rev" "$(go env GOOS)" "$(go env GOARCH)" > "$out/BUILD"
     (cd "$out" && shasum -a 256 BUILD go/lib/*.a go/internal/*/*.go go/*.go go/go.* go/*/*.go go/*/go.* > SHA256SUMS)
 else
-    cp "$STREAM_DLP_WASM" bindings/wasm/stream-dlp.mjs "$out/"
-    (cd "$out" && shasum -a 256 stream_dlp_wasm.wasm stream-dlp.mjs go/internal/*/*.go go/*.go go/go.* go/*/*.go go/*/go.* > SHA256SUMS)
+    cp "$STREAMREDACT_WASM" bindings/wasm/streamredact.mjs "$out/"
+    (cd "$out" && shasum -a 256 streamredact_wasm.wasm streamredact.mjs go/internal/*/*.go go/*.go go/go.* go/*/*.go go/*/go.* > SHA256SUMS)
 fi
 ./scripts/check-embedding-examples.sh "$out" "$1"
 printf '%s\n' "$out" > "$work/bundle-path"

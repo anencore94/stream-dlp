@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 REVIEW = Path(__file__).with_name("review_changes.py").resolve()
-GATEWAY = "bindings/python/python/stream_dlp_adapter/gateway.py"
+GATEWAY = "bindings/python/python/streamredact_adapter/gateway.py"
 SCENARIO = "A request ending in a restricted ID sends zero provider bytes."
 TEST = "def test_denied():\n    assert upstream.received == 0\n"
 
@@ -47,7 +47,7 @@ class ReviewTests(unittest.TestCase):
     def test_embedding_requires_tests_in_each_host(self):
         self.commit({"bindings/go/kagent/model.go": "package guard",
                      "bindings/go/bifrost/plugin_test.go": "package plugin",
-                     "bindings/wasm/stream-dlp.mjs": "export function check() {}",
+                     "bindings/wasm/streamredact.mjs": "export function check() {}",
                      "docs/go-wasm.md": SCENARIO})
         findings = self.review(fails=True)
         self.assertIn("same package", findings)

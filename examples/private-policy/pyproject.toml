@@ -6,5 +6,5 @@ build-backend = "maturin"
 name = "private-policy"
 version = "0.1.0"
 requires-python = ">=3.10"
-description = "Local example only. Build your own private Stream DLP hook."
+description = "Local example only. Build your own private StreamRedact hook."
 classifiers = ["Private :: Do Not Upload"]

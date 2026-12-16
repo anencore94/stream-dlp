@@ -19,9 +19,9 @@ def matrix(out, seconds):
     for backend in ("native", "wasm"):
         for workers in (1, 4):
             for side in (("before", "after") if workers == 1 else ("after", "before")):
-                env = dict(os.environ, STREAM_DLP_WASM=str(out / "scanner.wasm"),
-                           STREAM_DLP_LOAD_JSON="1", STREAM_DLP_TEST_BACKEND=backend,
-                           STREAM_DLP_LOAD=str(workers), STREAM_DLP_DURATION=f"{seconds}s")
+                env = dict(os.environ, STREAMREDACT_WASM=str(out / "scanner.wasm"),
+                           STREAMREDACT_LOAD_JSON="1", STREAMREDACT_TEST_BACKEND=backend,
+                           STREAMREDACT_LOAD=str(workers), STREAMREDACT_DURATION=f"{seconds}s")
                 cmd = [str(out / side), "-test.run=^TestFieldLoad$"]
                 yield dict(backend=backend, version=side, workers=workers,
                            **measure(cmd, doc, seconds, env))

@@ -51,4 +51,4 @@ jobs:
           persist-credentials: false
       - run: cargo test --release --locked --test properties --test presets
         env:
-          STREAM_DLP_PROPERTY_CASES: '300000'
+          STREAMREDACT_PROPERTY_CASES: '300000'

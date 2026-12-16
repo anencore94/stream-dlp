@@ -12,4 +12,4 @@ crate-type = ["cdylib"]
 [dependencies]
 memchr = "2.8.3"
 pyo3 = { version = "=0.29.2", features = ["extension-module", "abi3-py310"] }
-stream-dlp-hook-sdk = { path = "../../bindings/hook-sdk" }
+streamredact-hook-sdk = { path = "../../bindings/hook-sdk" }

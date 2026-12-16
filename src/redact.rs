@@ -197,7 +197,7 @@ impl Policy {
     /// Start a deletion stream. Reuse the compiled policy across fields.
     ///
     /// ```
-    /// use stream_dlp::Policy;
+    /// use streamredact::Policy;
     /// let policy = Policy::compile(&["private"], &[])?;
     /// let mut output = Vec::new();
     /// let mut r = policy.redactor();

@@ -11,7 +11,7 @@ from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
-from stream_dlp_adapter.approval import audit_app, load_approved
+from streamredact_adapter.approval import audit_app, load_approved
 
 
 class ApprovalTests(unittest.IsolatedAsyncioTestCase):
@@ -24,7 +24,7 @@ class ApprovalTests(unittest.IsolatedAsyncioTestCase):
             source.write_bytes(b"a" * 90)
             policy.write_text(json.dumps({"dlp_code_files": [str(source)]}))
             output = subprocess.check_output(
-                [sys.executable, "-I", "-m", "stream_dlp_adapter.cli", "evaluate", "--policy",
+                [sys.executable, "-I", "-m", "streamredact_adapter.cli", "evaluate", "--policy",
                  policy, "-", "--evidence"], input=b'{"expect":"allow","result":"public"}\n')
             self.assertNotIn(b"private", output)
             report = json.loads(output)
@@ -57,7 +57,7 @@ class ApprovalTests(unittest.IsolatedAsyncioTestCase):
     def test_signed_review_exact_file_and_pinned_reviewer(self):
         from hashlib import sha256
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-        from stream_dlp_adapter.approval import bundle_digest
+        from streamredact_adapter.approval import bundle_digest
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             policy, review, keys = root / "rules", root / "review", root / "reviewers"
@@ -96,7 +96,7 @@ class ApprovalTests(unittest.IsolatedAsyncioTestCase):
         spec = dict(owner="ops", reviewer="risk", revision="r1", bundle_sha256="a"*64, expires="2027-01-01")
         for day, app, expected in [(date(2026, 12, 31), denied, 400), (date(2027, 1, 1), forbidden, 503)]:
             output = io.StringIO()
-            with patch("stream_dlp_adapter.approval.today", return_value=day), redirect_stderr(output):
+            with patch("streamredact_adapter.approval.today", return_value=day), redirect_stderr(output):
                 await audit_app(app, spec, "chat")({"type": "http"}, forbidden, send)
             self.assertEqual(json.loads(output.getvalue())["status"], expected)
             self.assertNotIn("private", output.getvalue())

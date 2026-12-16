@@ -5,9 +5,9 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const bundle = resolve(readFileSync("dist/p2/bundle-path", "utf8").trim());
-const fixtures = "bindings/python/python/stream_dlp_adapter/pilot";
+const fixtures = "bindings/python/python/streamredact_adapter/pilot";
 const read = (root, name) => readFileSync(join(root, name), "utf8");
-const wasm = readFileSync(join(bundle, "stream_dlp_wasm.wasm"));
+const wasm = readFileSync(join(bundle, "streamredact_wasm.wasm"));
 // Rust panic locations can retain Cargo registry paths in a release build.
 for (const prefix of ["/Users/", "/home/runner/", "/var/folders/", "/private/tmp/"]) {
   assert.ok(!wasm.includes(prefix), "Rebuild the WASM bundle without host paths");
@@ -20,7 +20,7 @@ delete policy.dlp_code_files;
 // Only tool results are plain fields. The CLI handles structured calls and transcripts.
 const results = cases.filter(item => "result" in item);
 assert.equal(results.length, 6, "Check the sample buttons when changing the pilot cases");
-const { createScanner } = await import(pathToFileURL(join(bundle, "stream-dlp.mjs")));
+const { createScanner } = await import(pathToFileURL(join(bundle, "streamredact.mjs")));
 const scanner = await createScanner(wasm, policy);
 for (const sample of results) {
   scanner.begin();
@@ -34,8 +34,8 @@ const notices = ["LICENSE", "THIRD-PARTY-NOTICES.txt", "RUST-STANDARD-LIBRARY-CO
 );
 const page = read(import.meta.dirname, "page.html")
   .replace("<!--NOTICES-->", () => notices.join("\n"))
-  .replace("/*SCANNER*/", () => read(bundle, "stream-dlp.mjs"))
+  .replace("/*SCANNER*/", () => read(bundle, "streamredact.mjs"))
   .replace("/*SAMPLES*/", () => JSON.stringify(payload).replaceAll("<", "\\u003c"));
-const output = process.argv[2] || "dist/stream-dlp.html";
+const output = process.argv[2] || "dist/streamredact.html";
 writeFileSync(output, page);
 console.log("Verified", results.length, "tool results and wrote", output);

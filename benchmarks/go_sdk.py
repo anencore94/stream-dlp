@@ -13,9 +13,9 @@ def matrix(out, seconds):
         for backend in ("native", "wasm"):
             for workers in (1, 4):
                 for path in (("json", "direct") if workers == 1 else ("direct", "json")):
-                    env = dict(os.environ, STREAM_DLP_WASM=str(out / "scanner.wasm"),
-                               STREAM_DLP_LOAD=str(workers), STREAM_DLP_TEST_BACKEND=backend,
-                               STREAM_DLP_SDK_PATH=path, STREAM_DLP_DURATION=f"{seconds}s")
+                    env = dict(os.environ, STREAMREDACT_WASM=str(out / "scanner.wasm"),
+                               STREAMREDACT_LOAD=str(workers), STREAMREDACT_TEST_BACKEND=backend,
+                               STREAMREDACT_SDK_PATH=path, STREAMREDACT_DURATION=f"{seconds}s")
                     cmd = [str(out / adapter), "-test.run=^TestSDKLoad$"]
                     yield dict(adapter=adapter, backend=backend, path=path, workers=workers,
                                **measure(cmd, b"", seconds, env))

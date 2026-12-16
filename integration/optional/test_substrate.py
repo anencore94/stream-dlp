@@ -14,8 +14,8 @@ from pathlib import Path
 import grpc
 from envoy.service.ext_proc.v3 import external_processor_pb2 as ep
 from envoy.service.ext_proc.v3 import external_processor_pb2_grpc as rpc
-from stream_dlp_adapter.substrate import SubstrateEgressProcessor
-from stream_dlp_native import Scanner
+from streamredact_adapter.substrate import SubstrateEgressProcessor
+from streamredact_native import Scanner
 
 ACTOR_KEY = "filter_state['dev.ate.actor.identity']"
 ACTOR = "spiffe://substrate-actor.local/worker-for-actor/example/agent-1"

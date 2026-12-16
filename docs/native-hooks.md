@@ -1,6 +1,6 @@
 # Ship a private Rust policy
 
-A coding agent copies a file into a tool result. A team wants to remove an internal label, block a restricted command and keep its implementation out of the gateway repository. The team can compile the two functions into its own Rust program or into a separate Python extension. Neither path requires a fork of Stream DLP.
+A coding agent copies a file into a tool result. A team wants to remove an internal label, block a restricted command and keep its implementation out of the gateway repository. The team can compile the two functions into its own Rust program or into a separate Python extension. Neither path requires a fork of StreamRedact.
 
 This interface ships in Rust and Python `0.2.0`. Until 0.2.0 is on crates.io and PyPI, build from this checkout. Releases 0.1.x do not contain it.
 
@@ -19,7 +19,7 @@ A hook runs on complete input. Keep using `push` and `finish` for incremental sc
 Implement [RequestHook](../src/hooks.rs) in the application or a private dependency. Both methods have pass-through defaults. The hook can be shared across requests, so keep request state local. For example, this tool suppresses a label and refuses a separate internal command.
 
 ```rust
-use stream_dlp::{Policy, hooks::{guard_field, HookError, Protocol, RequestHook}};
+use streamredact::{Policy, hooks::{guard_field, HookError, Protocol, RequestHook}};
 
 struct Team;
 impl RequestHook for Team {
@@ -40,7 +40,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-The second argument accepts an optional `&CodeIndex`. The byte limit applies to the original and the rewritten field. `Ok(None)` preserves borrowed input, while `Ok(Some(bytes))` replaces it. A policy hit, protected excerpt, veto, oversized field or hook failure returns a typed `GuardError`. Match offsets refer to the replacement. Never fall back to the original on error. Run `cargo test --release --locked -p stream-dlp --test hooks` for the [field scenarios](../tests/hooks.rs).
+The second argument accepts an optional `&CodeIndex`. The byte limit applies to the original and the rewritten field. `Ok(None)` preserves borrowed input, while `Ok(Some(bytes))` replaces it. A policy hit, protected excerpt, veto, oversized field or hook failure returns a typed `GuardError`. Match offsets refer to the replacement. Never fall back to the original on error. Run `cargo test --release --locked -p streamredact --test hooks` for the [field scenarios](../tests/hooks.rs).
 
 ## Build an independent extension
 
@@ -63,15 +63,15 @@ Use [scoped credentials](../integration/gateways.md#start-the-front-proxy) in th
 ```python
 import os
 from private_policy import create_hook
-from stream_dlp_adapter.gateway import create_gateway
-from stream_dlp_adapter.rules import load_agent_policy
+from streamredact_adapter.gateway import create_gateway
+from streamredact_adapter.rules import load_agent_policy
 
 app = create_gateway(
     load_agent_policy("integration/gateway-policy.json"),
     gateway="litellm", protocol="chat", model="demo",
     base_url="http://127.0.0.1:4000",
-    token=os.environ["STREAM_DLP_UPSTREAM_TOKEN"],
-    client_token=os.environ["STREAM_DLP_CLIENT_TOKEN"],
+    token=os.environ["STREAMREDACT_UPSTREAM_TOKEN"],
+    client_token=os.environ["STREAMREDACT_CLIENT_TOKEN"],
     native_hook=create_hook(),
 )
 ```
@@ -101,5 +101,5 @@ Only run trusted code. A hook can make its own network calls, log input, allocat
 
 - [Gateway contract](../integration/test_gateway_protocols.py) tests all three routes, mixed Python/Rust ordering, malformed output, byte caps and vetoes.
 - [Separate-wheel HTTP tests](../integration/optional/test_native_hook.py) count connections and bytes before and after the final chunk.
-- Run `./scripts/check-scenarios.sh` for the installed [LiteLLM Chat scenario](../integration/test_gateway.py). With the example installed, run `STREAM_DLP_TEST_NATIVE_HOOK=1 ./scripts/check-bifrost.sh python` for [Bifrost on all three routes](../integration/optional/bifrost_runtime.py). Both use local mock providers.
+- Run `./scripts/check-scenarios.sh` for the installed [LiteLLM Chat scenario](../integration/test_gateway.py). With the example installed, run `STREAMREDACT_TEST_NATIVE_HOOK=1 ./scripts/check-bifrost.sh python` for [Bifrost on all three routes](../integration/optional/bifrost_runtime.py). Both use local mock providers.
 - [Reproducible measurements](../benchmarks/native-hooks.md) separate direct callback time from request admission. Measure the same decisions and payload shapes in your own deployment before migrating.

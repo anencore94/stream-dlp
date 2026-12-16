@@ -22,8 +22,8 @@ jobs:
           python-version: '3.12'
       - run: ./scripts/check-scenarios.sh
         env:
-          STREAM_DLP_TEST_PYTHON: python
-          STREAM_DLP_TEST_KAGENT: '1'
+          STREAMREDACT_TEST_PYTHON: python
+          STREAMREDACT_TEST_KAGENT: '1'
       - name: Validate pinned kagent CRDs and Agent Substrate policy
         run: |
           python -m pip install 'grpcio-tools==1.76.0' 'jsonschema==4.25.1' 'ruamel.yaml==0.18.16'
@@ -141,7 +141,7 @@ jobs:
         run: |
           python -m pip install --config-settings=maturin.build-args=--locked ./examples/private-policy
           python -E -s integration/optional/test_native_hook.py -v
-          STREAM_DLP_TEST_NATIVE_HOOK=1 ./scripts/check-bifrost.sh python
+          STREAMREDACT_TEST_NATIVE_HOOK=1 ./scripts/check-bifrost.sh python
           python -I benchmarks/test_native_hooks.py
           python -I benchmarks/native_hooks.py --requests 8
       - name: Replay labeled agent sessions and check admission

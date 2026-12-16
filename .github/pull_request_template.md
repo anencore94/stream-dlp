@@ -6,7 +6,7 @@
 
 <!-- For each scenario, link its automated test, name the test case, and give the command and observed result. Include provider-call counts for egress changes and a reproducible benchmark for performance claims. -->
 
-See the [feature acceptance criteria](https://github.com/anencore94/stream-dlp/blob/main/README.md#feature-acceptance).
+See the [feature acceptance criteria](https://github.com/anencore94/streamredact/blob/main/README.md#feature-acceptance).
 
 ## Review evidence
 
@@ -14,4 +14,4 @@ See the [feature acceptance criteria](https://github.com/anencore94/stream-dlp/b
 - [ ] For external integrations, distinguish loopback or schema checks from live deployments.
 - [ ] For configuration or policy changes, use synthetic identifiers and remove credentials from examples and logs.
 
-[What automated review checks](https://github.com/anencore94/stream-dlp/blob/main/docs/review.md)
+[What automated review checks](https://github.com/anencore94/streamredact/blob/main/docs/review.md)

@@ -5,9 +5,9 @@ import unittest
 import unicodedata
 from pathlib import Path
 
-from stream_dlp_adapter.agent import AgentPolicy
-from stream_dlp_adapter.rules import load_agent_policy
-from stream_dlp_native import Scanner, normalize_for_match
+from streamredact_adapter.agent import AgentPolicy
+from streamredact_adapter.rules import load_agent_policy
+from streamredact_native import Scanner, normalize_for_match
 
 
 class ComparisonTests(unittest.TestCase):

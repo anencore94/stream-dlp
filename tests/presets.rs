@@ -1,7 +1,7 @@
 //! Labeled synthetic samples for the built-in presets. All values are fake and
 //! assembled at runtime so that repository secret scanners do not flag them.
 
-use stream_dlp::{Policy, presets};
+use streamredact::{Policy, presets};
 
 fn policy(names: &[&str]) -> (Policy, presets::Expanded) {
     let rules = presets::expand(names, &[]).unwrap();

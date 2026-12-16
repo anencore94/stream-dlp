@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
-use stream_dlp::{Hit, Policy};
+use streamredact::{Hit, Policy};
 
 const CHUNK_BYTES: usize = 1024;
 const MAX_LATENCY_SAMPLES: usize = 32_768;

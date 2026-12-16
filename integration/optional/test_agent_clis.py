@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from stream_dlp_adapter.tool_hook import hook_config
+from streamredact_adapter.tool_hook import hook_config
 
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = ROOT / "gateway-policy.json"
@@ -94,9 +94,9 @@ def configure(client, work, origin):
         profile = json.loads((ROOT / "pi-models.json").read_text())
         profile["providers"]["guarded"]["baseUrl"] = origin + "/v1"
         (home / "models.json").write_text(json.dumps(profile))
-        env.update(PI_CODING_AGENT_DIR=str(home), PI_OFFLINE="1", STREAM_DLP_CLIENT_TOKEN="fixture",
-                   STREAM_DLP_TOOL_HOOK=str(Path(sys.executable).with_name("stream-dlp-tool-hook")),
-                   STREAM_DLP_POLICY=str(POLICY))
+        env.update(PI_CODING_AGENT_DIR=str(home), PI_OFFLINE="1", STREAMREDACT_CLIENT_TOKEN="fixture",
+                   STREAMREDACT_TOOL_HOOK=str(Path(sys.executable).with_name("streamredact-tool-hook")),
+                   STREAMREDACT_POLICY=str(POLICY))
         return [binary, "--offline", "--no-extensions", "-e", str(ROOT / "pi-tool-guard.ts"),
                 "--no-context-files", "--no-mcp", "--no-skills", "--no-prompt-templates", "--no-session",
                 "--no-approve", "--tools", "bash,read", "--provider", "guarded", "--model", "demo", "-p", "test"], env
@@ -153,7 +153,7 @@ class AgentCliTests(unittest.TestCase):
                         else:
                             self.assertEqual((work / filename).exists(), allowed,
                                              result.stderr[-800:] + str(followups[0].get("input", [])[-1:])[:400])
-                        self.assertEqual("Blocked by Stream DLP" in json.dumps(followups[0]), not allowed)
+                        self.assertEqual("Blocked by StreamRedact" in json.dumps(followups[0]), not allowed)
             finally:
                 server.shutdown()
 

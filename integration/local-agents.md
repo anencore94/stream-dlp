@@ -1,4 +1,4 @@
-# Use a local Pi agent with Stream DLP
+# Use a local Pi agent with StreamRedact
 
 A developer asks Pi to read a file. Pi can read it locally, but the next model call must not upload a restricted result. A separate translation session needs text-only replies checked before anything appears in the terminal. These are two different enforcement points.
 
@@ -31,10 +31,10 @@ The [Pi test](optional/test_pi.py) creates a temporary home, agent profile and w
 
 ## Connect one session
 
-In a gateway terminal, set distinct `STREAM_DLP_CLIENT_TOKEN` and `STREAM_DLP_UPSTREAM_TOKEN` secrets. The example expects a LiteLLM alias named `demo`. The [gateway guide](gateways.md) also covers Bifrost. Install the development build above. Start the request-only profile first.
+In a gateway terminal, set distinct `STREAMREDACT_CLIENT_TOKEN` and `STREAMREDACT_UPSTREAM_TOKEN` secrets. The example expects a LiteLLM alias named `demo`. The [gateway guide](gateways.md) also covers Bifrost. Install the development build above. Start the request-only profile first.
 
 ```sh
-stream-dlp-gateway --gateway litellm --base-url http://127.0.0.1:4000 \
+streamredact-gateway --gateway litellm --base-url http://127.0.0.1:4000 \
   --model demo --policy integration/gateway-policy.json
 ```
 
@@ -50,7 +50,7 @@ In a separate terminal with only the client token, run from the checkout root. [
   printf '%s\n' '{"retry":{"enabled":false}}' > "$work/agent/settings.json"
   cd "$work"
   env -i HOME="$work" PATH="$PATH" PI_CODING_AGENT_DIR="$work/agent" \
-    STREAM_DLP_CLIENT_TOKEN="${STREAM_DLP_CLIENT_TOKEN:?set the local client token}" \
+    STREAMREDACT_CLIENT_TOKEN="${STREAMREDACT_CLIENT_TOKEN:?set the local client token}" \
     pi --offline --no-extensions --no-mcp --no-context-files --no-skills --no-prompt-templates \
     --no-session --no-approve --no-tools --system-prompt 'Use test data.' \
     --provider guarded --model demo -p 'Summarize a public example.'
@@ -73,10 +73,10 @@ The Rust helper `normalize_for_match` removes U+200B, U+200C, U+200D and U+FEFF,
 
 ## Hold Chat text until inspection completes
 
-For a no-tools session, add `--inspect-output` to the gateway command. For a Korean translation task, an operator could also opt into the following rule for two Kana ranges. It can block legitimate multilingual text. Supply a separate `STREAM_DLP_FALLBACK_TOKEN` to the gateway process and approve **both** destinations for all prompt data before enabling this option.
+For a no-tools session, add `--inspect-output` to the gateway command. For a Korean translation task, an operator could also opt into the following rule for two Kana ranges. It can block legitimate multilingual text. Supply a separate `STREAMREDACT_FALLBACK_TOKEN` to the gateway process and approve **both** destinations for all prompt data before enabling this option.
 
 ```sh
-stream-dlp-gateway --gateway litellm --base-url http://127.0.0.1:4000 \
+streamredact-gateway --gateway litellm --base-url http://127.0.0.1:4000 \
   --model demo --policy integration/gateway-policy.json --inspect-output \
   --quality-pattern '(?u:[ぁ-ゖァ-ヺ])' --fallback-base-url http://127.0.0.1:4001 \
   --cooldown-seconds 30 --max-response-bytes 4194304 --response-timeout 120

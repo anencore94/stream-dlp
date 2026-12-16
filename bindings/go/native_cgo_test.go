@@ -1,6 +1,6 @@
-//go:build streamdlp_native && cgo && (linux || darwin)
+//go:build streamredact_native && cgo && (linux || darwin)
 
-package streamdlp
+package streamredact
 
 import (
 	"bytes"
@@ -97,9 +97,9 @@ func TestNativeConcurrentClose(t *testing.T) {
 }
 
 func TestNativeAndWasmBoundaries(t *testing.T) {
-	path := os.Getenv("STREAM_DLP_WASM")
+	path := os.Getenv("STREAMREDACT_WASM")
 	if path == "" {
-		t.Skip("set STREAM_DLP_WASM to compare both engines in one executable")
+		t.Skip("set STREAMREDACT_WASM to compare both engines in one executable")
 	}
 	module, err := os.ReadFile(path)
 	if err != nil {

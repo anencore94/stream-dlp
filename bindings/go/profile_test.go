@@ -1,4 +1,4 @@
-package streamdlp
+package streamredact
 
 import (
 	"bytes"
@@ -10,17 +10,17 @@ import (
 	"os"
 	"testing"
 
-	"github.com/anencore94/stream-dlp/bindings/go/internal/loadtest"
+	"github.com/anencore94/streamredact/bindings/go/internal/loadtest"
 )
 
 // Only tests choose the backend from the environment. Applications select
 // an explicit constructor once at startup.
 func fixtureEngine(ctx context.Context, config []byte, n int) (*Engine, error) {
-	switch os.Getenv("STREAM_DLP_TEST_BACKEND") {
+	switch os.Getenv("STREAMREDACT_TEST_BACKEND") {
 	case "native":
 		return NewNative(ctx, config, n)
 	case "", "wasm":
-		wasm, err := os.ReadFile(os.Getenv("STREAM_DLP_WASM"))
+		wasm, err := os.ReadFile(os.Getenv("STREAMREDACT_WASM"))
 		if err != nil {
 			return nil, err
 		}
@@ -121,7 +121,7 @@ func TestFieldLoad(t *testing.T) {
 		}
 		e := newEngine(t, n)
 		var scan func()
-		if os.Getenv("STREAM_DLP_LOAD_JSON") == "1" {
+		if os.Getenv("STREAMREDACT_LOAD_JSON") == "1" {
 			scan = func() {
 				if err := e.InspectJSON(context.Background(), data); err != nil {
 					panic("unexpected Chat verdict")

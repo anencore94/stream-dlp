@@ -1,6 +1,6 @@
 //! Share a policy between workers. Use a separate sink for every logical field.
 use std::{sync::Arc, thread};
-use stream_dlp::{Policy, presets};
+use streamredact::{Policy, presets};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let rules = presets::expand(&["pii-kr"], &[r"DEMO-[0-9]{6}"])?;

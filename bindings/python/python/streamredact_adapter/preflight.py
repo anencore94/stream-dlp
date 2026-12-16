@@ -1,4 +1,4 @@
-"""Offline validation of a single unified Stream DLP guardrail."""
+"""Offline validation of a single unified StreamRedact guardrail."""
 from .findings import unified_rules
 
 
@@ -27,12 +27,12 @@ def validate_config(path):
     entries = config.get("guardrails") if isinstance(config, dict) else None
     if not isinstance(entries, list) or "include" in config or any(not isinstance(e, dict) for e in entries):
         raise ValueError("expected standalone guardrails")
-    entry, = [e for e in entries if e.get("guardrail_name") == "stream-dlp"]
+    entry, = [e for e in entries if e.get("guardrail_name") == "streamredact"]
     params = entry.get("litellm_params")
     if not isinstance(params, dict):
         raise ValueError("missing parameters")
     params = dict(params)
-    if (params.pop("guardrail", None) != "stream_dlp_adapter.litellm.StreamDlpGuardrail"
+    if (params.pop("guardrail", None) != "streamredact_adapter.litellm.StreamRedactGuardrail"
             or params.pop("default_on", None) is not True
             or params.pop("mode", None) not in (["pre_call", "post_call"], ["post_call", "pre_call"])):
         raise ValueError("expected unified request and reply hooks")

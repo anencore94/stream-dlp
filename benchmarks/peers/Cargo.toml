@@ -1,5 +1,5 @@
 [package]
-name = "stream-dlp-comparison"
+name = "streamredact-comparison"
 edition = "2024"
 version = "0.1.0"
 publish = false
@@ -7,7 +7,7 @@ publish = false
 [workspace]
 
 [dependencies]
-stream-dlp = { path = "../.." }
+streamredact = { path = "../.." }
 patronus-ark-core = { version = "=0.1.20", default-features = false }
 siphon-core = { git = "https://github.com/oxide11/dlpscan-rs.git", rev = "7122cf28052d0a6603f8a0cbcfbd0365c21fe2f3", default-features = false }
 serde_json = "1"

@@ -3,9 +3,9 @@ import http.client
 import json
 import unittest
 
-from stream_dlp_adapter.agent import AgentPolicy
-from stream_dlp_adapter.kagent import KagentChatGuard
-from stream_dlp_native import Scanner
+from streamredact_adapter.agent import AgentPolicy
+from streamredact_adapter.kagent import KagentChatGuard
+from streamredact_native import Scanner
 from test_agent_wire import transcript
 from test_chat_ingress import headers, live_gateway, post
 

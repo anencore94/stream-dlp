@@ -6,7 +6,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 rev=558e3d761d8ed2b0d23bfef1867a9d1915210121 # kagent v1.0.1
 export GOWORK=off GOTOOLCHAIN=go1.27.4
-export STREAM_DLP_WASM="${STREAM_DLP_WASM:-$root/bindings/wasm/target/wasm32-unknown-unknown/release/stream_dlp_wasm.wasm}"
+export STREAMREDACT_WASM="${STREAMREDACT_WASM:-$root/bindings/wasm/target/wasm32-unknown-unknown/release/streamredact_wasm.wasm}"
 if [ -n "${KAGENT_GO_DIR:-}" ]; then
     source_dir=$KAGENT_GO_DIR
 else
@@ -18,12 +18,12 @@ fi
 cd "$source_dir"
 cp go.mod "$work/probe.mod"
 cp go.sum "$work/probe.sum"
-sdk=github.com/anencore94/stream-dlp/bindings/go
+sdk=github.com/anencore94/streamredact/bindings/go
 go mod edit -modfile="$work/probe.mod" -go=1.27.4 \
     "-require=$sdk@v0.0.0" "-replace=$sdk=$root/bindings/go" \
     "-require=$sdk/kagent@v0.0.0" "-replace=$sdk/kagent=$root/bindings/go/kagent"
-if [ "${STREAM_DLP_TEST_BACKEND:-wasm}" = native ]; then
-    set -- -tags streamdlp_native
+if [ "${STREAMREDACT_TEST_BACKEND:-wasm}" = native ]; then
+    set -- -tags streamredact_native
 else
     set --
 fi

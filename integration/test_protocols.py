@@ -3,9 +3,9 @@
 import copy
 import unittest
 
-from stream_dlp_adapter.agent import AgentPolicy
-from stream_dlp_adapter.protocols import inspect_request
-from stream_dlp_native import CodeIndex, Scanner
+from streamredact_adapter.agent import AgentPolicy
+from streamredact_adapter.protocols import inspect_request
+from streamredact_native import CodeIndex, Scanner
 
 
 def responses():

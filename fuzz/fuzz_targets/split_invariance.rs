@@ -4,7 +4,7 @@
 
 use libfuzzer_sys::fuzz_target;
 use std::sync::OnceLock;
-use stream_dlp::{Hit, Policy, presets};
+use streamredact::{Hit, Policy, presets};
 
 struct Policies {
     fast: Policy,

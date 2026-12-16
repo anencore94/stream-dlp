@@ -4,8 +4,8 @@
 //! must also reject a private command even when no built-in rule matches.
 //!
 //! ```
-//! use stream_dlp::Policy;
-//! use stream_dlp::hooks::{guard_field, GuardError, HookError, Protocol, RequestHook};
+//! use streamredact::Policy;
+//! use streamredact::hooks::{guard_field, GuardError, HookError, Protocol, RequestHook};
 //!
 //! struct TeamHook;
 //! impl RequestHook for TeamHook {

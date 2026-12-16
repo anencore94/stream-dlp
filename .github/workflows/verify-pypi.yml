@@ -20,7 +20,7 @@ jobs:
           python-version: '3.12'
       - name: Test the registered wheel for this revision
         env:
-          STREAM_DLP_TEST_PYTHON: python
+          STREAMREDACT_TEST_PYTHON: python
         run: |
           version=$(python -c 'import tomllib; print(tomllib.load(open("bindings/python/pyproject.toml", "rb"))["project"]["version"])')
           ./scripts/check-pypi-release.sh "$version"

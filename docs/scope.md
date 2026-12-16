@@ -1,6 +1,6 @@
-# What Stream DLP protects
+# What StreamRedact protects
 
-Stream DLP helps a team decide which bytes a coding agent may send to a tool or model. The first use case is accidental disclosure of identifiers and copied source. A match has a deterministic reason and can be tested with synthetic data on the operator's host. A clean result means none of the configured rules matched the inspected fields.
+StreamRedact helps a team decide which bytes a coding agent may send to a tool or model. The first use case is accidental disclosure of identifiers and copied source. A match has a deterministic reason and can be tested with synthetic data on the operator's host. A clean result means none of the configured rules matched the inspected fields.
 
 ## Choose the enforcement point
 
@@ -11,8 +11,8 @@ Stream DLP helps a team decide which bytes a coding agent may send to a tool or 
 | Go or JavaScript developer | [Embedded WebAssembly](go-wasm.md) for fields, Bifrost Chat clients and kagent Go models | Enforce before dispatch and hold all bytes. One field per scan, with no cross-turn state. |
 | Python agent | [`AgentPolicy`](../bindings/python/README.md#guard-a-tool-call-and-its-result) before dispatch and before adding the result to context | Host code must honor the verdict after every rewrite. |
 | Operator of an MCP tool | [`McpGuard`](../integration/agent-egress.md#wrap-the-tool-service) before execution and before releasing a result | The service is inside the trust boundary. A blocked result cannot undo side effects. |
-| LiteLLM operator | [`StreamDlp` pre-call hook](../integration/gateways.md#litellm-in-process) in the existing proxy | Lower integration overhead. Only sees the parsed request at its position in the hook chain. |
-| LiteLLM or Bifrost client team | [`stream-dlp-gateway`](../integration/gateways.md) exposes one authenticated route for Chat Completions, Responses or Anthropic Messages | Adds a network hop. Later gateway edits need their own checks. Restrict direct backend access. |
+| LiteLLM operator | [`StreamRedact` pre-call hook](../integration/gateways.md#litellm-in-process) in the existing proxy | Lower integration overhead. Only sees the parsed request at its position in the hook chain. |
+| LiteLLM or Bifrost client team | [`streamredact-gateway`](../integration/gateways.md) exposes one authenticated route for Chat Completions, Responses or Anthropic Messages | Adds a network hop. Later gateway edits need their own checks. Restrict direct backend access. |
 | kagent operator | [ModelConfig and RemoteMCPServer](../integration/kagent.yaml) target guarded origins | The Go model client and MCP SDK are tested locally. A complete cluster rollout is pending. |
 | Agent Substrate operator | [EgressPolicy and optional Envoy processor](../integration/agent-egress.md#add-the-optional-substrate-header-processor) | The experimental callback receives HTTP headers, path and verified identity. Bodies require application enforcement. |
 
@@ -20,7 +20,7 @@ Applications can combine these checks. For example, a pre-dispatch check prevent
 
 ## When another control fits better
 
-| Option | Strong fit | Reason to add Stream DLP |
+| Option | Strong fit | Reason to add StreamRedact |
 | --- | --- | --- |
 | [LiteLLM Content Filter](https://docs.litellm.ai/docs/proxy/guardrails/litellm_content_filter) | Built-in patterns, keywords and filtering on a LiteLLM deployment | Share deterministic rules with Rust and Python callers, handle tool boundaries and match indexed source excerpts. |
 | [Bifrost Enterprise Custom Regex](https://docs.getbifrost.ai/enterprise/guardrails/custom-regex) | In-process RE2-compatible regex checks on requests and responses | Keep an operator-owned policy across gateway products or add local source matching. The standalone service has an extra HTTP cost. |

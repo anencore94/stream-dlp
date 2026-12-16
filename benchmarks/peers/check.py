@@ -18,10 +18,10 @@ def validate(native, http):
     require(native["smoke"] == http["smoke"], "mixed smoke and full reports")
     smoke = native["smoke"]
     sizes = (1024,) if smoke else (1024, 65536, 1048576)
-    require(native["coverage"]["stream"] == http["coverage"]["stream"], "Stream DLP interface drift")
+    require(native["coverage"]["stream"] == http["coverage"]["stream"], "StreamRedact interface drift")
     known = {f"card-{i}-near" for i in range(6)}
     observed = native["coverage"]["stream"]["all"]
-    require(observed["fn"] == 0 and set(observed["errors"]) <= known, "new Stream DLP coverage regression")
+    require(observed["fn"] == 0 and set(observed["errors"]) <= known, "new StreamRedact coverage regression")
     require(set(http["fragments"]) == {"stream", "pipelock"}, "missing session engine")
     lines = ["### Synthetic field checks", "", "| Path | Scanner | Hits / 24 | False alarms / 32 |",
              "| --- | --- | ---: | ---: |"]

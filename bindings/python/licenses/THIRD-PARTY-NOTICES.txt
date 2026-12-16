@@ -1,4 +1,4 @@
-The accompanying LICENSE states the terms for Stream DLP's own code.
+The accompanying LICENSE states the terms for StreamRedact's own code.
 The third-party license and notice files apply to their respective components.
 
 The following list covers the resolved Cargo dependency graph, including

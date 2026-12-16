@@ -13,7 +13,7 @@ from pathlib import Path
 import corpus
 
 HERE = Path(__file__).resolve().parent
-BINARY = HERE / "target/release/stream-dlp-comparison"
+BINARY = HERE / "target/release/streamredact-comparison"
 METRICS = ("ops_s", "p50_us", "p95_us", "p99_us", "cpu_us_op", "peak_rss_mib")
 
 
@@ -67,7 +67,7 @@ def native_versions():
     packages = tomllib.loads((HERE / "Cargo.lock").read_text())["package"]
     by_name = {p["name"]: p for p in packages}
     siphon = by_name["siphon-core"]
-    return {"stream": by_name["stream-dlp"]["version"], "ark": by_name["patronus-ark-core"]["version"],
+    return {"stream": by_name["streamredact"]["version"], "ark": by_name["patronus-ark-core"]["version"],
             "siphon": siphon["version"] + "+" + siphon["source"].split("#")[-1][:7],
             "regex_set": by_name["regex"]["version"]}
 

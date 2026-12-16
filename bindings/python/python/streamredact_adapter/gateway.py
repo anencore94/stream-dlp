@@ -148,7 +148,7 @@ def create_gateway(policy, *, gateway, base_url, model, token, client_token,
     """
     import httpx
 
-    from stream_dlp_native import Scanner
+    from streamredact_native import Scanner
 
     if gateway not in ("bifrost", "litellm"):
         raise ValueError("expected bifrost or litellm")
@@ -376,7 +376,7 @@ def main():
     parser.add_argument("--cooldown-seconds", type=float, default=30.0)
     args = vars(parser.parse_args())
     if args["fallback_base_url"] is not None:
-        args["fallback_token"] = os.getenv("STREAM_DLP_FALLBACK_TOKEN")
+        args["fallback_token"] = os.getenv("STREAMREDACT_FALLBACK_TOKEN")
     try:
         import uvicorn
 
@@ -394,10 +394,10 @@ def main():
             policy, spec = load_approved(path, approval, args["protocol"], keys)
         else:
             policy = load_agent_policy(path)
-        app = create_gateway(policy, token=os.getenv("STREAM_DLP_UPSTREAM_TOKEN"),
-                             client_token=os.getenv("STREAM_DLP_CLIENT_TOKEN"), **args)
+        app = create_gateway(policy, token=os.getenv("STREAMREDACT_UPSTREAM_TOKEN"),
+                             client_token=os.getenv("STREAMREDACT_CLIENT_TOKEN"), **args)
     except ImportError:
-        parser.error("install stream-dlp with the gateway extra")
+        parser.error("install streamredact with the gateway extra")
     except ValueError as exc:
         parser.error(str(exc))
     if approval is not None:

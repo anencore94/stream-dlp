@@ -5,8 +5,8 @@ package bifrostdlp
 import (
 	"encoding/json"
 
-	dlp "github.com/anencore94/stream-dlp/bindings/go"
-	"github.com/anencore94/stream-dlp/bindings/go/internal/sdk"
+	dlp "github.com/anencore94/streamredact/bindings/go"
+	"github.com/anencore94/streamredact/bindings/go/internal/sdk"
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
@@ -15,7 +15,7 @@ type Plugin struct{ Engine *dlp.Engine }
 
 var _ schemas.LLMPlugin = (*Plugin)(nil)
 
-func (*Plugin) GetName() string                                                       { return "stream-dlp" }
+func (*Plugin) GetName() string                                                       { return "streamredact" }
 func (*Plugin) Cleanup() error                                                        { return nil }
 func (*Plugin) PreRequestHook(*schemas.BifrostContext, *schemas.BifrostRequest) error { return nil }
 func (*Plugin) PostLLMHook(_ *schemas.BifrostContext, r *schemas.BifrostResponse, e *schemas.BifrostError) (*schemas.BifrostResponse, *schemas.BifrostError, error) {

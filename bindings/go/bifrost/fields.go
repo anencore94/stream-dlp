@@ -4,8 +4,8 @@ import (
 	"context"
 	"strconv"
 
-	dlp "github.com/anencore94/stream-dlp/bindings/go"
-	"github.com/anencore94/stream-dlp/bindings/go/internal/sdk"
+	dlp "github.com/anencore94/streamredact/bindings/go"
+	"github.com/anencore94/streamredact/bindings/go/internal/sdk"
 	"github.com/maximhq/bifrost/core/schemas"
 )
 

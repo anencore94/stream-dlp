@@ -1,4 +1,4 @@
-use stream_dlp::{Hit, Policy};
+use streamredact::{Hit, Policy};
 
 fn check(policy: &Policy, text: &[u8], expected: Option<Hit>, widths: &[usize]) {
     let mut scan = policy.scan();

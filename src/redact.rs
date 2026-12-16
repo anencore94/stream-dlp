@@ -721,22 +721,50 @@ impl Replacer {
 pub struct PendingOutput {
     bytes: Vec<u8>,
     sent: usize,
+    failed: bool,
 }
 
 impl PendingOutput {
+    /// Maximum retained staging capacity after a successful drain.
+    pub const REUSE_LIMIT: usize = 64 * 1024;
+
+    fn reset_buffer(&mut self) {
+        self.sent = 0;
+        if self.bytes.capacity() > Self::REUSE_LIMIT {
+            self.bytes = Vec::new();
+        } else {
+            self.bytes.clear();
+        }
+    }
+
+    /// Current allocation, including sent bytes until the next completed drain.
+    pub fn capacity(&self) -> usize {
+        self.bytes.capacity()
+    }
+
+    fn check(&self) -> io::Result<()> {
+        if self.failed {
+            return Err(io::Error::other("pending output failed"));
+        }
+        Ok(())
+    }
+
     /// Accept input exactly once. A busy buffer rejects the operation without calling it.
     pub fn stage<T>(
         &mut self,
         operation: impl FnOnce(&mut Vec<u8>) -> io::Result<T>,
     ) -> io::Result<T> {
+        self.check()?;
         if self.remaining() != 0 {
             return Err(io::ErrorKind::WouldBlock.into());
         }
         self.sent = 0;
         self.bytes.clear();
+        self.failed = true;
         let result = operation(&mut self.bytes);
-        if result.is_err() {
-            self.bytes.clear();
+        self.failed = result.is_err();
+        if self.failed || self.bytes.is_empty() {
+            self.reset_buffer();
         }
         result
     }
@@ -749,6 +777,7 @@ impl PendingOutput {
     /// On WouldBlock, wait for readiness and call this again with the same writer.
     /// A successful drain does not flush the underlying writer.
     pub fn drain_to(&mut self, writer: &mut (impl Write + ?Sized)) -> io::Result<()> {
+        self.check()?;
         while self.remaining() != 0 {
             match writer.write(&self.bytes[self.sent..]) {
                 Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
@@ -758,8 +787,7 @@ impl PendingOutput {
                 Err(e) => return Err(e),
             }
         }
-        self.bytes.clear();
-        self.sent = 0;
+        self.reset_buffer();
         Ok(())
     }
 }

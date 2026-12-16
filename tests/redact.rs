@@ -1166,3 +1166,29 @@ fn resume_a_thousand_fields_without_replaying_input() {
         assert_eq!(pending.remaining(), 0);
     }
 }
+
+#[test]
+fn staging_failures_are_terminal_and_large_spikes_are_released() {
+    use stream_dlp::PendingOutput;
+    let mut out = PendingOutput::default();
+    for _ in 0..1000 {
+        out.stage(|bytes| {
+            bytes.resize(PendingOutput::REUSE_LIMIT + 1, 1);
+            Ok(())
+        })
+        .unwrap();
+        assert!(out.capacity() > PendingOutput::REUSE_LIMIT);
+        out.drain_to(&mut io::sink()).unwrap();
+        assert!(out.capacity() <= PendingOutput::REUSE_LIMIT);
+    }
+    let err = out
+        .stage::<()>(|buf| {
+            buf.extend_from_slice(b"partial");
+            Err(io::ErrorKind::InvalidData.into())
+        })
+        .unwrap_err();
+    assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+    assert_eq!(out.remaining(), 0);
+    assert!(out.stage::<()>(|_| panic!("must not replay")).is_err());
+    assert!(out.drain_to(&mut io::sink()).is_err());
+}

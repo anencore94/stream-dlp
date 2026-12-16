@@ -21,7 +21,8 @@ CONFIG = """guardrails:
 class PreflightTests(unittest.TestCase):
     def test_offline_rollout(self):
         for config, code in (
-            (CONFIG, 0), (CONFIG.replace("block", "mask"), 0),
+            (CONFIG, 0), (CONFIG + "      dlp_join_tool_results: true", 0),
+            (CONFIG + "      dlp_join_tool_results: 1", 2), (CONFIG.replace("block", "mask"), 0),
             (CONFIG.replace("true", "false"), 2), (CONFIG.replace(", post_call", ""), 2),
             (CONFIG.replace("PRIVATE", "PRIVATE("), 2), (CONFIG.replace("block", "report"), 2),
             (CONFIG + "      default_on: true", 2), (CONFIG + "      dlp_policy_file: /private/file", 2),

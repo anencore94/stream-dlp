@@ -116,6 +116,9 @@ class NamedRules:
 
 def unified_rules(settings):
     settings = dict(settings)
+    join = settings.pop("dlp_join_tool_results", False)
+    if type(join) is not bool:
+        raise ValueError("dlp_join_tool_results must be boolean")
     action = settings.pop("dlp_action", "block")
     if action not in ("block", "mask"):
         raise ValueError("dlp_action must be 'block' or 'mask'")
@@ -126,4 +129,4 @@ def unified_rules(settings):
         if not isinstance(path, str) or not Path(path).is_absolute():
             raise ValueError("dlp_policy_file must be an absolute path")
         settings = read_policy(path)
-    return NamedRules(settings), action
+    return NamedRules(settings), action, join

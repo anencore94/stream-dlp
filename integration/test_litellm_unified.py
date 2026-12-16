@@ -135,6 +135,56 @@ ROUTES = {
 }
 
 
+def adjacent(route, last):
+    body = json.loads(transcript("anthropic" if route == "messages" else route, "DEMO-"))
+    body["model"] = "demo"
+    if route == "chat":
+        calls = body["messages"][1]["tool_calls"]
+        calls.append(dict(calls[0], id="call2"))
+        body["messages"].append({"role": "tool", "tool_call_id": "call2", "content": last})
+    elif route == "messages":
+        blocks = body["messages"][1]["content"]
+        blocks.append(dict(blocks[0], id="call2"))
+        body["messages"][-1]["content"].append({"type": "tool_result", "tool_use_id": "call2", "content": last})
+    else:
+        body["input"].insert(2, dict(body["input"][1], call_id="call2"))
+        body["input"].append({"type": "function_call_output", "call_id": "call2", "output": last})
+    return body
+
+
+class AdjacentMode(unittest.TestCase):
+    def test_original_groups_only(self):
+        from stream_dlp_adapter.litellm import _result_groups
+        for route in ROUTES:
+            data = adjacent(route, "123456")
+            self.assertEqual(list(_result_groups(data)), ["DEMO-123456"])
+            if route == "messages":
+                data["messages"][-1]["content"].insert(-1, {"type": "text", "text": ""})
+            else:
+                items = data["messages" if route == "chat" else "input"]
+                items.insert(-1, {"role": "user", "content": ""})
+            self.assertEqual(list(_result_groups(data)), [])
+        self.assertEqual(list(_result_groups({"messages": [
+            {"role": "tool", "content": [{"type": "text", "text": "DEMO-"},
+                                         {"type": "text", "text": "123456"}]}]})), ["DEMO-123456"])
+        with self.assertRaises(ValueError):
+            list(_result_groups({"input": [{"type": "function_call_output", "output": []}]}))
+
+    def test_three_route_tool_boundaries(self):
+        with proxy({"dlp_join_tool_results": True, "dlp_patterns": ["DEMO-[0-9]{6}"]}) as (port, provider):
+            for route, (path, _) in ROUTES.items():
+                for stream in (False, True):
+                    with self.subTest(route=route, stream=stream):
+                        before = provider.snapshot()
+                        status, reply = call(port, path, adjacent(route, "123456") | {"stream": stream})
+                        self.assertEqual(status, 400, reply[:250])
+                        self.assertIn(b"pattern/0", reply)
+                        self.assertEqual(provider.snapshot(), before)
+                        status, reply = call(port, path, adjacent(route, "12345") | {"stream": stream})
+                        self.assertEqual(status, 200, reply[:250])
+                        self.assertEqual(provider.snapshot()[2], before[2] + 1)
+
+
 class BlockMode(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

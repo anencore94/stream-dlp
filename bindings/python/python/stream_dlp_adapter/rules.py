@@ -1,6 +1,7 @@
 """Compile an operator-owned policy locally, without importing a gateway SDK."""
 
 from pathlib import Path
+from hashlib import sha256
 
 from stream_dlp_native import CodeIndex, RenameIndex, Scanner, preset_names, preset_rules
 
@@ -12,7 +13,7 @@ _FIELDS = {"dlp_patterns", "dlp_presets", "dlp_proximity", "dlp_code_files", "dl
            "dlp_cross_turn", "dlp_luhn", "dlp_rename_tokens", "dlp_signals"}
 
 
-def load_agent_policy(path, *, digest=None) -> AgentPolicy:
+def load_agent_policy(path, *, digest=None, sources=None) -> AgentPolicy:
     """Read a strict JSON policy. Omitted rule families are disabled."""
     try:
         with Path(path).open("rb") as file:
@@ -36,12 +37,12 @@ def load_agent_policy(path, *, digest=None) -> AgentPolicy:
     ):
         raise ValueError("expected keyword pairs with non-negative byte gaps")
     try:
-        return _compile_rules({**data, "dlp_agent_mode": True})
+        return _compile_rules({**data, "dlp_agent_mode": True}, sources=sources)
     except (ValueError, OverflowError, TypeError):
         raise ValueError("invalid DLP rule or reference file") from None
 
 
-def _load_code_index(files, width, tokens):
+def _load_code_index(files, width, tokens, hashes=None):
     if not isinstance(files, list) or not files:
         raise ValueError("dlp_code_files must be a non-empty list of absolute paths")
     if type(width) is not int or not 32 <= width <= 1024:
@@ -62,11 +63,13 @@ def _load_code_index(files, width, tokens):
         remaining -= len(source)
         if remaining < 0:
             raise ValueError("code references exceed 1 MiB")
+        if hashes is not None:
+            hashes.append(sha256(source).hexdigest())
         sources.append(source)
     return CodeIndex(sources, width=width), RenameIndex(sources, tokens=tokens) if tokens else None
 
 
-def _compile_rules(params):
+def _compile_rules(params, *, sources=None):
     if "dlp_policy_file" in params:
         if any(k.startswith("dlp_") and k != "dlp_policy_file" for k in params if isinstance(k, str)):
             raise ValueError("use dlp_policy_file alone or use inline rules")
@@ -102,7 +105,7 @@ def _compile_rules(params):
         if not agent:
             raise ValueError("code references require dlp_agent_mode")
         code_index, rename_index = _load_code_index(
-            params.get("dlp_code_files"), params.get("dlp_code_width", 64), tokens)
+            params.get("dlp_code_files"), params.get("dlp_code_width", 64), tokens, sources)
     presets = params.get("dlp_presets", [])
     if (not isinstance(presets, list) or any(not isinstance(n, str) for n in presets)
             or len(set(presets)) != len(presets)):

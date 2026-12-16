@@ -9,6 +9,7 @@ from contextlib import nullcontext
 from pathlib import Path
 
 from .agent import _load_json
+from .approval import bundle_digest
 from .rules import _compile_rules, load_agent_policy
 
 _DEMO = Path(__file__).with_name("pilot")
@@ -70,6 +71,7 @@ def run(args, out, err):
     if (args.demo and args.cases is not None) or (args.policy is not None and not args.cases):
         print("stream-dlp: use --demo alone or --policy FILE with a JSONL path or '-'", file=err)
         return 2
+    sources = []
     policy_hash = sha256()
     cases_hash = sha256() if args.evidence else None
     try:
@@ -78,10 +80,10 @@ def run(args, out, err):
             policy_hash.update(raw)
             settings = json.loads(raw)
             settings["dlp_code_files"] = [str(_DEMO / name) for name in settings["dlp_code_files"]]
-            policy = _compile_rules({**settings, "dlp_agent_mode": True})
+            policy = _compile_rules({**settings, "dlp_agent_mode": True}, sources=sources)
             path = _DEMO / "cases.jsonl"
         else:
-            policy = load_agent_policy(args.policy, digest=policy_hash)
+            policy = load_agent_policy(args.policy, digest=policy_hash, sources=sources)
             path = args.cases
     except (OSError, ValueError, TypeError, OverflowError):
         print("stream-dlp: could not load the evaluation policy", file=err)
@@ -101,7 +103,8 @@ def run(args, out, err):
         return 2
 
     if args.evidence:
-        report.update(policy_sha256=policy_hash.hexdigest(), cases_sha256=cases_hash.hexdigest(),
+        report.update(bundle_sha256=bundle_digest(policy_hash.hexdigest(), sources), reference_count=len(sources),
+                      policy_sha256=policy_hash.hexdigest(), cases_sha256=cases_hash.hexdigest(),
                       tool_version=version("stream-dlp"), timestamp_utc=datetime.now(timezone.utc).isoformat())
     if args.json or args.evidence:
         print(json.dumps(report), file=out)

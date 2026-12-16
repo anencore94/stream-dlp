@@ -26,3 +26,14 @@ Keep policy files, case files and reference sources in access-controlled storage
 2. Use the [sample](../integration/litellm-unified.example.yaml) on a synthetic tenant with a loopback provider. Start in block mode. Restrict direct provider access. Confirm one provider POST for clean input and zero connections, body bytes and POSTs for denied requests on each route. Verify a blocked reply sends no matched text to the client. Use the [live tests](../integration/test_litellm_unified.py) as the reference.
 3. For optional mask mode confirm the downstream request contains the expected marker. Replies, tool arguments and code-reference matches still block. Record per-route counts, latency and configuration digest without request bodies.
 4. Stop admission on any unexpected provider traffic, missing hook or unexplained denial. Restore the previously verified gateway image and policy together. Restart and repeat both controls before reopening. Keep unverified routes closed.
+
+## Repeat a local rollout
+
+From a checkout matching the installed wheel, install `litellm[proxy]==1.113.0` and `psutil`. Use synthetic inputs only.
+
+```sh
+python -E -s benchmarks/test_rollout.py
+python -I benchmarks/rollout.py --clients 4 --waves 32 > rollout.json
+```
+
+Each fresh LiteLLM process checks three routes against an allowed value, an always-blocked value and a rule added only in the middle phase. The middle process runs a warmup and separate allowed and blocked loads per route. A blocked connection, body byte or POST fails the run, including during warmup. Provider deltas are connections, bytes and POSTs in that order. Increase waves for longer tests. Compare p95 and p99 in milliseconds with your own budget. RSS is sampled after each wave for the whole proxy. The first and last samples are not a leak test. Restore time covers local startup and nine controls. It excludes shutdown, orchestration and network recovery. This harness exits on failure and never changes a deployed policy.

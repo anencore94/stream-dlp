@@ -202,7 +202,7 @@ impl Fixed {
     fn spread(&mut self) {
         let mut trial = vec![0; self.keys.len()].into_boxed_slice();
         let original = self.multiplier;
-        'candidate: for factor in (3..=17).step_by(2) {
+        'candidate: for factor in (3..=129).step_by(2) {
             self.multiplier = original.wrapping_mul(factor);
             trial.fill(0);
             for &key in self.keys.iter().filter(|&&k| k != 0) {

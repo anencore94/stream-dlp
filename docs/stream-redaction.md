@@ -73,7 +73,7 @@ The `clean_reads_and_punctuation_bursts_preserve_left_context` integration test 
 
 ## Packed keys and large logs
 
-When multiple packed keys land in the same slot the compiler tries up to eight other multipliers. It installs a replacement only when all distinct keys fit without collisions. Otherwise it keeps the original table and linear probing. Every lookup still compares the complete key. The extra table exists only during compilation.
+When multiple packed keys land in the same slot the compiler tries up to 64 other multipliers. It installs a replacement only when all distinct keys fit without collisions. Otherwise it keeps the original table and linear probing. Every lookup still compares the complete key. The extra table exists only during compilation. A log router can compile 128 prefixes with several separators and remove matching IDs while retaining records with a different separator or an invalid suffix. The [mixed prefix test](../tests/redact.rs) checks every prefix against independent regex searches across eight read sizes.
 
 For a long log containing frequent punctuation, the first candidate can indicate whether a second mandatory byte would rule out false matches cheaply. The choice between one-byte search and the two-column filter affects the amount of work. Both paths check every surviving start. Short tails that fit in a machine word share the same copy routine for matching and clean reads.
 

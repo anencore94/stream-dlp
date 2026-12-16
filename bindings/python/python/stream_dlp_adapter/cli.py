@@ -118,6 +118,7 @@ def main(argv=None, out=None, err=None):
                             description="Delete matches by default. ASCII matching ignores case. "
                             "Use (?-i:ABC) for exact case. Regex width must be 1..1024 bytes. "
                             "Output may leave before EOF. Parse framed data first.")
+    redact.add_argument("--count", action="store_true", help="report overlapping group count as JSON on stderr")
     redact.add_argument("--replacement", default="", help="literal UTF-8 marker, up to 128 bytes per group")
     redact.add_argument("--pattern", action="append", default=[], help="bounded byte regex (repeatable)")
     redact.add_argument("--preset", action="append", default=[], help="built-in preset (repeatable)")
@@ -164,7 +165,7 @@ def main(argv=None, out=None, err=None):
                 settings = {"dlp_patterns": args.pattern, "dlp_presets": args.preset}
             if set(settings) - {"dlp_patterns", "dlp_presets", "dlp_proximity", "dlp_luhn"}:
                 raise ValueError
-            stream = NamedRules(settings).scanner.redactor(replacement=args.replacement.encode())
+            stream = NamedRules(settings).scanner.redactor(replacement=args.replacement.encode(), count=args.count)
         except (ValueError, TypeError, OverflowError):
             print("redact needs valid rules (1..1024 bytes per match), presets and a marker up to 128 bytes. See --help.", file=err)
             return 2
@@ -176,6 +177,8 @@ def main(argv=None, out=None, err=None):
                     out.buffer.flush()
             out.buffer.write(stream.finish())
             out.buffer.flush()
+            if args.count:
+                print(json.dumps({"groups": stream.replacements}), file=err)
         except OSError:
             print("redact stopped after an I/O error", file=err)
             return 2

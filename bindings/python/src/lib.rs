@@ -63,20 +63,20 @@ impl Scanner {
     }
 
     /// Reuse this compiled policy for one independent deletion stream.
-    #[pyo3(signature=(*,replacement=None))]
-    fn redactor(&self, replacement: Option<&[u8]>) -> PyResult<Redactor> {
+    #[pyo3(signature=(*,replacement=None,count=false))]
+    fn redactor(&self, replacement: Option<&[u8]>, count: bool) -> PyResult<Redactor> {
         let marker = replacement.unwrap_or_default();
         if marker.len() > 128 {
             return Err(PyValueError::new_err("replacement exceeds 128 bytes"));
         }
-        let field = if marker.is_empty() {
+        let field = if marker.is_empty() && !count {
             Field::Delete(self.0.redactor_shared())
         } else {
             Field::Mark(self.0.replacer_shared(marker))
         };
         Ok(Redactor {
             field: Some(field),
-            replacements: (!marker.is_empty()).then_some(0),
+            replacements: (count || !marker.is_empty()).then_some(0),
         })
     }
 
@@ -262,6 +262,7 @@ enum Field {
 
 /// Filter one field of bytes. Default deletion joins the surrounding bytes.
 /// Set replacement to a fixed bytes marker to mark overlapping groups once.
+/// Set count=True to count deleted groups using the general matcher.
 /// Keep every push result in order and finish exactly once.
 #[pyclass(module = "stream_dlp_native")]
 struct Redactor {
@@ -273,16 +274,17 @@ struct Redactor {
 #[pymethods]
 impl Redactor {
     #[new]
-    #[pyo3(signature=(patterns=Vec::new(), *, presets=Vec::new(), replacement=None))]
+    #[pyo3(signature=(patterns=Vec::new(), *, presets=Vec::new(), replacement=None, count=false))]
     fn new(
         patterns: Vec<String>,
         presets: Vec<String>,
         replacement: Option<&[u8]>,
+        count: bool,
     ) -> PyResult<Self> {
         if patterns.is_empty() && presets.is_empty() {
             return Err(PyValueError::new_err("expected patterns or presets"));
         }
-        Scanner::new(patterns, vec![], false, None, presets)?.redactor(replacement)
+        Scanner::new(patterns, vec![], false, None, presets)?.redactor(replacement, count)
     }
 
     /// Return settled bytes. Mutable buffers are copied before releasing the GIL.

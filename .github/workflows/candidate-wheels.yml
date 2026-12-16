@@ -94,13 +94,17 @@ jobs:
         run: |
           py="$RUNNER_TEMP/wheel/bin/python"
           "$py" -I -m pip install -q psutil
+          cargo run --locked --release --example redact_streams
+          "$py" -I benchmarks/stream_counts.py > "$RUNNER_TEMP/counts.json"
           "$py" -E -s benchmarks/test_rollout.py
           "$py" -I benchmarks/rollout.py --waves 4 > "$RUNNER_TEMP/rollout.json"
       - name: Save rollout counters
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: rollout-${{ runner.os }}-${{ github.sha }}
-          path: ${{ runner.temp }}/rollout.json
+          path: |
+            ${{ runner.temp }}/rollout.json
+            ${{ runner.temp }}/counts.json
           if-no-files-found: error
       - name: Load a separately built private extension into the installed wheel
         shell: bash

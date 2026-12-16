@@ -50,6 +50,21 @@ class StreamFilter(unittest.TestCase):
         self.assertEqual(result.stdout, b"abc [ID]")
         self.assertEqual(result.returncode, 0)
 
+    def test_count_without_changing_deleted_bytes(self):
+        policy = Scanner(["abc", "bcd", "xy"])
+        raw = b"!abcdxyxy."
+        for i in range(len(raw)+1):
+            stream = policy.redactor(count=True)
+            self.assertEqual(stream.push(raw[:i]) + stream.push(raw[i:]) + stream.finish(), b"!.")
+            self.assertEqual(stream.replacements, 3)
+        clean = Redactor(["abc"], count=True)
+        self.assertEqual(clean.finish(), b"")
+        self.assertEqual(clean.replacements, 0)
+        cmd = [sys.executable, "-I", "-m", "stream_dlp_adapter.cli", "redact", "--count", "--pattern", "xy"]
+        result = subprocess.run(cmd, input=raw, capture_output=True, check=True)
+        self.assertEqual(result.stdout, b"!abcd.")
+        self.assertEqual(result.stderr.strip(), b'{"groups": 2}')
+
     def test_pipe(self):
         for args, status in [([], 2), (["--pattern", "["], 2), (["--pattern", "abc"], 0)]:
             result = subprocess.run(

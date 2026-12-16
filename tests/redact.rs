@@ -1061,3 +1061,62 @@ fn shared_streams_and_replacement_across_internal_boundary() {
     assert_eq!(r.finish(&mut out).unwrap(), 2);
     assert_eq!(&out[16382..], b"**");
 }
+
+#[test]
+fn backpressure_retries_only_pending_output() {
+    use std::io::ErrorKind;
+    let rules = stream_dlp::presets::expand(&["pii-kr"], &["abc", "bcd"]).unwrap();
+    let policy = std::sync::Arc::new(Policy::from_rules(&rules).unwrap());
+    let mut field = policy.replacer_shared(b"");
+    let mut pending = Vec::new();
+    struct Slow(Vec<u8>, bool);
+    impl Write for Slow {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.1 = !self.1;
+            if self.1 {
+                return Err(ErrorKind::WouldBlock.into());
+            }
+            let n = buf.len().min(2);
+            self.0.extend_from_slice(&buf[..n]);
+            Ok(n)
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    fn drain(sink: &mut Slow, pending: &mut Vec<u8>) {
+        let mut offset = 0;
+        while offset < pending.len() {
+            match sink.write(&pending[offset..]) {
+                Err(e) if e.kind() == ErrorKind::WouldBlock => continue, // simulate next readiness
+                Ok(n) if n > 0 => offset += n,
+                other => panic!("{other:?}"),
+            }
+        }
+        pending.clear();
+    }
+    let mut delivered = Slow(Vec::new(), false);
+    for input in [&[b'x'; 128][..], b"start ab", b"cd end"] {
+        field.push(input, &mut pending).unwrap();
+        drain(&mut delivered, &mut pending);
+    }
+    assert_eq!(field.finish(&mut pending).unwrap(), 1);
+    drain(&mut delivered, &mut pending);
+    assert_eq!(delivered.0, [&[b'x'; 128][..], b"start  end"].concat());
+    let mut field = policy.replacer_shared(b"*");
+    let mut sink = Blocked;
+    struct Blocked;
+    impl Write for Blocked {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            Err(ErrorKind::WouldBlock.into())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    assert_eq!(
+        field.push(&[b'x'; 2048], &mut sink).unwrap_err().kind(),
+        ErrorKind::WouldBlock
+    );
+    assert!(field.finish(&mut Vec::new()).is_err());
+}

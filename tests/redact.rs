@@ -836,3 +836,28 @@ fn punctuation_bursts_keep_valid_suffixes_across_the_candidate_limit() {
         }
     }
 }
+
+#[test]
+fn mixed_prefix_tables_preserve_all_128_routes_and_near_misses() {
+    let layouts = [("IT", '-'), ("OR", '#'), ("TK", ':'), ("CX", '/')];
+    let mut patterns = vec![];
+    let mut data = vec![];
+    for i in 0..128 {
+        let (head, sep) = layouts[i % 4];
+        let (_, wrong) = layouts[(i + 1) % 4];
+        patterns.push(format!(r"\b{head}{i:03}{sep}[0-9]{{5}}[a-z]\b"));
+        let line =
+            format!(" {head}{i:03}{sep}12345Z {head}{i:03}{wrong}12345Z {head}{i:03}{sep}123456 ");
+        data.extend_from_slice(line.to_ascii_lowercase().as_bytes());
+    }
+    let rules: Vec<_> = patterns.iter().map(String::as_str).collect();
+    let policy = Policy::compile(&rules, &[]).unwrap();
+    let expected = oracle(&rules, &data);
+    assert_eq!(expected.len(), data.len() - 128 * 12);
+    for size in [1, 31, 32, 33, 256, 385, 4096, 65536] {
+        assert_eq!(
+            run(&policy, &data.chunks(size).collect::<Vec<_>>()),
+            expected
+        );
+    }
+}

@@ -85,6 +85,12 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("Bearer", raw)
             rows = [json.loads(line) for line in raw.splitlines()]
             self.assertEqual(len({row["request_id"] for row in rows}), 6)
+            self.assertEqual(len(rows), 9)
+            for proto in PATHS:
+                events = [r for r in rows if r["protocol"] == proto]
+                self.assertEqual([r["request_id"] for r in events if r["event"] == "dispatch"],
+                                 [r["request_id"] for r in events if r["decision"] == "accepted"])
+            rows = [r for r in rows if r["event"] == "response_start"]
             for proto in PATHS:
                 self.assertCountEqual([(r["decision"], r["rule_id"]) for r in rows if r["protocol"] == proto],
                                       [("accepted", None), ("blocked", "rule/0")])

@@ -1,6 +1,7 @@
 """A stalled uploader, gateway error or client disconnect must release its slot."""
 import asyncio
 import json
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -59,6 +60,30 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(seen[0].headers["x-bf-vk"], "operator")
         for name in ("cookie", "authorization", "x-api-key"):
             self.assertNotIn(name, seen[0].headers)
+
+    async def test_audit_precedes_dispatch_and_records_pre_header_disconnect(self):
+        from stream_dlp_adapter.approval import audit_app
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "events.jsonl"
+            called = asyncio.Event()
+
+            async def target(request):
+                self.assertEqual(json.loads(path.read_text())["event"], "dispatch")
+                called.set()
+                await asyncio.Event().wait()
+
+            spec = dict(revision="r1", bundle_sha256="a"*64, owner="ops", reviewer="risk", expires="2099-01-01")
+            app = audit_app(self.guard(target), spec, "chat", audit_file=path)
+            self.assertEqual(await self.exchange(app, disconnect=called), [])
+            events = [json.loads(line) for line in path.read_text().splitlines()]
+            self.assertEqual([e["event"] for e in events], ["dispatch", "disconnect"])
+            self.assertEqual(events[0]["request_id"], events[1]["request_id"])
+            self.assertNotIn("safe", path.read_text())
+            called.clear()
+            with patch("stream_dlp_adapter.approval._append", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    await self.exchange(app)
+            self.assertFalse(called.is_set())
 
     async def test_disconnect_cancels_pending_private_check(self):
         checking, closed = asyncio.Event(), asyncio.Event()

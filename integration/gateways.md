@@ -52,6 +52,8 @@ Restart the gateway. Run the allow and deny checks below against its normal base
 
 ## LiteLLM on every route
 
+When the application concatenates adjacent tool results, set `dlp_join_tool_results: true` directly under `litellm_params`. Default is false. The guardrail uses the original request structure. It groups adjacent Chat tool messages, Responses function outputs or Anthropic tool results within a single user message. Intervening items break a group. Matching groups block even in mask mode because the match may span several source fields. The check requires text results, has no cross-request state and does not join unrelated extracted texts. The [live controls](test_litellm_unified.py) verify denial and a clean near miss with and without streaming.
+
 `StreamDlpGuardrail` implements LiteLLM's unified `apply_guardrail` interface. LiteLLM extracts the text and tool calls from Chat Completions, Anthropic Messages (`/v1/messages`) and Responses requests and replies, including streamed replies, and the guardrail checks them with the same named rules. Use it when clients reach LiteLLM through more than one API. Keep `StreamDlp` when a Chat agent transcript must be rejected for unsupported fields or checked across turns.
 
 ```yaml

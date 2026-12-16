@@ -123,7 +123,7 @@ class StreamDlpGuardrail(CustomGuardrail):
 
         settings = {name: kwargs.pop(name) for name in list(kwargs) if name.startswith("dlp_")}
         super().__init__(**kwargs)
-        self.rules, self.action = unified_rules(settings)
+        self.rules, self.action, self.join_results = unified_rules(settings)
 
     @classmethod
     def get_supported_event_hooks(cls):
@@ -139,6 +139,16 @@ class StreamDlpGuardrail(CustomGuardrail):
         )
 
     async def apply_guardrail(self, inputs, request_data, input_type, logging_obj=None):
+        if self.join_results and input_type == "request":
+            # Use original item boundaries, never the flattened list of extracted text.
+            try:
+                for group in _result_groups(request_data):
+                    hit = self.rules.first(group.encode("utf-8"))
+                    if hit is not None:
+                        self._deny(input_type, hit[0])
+            except (TypeError, ValueError):
+                raise GuardrailRaisedException(guardrail_name=self.guardrail_name,
+                                              message="Unsupported DLP tool result") from None
         texts = inputs.get("texts") or []
         out = []
         for text in texts:
@@ -171,3 +181,49 @@ def _field(value, name):
     if isinstance(value, dict):
         return value.get(name)
     return getattr(value, name, None)
+
+
+def _tool_text(value):
+    if isinstance(value, str):
+        return value
+    if not isinstance(value, list) or not value:
+        raise ValueError
+    chunks = []
+    for part in value:
+        if (_field(part, "type") not in ("text", "input_text")
+                or not isinstance(_field(part, "text"), str)):
+            raise ValueError
+        chunks.append(_field(part, "text"))
+    return "".join(chunks)
+
+
+def _runs(items, key, kind, payload):
+    run = []
+    for item in items:
+        if _field(item, key) == kind:
+            value = _field(item, payload)
+            text = _tool_text(value)
+            if isinstance(value, list) and len(value) > 1:
+                yield text
+            run.append(text)
+        else:
+            if len(run) > 1:
+                yield "".join(run)
+            run.clear()
+    if len(run) > 1:
+        yield "".join(run)
+
+
+def _result_groups(data):
+    if not isinstance(data, dict):
+        raise ValueError
+    items = data.get("input")
+    if isinstance(items, list):
+        yield from _runs(items, "type", "function_call_output", "output")
+    messages = data.get("messages")
+    if isinstance(messages, list):
+        yield from _runs(messages, "role", "tool", "content")
+        for message in messages:
+            blocks = _field(message, "content")
+            if _field(message, "role") == "user" and isinstance(blocks, list):
+                yield from _runs(blocks, "type", "tool_result", "content")

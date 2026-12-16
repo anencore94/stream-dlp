@@ -2,6 +2,12 @@
 mod columns;
 pub(crate) use columns::{Columns, MAX_WIDTH as MAX_COLUMN_WIDTH};
 mod fixed;
+#[cfg(all(
+    target_arch = "aarch64",
+    target_feature = "neon",
+    target_endian = "little"
+))]
+mod lane;
 mod screen;
 #[cfg(all(
     target_arch = "aarch64",
@@ -165,6 +171,20 @@ pub struct Redactor<'a> {
     // A previous match can cover the beginning of the undecided suffix.
     covered: usize,
     failed: bool,
+    #[cfg(all(
+        target_arch = "aarch64",
+        target_feature = "neon",
+        target_endian = "little"
+    ))]
+    // One unresolved literal start, or zero when there is none.
+    literal_start: u8,
+    #[cfg(all(
+        target_arch = "aarch64",
+        target_feature = "neon",
+        target_endian = "little"
+    ))]
+    // Logical tail length while the scratch window is active.
+    window_len: u8,
 }
 
 // Enough for six 64-byte blocks. Never retain a whole block for batching.
@@ -191,6 +211,18 @@ impl Policy {
             context: 0,
             covered: 0,
             failed: false,
+            #[cfg(all(
+                target_arch = "aarch64",
+                target_feature = "neon",
+                target_endian = "little"
+            ))]
+            literal_start: 0,
+            #[cfg(all(
+                target_arch = "aarch64",
+                target_feature = "neon",
+                target_endian = "little"
+            ))]
+            window_len: 0,
         }
     }
 
@@ -271,13 +303,46 @@ impl Policy {
 impl Redactor<'_> {
     /// Bytes held between calls, including up to one left-context byte.
     pub fn retained_bytes(&self) -> usize {
+        #[cfg(all(
+            target_arch = "aarch64",
+            target_feature = "neon",
+            target_endian = "little"
+        ))]
+        if self.window_len != 0 {
+            return self.window_len as usize;
+        }
         self.buffer.len()
     }
 
     /// Feed a fragment and write settled bytes to the same sink on every call.
     /// A failed or interrupted write sequence permanently invalidates this stream.
-    #[inline]
+    #[inline(always)]
     pub fn push<W: Write + ?Sized>(&mut self, data: &[u8], out: &mut W) -> io::Result<()> {
+        #[cfg(all(
+            target_arch = "aarch64",
+            target_feature = "neon",
+            target_endian = "little"
+        ))]
+        if let Ok(block) = <&[u8; 32]>::try_from(data) {
+            if !self.failed && self.block32(block, out)? {
+                return Ok(());
+            }
+        }
+        self.push_other(data, out)
+    }
+
+    #[inline]
+    fn push_other<W: Write + ?Sized>(&mut self, data: &[u8], out: &mut W) -> io::Result<()> {
+        #[cfg(all(
+            target_arch = "aarch64",
+            target_feature = "neon",
+            target_endian = "little"
+        ))]
+        {
+            self.literal_start = 0;
+            self.close_window();
+        }
+
         if self.failed {
             return Err(io::Error::other("redaction stream failed"));
         }
@@ -285,6 +350,24 @@ impl Redactor<'_> {
             return Ok(());
         }
         self.failed = true;
+        #[cfg(all(
+            target_arch = "aarch64",
+            target_feature = "neon",
+            target_endian = "little"
+        ))]
+        if matches!(data.len(), 1 | 8) && self.covered == 0 && self.context == 1 {
+            if let Some((n, ref table)) = self.policy.block {
+                if self.buffer.len() == n + 1 && Probe::tiny_absent(data, table) {
+                    if data.len() == 1 {
+                        self.clean(n, &data[..1], out)?;
+                    } else {
+                        self.clean(n, &data[..8], out)?;
+                    }
+                    self.failed = false;
+                    return Ok(());
+                }
+            }
+        }
         // When the pending suffix is no longer than the probe offset,
         // a possible match must have its trigger in the new fragment.
         if let Some(probe) = if data.len() > JOIN {
@@ -329,7 +412,12 @@ impl Redactor<'_> {
                 if (data.len() % 64 == 0 || (16..=32).contains(&data.len()))
                     && (pending == n || pending == self.policy.overlap)
                     && (self.policy.fixed.is_some() || self.policy.columns.is_some())
-                    && self.short(probe, data, out)?
+                    // Give the inlined scanner a constant copy length for 256-byte reads.
+                    && if data.len()==256 {
+                        self.short(probe, &data[..256],out)?
+                    } else {
+                        self.short(probe, data, out)?
+                    }
                 {
                     self.failed = false;
                     return Ok(());
@@ -509,13 +597,9 @@ impl Redactor<'_> {
         if self.failed {
             return Err(io::Error::other("redaction stream failed"));
         }
-        self.policy.emit(
-            &self.buffer,
-            self.context,
-            self.buffer.len(),
-            self.covered,
-            out,
-        )?;
+        let end = self.retained_bytes();
+        self.policy
+            .emit(&self.buffer[..end], self.context, end, self.covered, out)?;
         Ok(())
     }
 }

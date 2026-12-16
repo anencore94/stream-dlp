@@ -1,4 +1,4 @@
-"""Validate the full matrix and pool both runs without averaging throughputs."""
+"""Validate the full matrix and pool paired runs without averaging throughputs."""
 import csv
 import itertools
 import math
@@ -46,9 +46,18 @@ def read(path):
     return records
 
 
+def paired_runs(directory, kind):
+    # Older archives contain one pair. If any file from the repeat is
+    # present, require both repeat files for every compared build.
+    repeat = any((directory / f"{name}-{letter}.csv").exists()
+                 for name in ("baseline", "previous", "engines") for letter in "cd")
+    letters = "abcd" if repeat else "ab"
+    return [read(directory / f"{kind}-{letter}.csv") for letter in letters]
+
+
 def results(directory):
     for kind in ("baseline", "engines"):
-        runs = [read(directory / f"{kind}-{letter}.csv") for letter in "ab"]
+        runs = paired_runs(directory, kind)
         expected = set()
         for case in matrix():
             family, count, load, chunk = case
@@ -62,9 +71,9 @@ def results(directory):
             for engine in engines:
                 key = (*case, engine)
                 expected.add(key)
-                both = [r[key] for r in runs]
-                ns = median(both[0][1] + both[1][1])
-                size = int(both[0][0]["bytes"])
+                records = [r[key] for r in runs]
+                ns = median(t for _, times in records for t in times)
+                size = int(records[0][0]["bytes"])
                 label = engine if kind == "engines" else "initial"
                 result = dict(family=family, rules=count, load=load, chunk=chunk, engine=label,
                               gib_s=round(size * 1e9 / (1024**3 * ns), 4),
@@ -72,7 +81,7 @@ def results(directory):
                 if engine == "stream-dlp":
                     for col in ("first_output_after_bytes", "retained_bytes", "state_bytes",
                                 "steady_allocs", "push_p99_ns"):
-                        result[col] = max(int(r[col]) for r, _ in both)
+                        result[col] = max(int(r[col]) for r, _ in records)
                 yield result
         assert all(set(run) == expected for run in runs)
 

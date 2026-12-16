@@ -59,6 +59,14 @@ On little-endian AArch64 with NEON, a fragment of 16–32 bytes or one to six co
 
 The log tests cover every trigger position for reads of 16 through 32 bytes and switch repeatedly between one-byte, short and large reads. Coverage includes arbitrary byte values in decimal runs, changing chunk sizes, overlapping matches, incomplete suffixes and writer failure after partial output.
 
+### Consecutive 32-byte reads
+
+A log forwarder that receives 32 bytes per call can release the safe prefix on each call, even if an ID straddles two reads. On little-endian AArch64 with NEON, policies with one to four distinct trigger bytes at the same offset below eight can use a precomputed lookup table. The low nibbles must be distinct. The scan compares all 32 original bytes and returns a bitmap of candidate locations. Verification still uses the full key or the compiled regex columns.
+
+For nonzero offsets, the redactor reuses 40 bytes of its existing allocation. Only the prefix through the preceding context and pending bytes is live between calls. A change of read size, multiple possible matches, or missing right context can hand the original suffix back to the regular scanner. For a literal starting with its trigger, a single late start can be saved and checked directly on the next read. If that read contains no other trigger, the redactor can release all remaining settled bytes immediately. No call waits to collect a batch of reads.
+
+The [public API tests](../tests/redact.rs) move matches through every lane, switch from 32 bytes to other read sizes, and test an output failure while the window is active. The literal test checks every width from one to eight, valid and invalid completions and end of field before the next read.
+
 ## Clean reads and log traffic
 
 A forwarder reading a quiet stream should avoid repeated small writes. For a short, clean read with up to seven pending bytes plus left context, the writer can receive the settled bytes in one call. The next read still sees the exact original suffix. A one-byte read can advance that suffix in place. For four to eight pending bytes, the redactor reads both ends of the old suffix before shifting them. This preserves the left context used by word boundaries even when the two reads overlap.
@@ -79,8 +87,10 @@ For a long log containing frequent punctuation, the first candidate can indicate
 
 The packed-key test exercises 16, 64 and 128 rules on both sides of the short read cutoff and compares the output with independent searches over the original field.
 
+The column verifier checks widths from 8 through 16 in fixed groups. It can read the same position twice because combining its code with itself leaves the result unchanged. The `column_windows_validate_every_position_and_alternative` test corrupts each byte in turn and checks that mixing two alternatives cannot produce a match. It also covers shorter widths and reads from 8 to 1,024 bytes.
+
 ## Reproduce
 
-`cargo test --locked --release -p stream-dlp --lib --test redact` passed 4 unit and 27 integration tests on Rust 1.85.0 and 1.100.0. They cover split points, greedy expressions, binary data, overlapping matches, errors and independent whole-field comparisons.
+`cargo test --locked --release -p stream-dlp --lib --test redact` passed 4 unit and 32 integration tests on Rust 1.85.0 and 1.100.0. They cover split points, greedy expressions, binary data, overlapping matches, errors and independent whole-field comparisons.
 
-See the [415-case comparison and profiles](../benchmarks/results/redact-small/README.md) for the effect of short reads, repeated delimiters and chunk size. Run `cargo run --release --locked --manifest-path benchmarks/redact/Cargo.toml --features pcre2 -- --full` to compare equivalent output on literals, fixed and variable IDs and mixed regexes. See the [256-byte results and reproduction steps](../benchmarks/results/redact-256/README.md), the [previous comparison](../benchmarks/results/redact-followup/README.md) and the [original baseline](../benchmarks/results/stream-redaction/README.md) for engine versions, per-workload results and the distinction between push latency and throughput.
+See the [32-byte comparison and longer checks](../benchmarks/results/redact-32/README.md) for all 415 cases and individual run variation. See the [earlier comparison and profiles](../benchmarks/results/redact-small/README.md) for the effect of short reads, repeated delimiters and chunk size. Run `cargo run --release --locked --manifest-path benchmarks/redact/Cargo.toml --features pcre2 -- --full` to compare equivalent output on literals, fixed and variable IDs and mixed regexes. See the [256-byte results and reproduction steps](../benchmarks/results/redact-256/README.md), the [previous comparison](../benchmarks/results/redact-followup/README.md) and the [original baseline](../benchmarks/results/stream-redaction/README.md) for engine versions, per-workload results and the distinction between push latency and throughput.

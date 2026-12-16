@@ -19,7 +19,8 @@ pub(crate) struct Fixed {
     filter: u8,
     screen: Option<Screen>,
     check_letters: u64,
-    head: Option<u8>,
+    // Foldable leading letters share one bit per ASCII letter.
+    initials: u32,
     keys: Box<[u64]>,
     multiplier: u64,
     shift: u32,
@@ -124,9 +125,7 @@ impl Fixed {
             filter: u8::MAX,
             screen: None,
             check_letters,
-            head: first[0]
-                .is_ascii_alphabetic()
-                .then_some(first[0].to_ascii_lowercase()),
+            initials: 0,
             keys: vec![0; size].into_boxed_slice(),
             multiplier: 0x9e3779b97f4a7c15,
             shift: 64 - size.trailing_zeros(),
@@ -147,8 +146,8 @@ impl Fixed {
             {
                 return None;
             }
-            if !bytes[0].eq_ignore_ascii_case(&first[0]) {
-                table.head = None;
+            if bytes[0].is_ascii_alphabetic() {
+                table.initials |= 1 << (bytes[0] & 31);
             }
             let mut fold = 0;
             for (i, b) in bytes.iter().enumerate() {
@@ -234,7 +233,28 @@ impl Fixed {
         slot
     }
 
+    #[cfg(all(
+        target_arch = "aarch64",
+        target_feature = "neon",
+        target_endian = "little"
+    ))]
     #[inline]
+    pub(super) fn literal(&self) -> bool {
+        self.max_digits == 0
+    }
+    #[inline(always)]
+    pub(super) fn matches_key(&self, tail: &[u8]) -> bool {
+        let raw = if let Some(head) = tail.first_chunk::<8>() {
+            u64::from_le_bytes(*head) & self.mask
+        } else {
+            pack(&tail[..self.prefix])
+        };
+        // Fold only columns containing letters in every key.
+        let key = raw | self.fold;
+        key != 0 && self.keys[self.slot(key)] == key
+    }
+
+    #[inline(always)]
     pub(super) fn match_end(&self, data: &[u8], start: usize) -> Option<usize> {
         // Formatting punctuation is frequent in logs. Reject a missing
         // decimal suffix before doing a dictionary lookup.
@@ -248,15 +268,7 @@ impl Fixed {
         {
             return None;
         }
-        let tail = &data[start..];
-        let raw = if let Some(head) = tail.first_chunk::<8>() {
-            u64::from_le_bytes(*head) & self.mask
-        } else {
-            pack(&tail[..self.prefix])
-        };
-        // Only columns that are ASCII letters in every pattern are folded.
-        let key = raw | self.fold;
-        if key == 0 || self.keys[self.slot(key)] != key {
+        if !self.matches_key(&data[start..]) {
             return None;
         }
         let mut end = start + self.prefix;
@@ -337,14 +349,13 @@ impl Fixed {
         if data.get(pos + digit).is_some_and(|b| !b.is_ascii_digit()) {
             return true;
         }
-        self.head.is_some_and(|head| {
-            let byte = if pos < pending.len() {
-                pending[pos]
-            } else {
-                data[pos - pending.len()]
-            };
-            !byte.eq_ignore_ascii_case(&head)
-        })
+        let byte = if pos < pending.len() {
+            pending[pos]
+        } else {
+            data[pos - pending.len()]
+        };
+        self.initials != 0
+            && (!byte.is_ascii_alphabetic() || (self.initials & (1 << (byte & 31))) == 0)
     }
 
     // Long fragments with several triggers are often runs of near misses.

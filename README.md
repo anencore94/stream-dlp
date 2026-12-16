@@ -16,7 +16,7 @@ Built by [Jaeyeon Kim](https://github.com/anencore94) · MIT · [Try the offline
 
 Use the Rust [streaming redactor](docs/stream-redaction.md) to delete matched ranges across chunk boundaries while forwarding settled bytes. For a blocked request that must send zero bytes, retain the complete request until the final verdict.
 
-In a [415-case comparison](benchmarks/results/redact-small/README.md) on one Apple M2 thread, the 20 workloads with frequent matches reached 5.71–7.47 GiB/s at 256 bytes per read and 1.55–2.23 GiB/s at 32 bytes. With 64 rules combining alternatives, character classes and bounded repetition, throughput at 32 bytes rose from 1.38 to 2.23 GiB/s. These measurements include streaming deletion and output copies to a reused vector.
+In a [415-case comparison](benchmarks/results/redact-32/README.md) on one Apple M2 thread, the 20 workloads with frequent matches reached 5.10–6.21 GiB/s at 32 bytes per read and 5.79–8.33 GiB/s at 256 bytes. With 64 rules combining alternatives, character classes and bounded repetition, throughput at 32 bytes rose from 2.23 to 5.33 GiB/s. These are pooled medians for synthetic fields, including output copies to a reused vector. Individual runs varied.
 
 ## Quickstart
 

@@ -9,7 +9,9 @@ suite=${1:-dense}
 case "$suite" in
     dense) set -- initial:4b3b404 previous:6d10ccd current:22465fc ;;
     small) set -- initial:6d10ccd previous:d98769e current:85d138b ;;
-    *) echo "Usage: sh benchmarks/redact/replay_256.sh [dense|small]" >&2; exit 2 ;;
+    # The initial build isolates the key layout change.
+    block32) set -- initial:1c512b7 previous:c6b57c6 current:cbeb82a ;;
+    *) echo "Usage: sh benchmarks/redact/replay_256.sh [dense|small|block32]" >&2; exit 2 ;;
 esac
 
 for pair do
@@ -98,9 +100,19 @@ PY
 }
 
 focus general 16 clean 1024 general-clean
-if [ "$suite" = small ]; then
+if [ "$suite" != dense ]; then
     focus literal 16 dense 65536 literal-16
     focus literal 128 dense 65536 literal-128
+fi
+
+if [ "$suite" = block32 ]; then
+    # Repeat the full matrix in a different order. Keep the first pair.
+    measure current engines-c
+    measure initial baseline-c --core-only
+    measure previous previous-c --core-only
+    measure previous previous-d --core-only
+    measure initial baseline-d --core-only
+    measure current engines-d
 fi
 
 python3 -I benchmarks/redact/compare_256.py "$d" > "$d/changes.csv"

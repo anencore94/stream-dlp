@@ -41,6 +41,13 @@ def native_gateway(provider, protocol):
 
 
 class NativeHookSdkTests(unittest.TestCase):
+    def test_streamredact_scans_bytes_after_private_rewrite(self):
+        from streamredact import Scanner
+
+        changed = private_policy.create_hook().rewrite("chat", b"INJECT_DLP")
+        scanner = Scanner([r"DEMO-[0-9]{6}"], [])
+        self.assertEqual(scanner.scan_chunks([changed[:5], changed[5:]]), (0, 0, 11))
+
     def test_same_hook_rewrites_all_markers_and_preserves_clean_bytes(self):
         hook = private_policy.create_hook()
         for protocol in PROTOCOLS:

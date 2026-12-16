@@ -116,7 +116,7 @@ dependencies = [
  "pcre2",
  "regex",
  "regex-automata",
- "stream-dlp",
+ "streamredact",
 ]
 
 [[package]]
@@ -155,7 +155,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
-name = "stream-dlp"
+name = "streamredact"
 version = "0.2.0"
 dependencies = [
  "memchr",

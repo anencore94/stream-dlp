@@ -4,18 +4,18 @@ A platform engineer wants the file reader to return build logs and withhold a pr
 
 ## Try the offline demo
 
-Open `stream-dlp.html` in a browser with WebAssembly SIMD. Select **Renamed code** to compare a pricing function with its protected reference. Select **Near miss** to see an allowed result. Change the last digit from 2 to 1 and watch the policy withhold the entire field.
+Open `streamredact.html` in a browser with WebAssembly SIMD. Select **Renamed code** to compare a pricing function with its protected reference. Select **Near miss** to see an allowed result. Change the last digit from 2 to 1 and watch the policy withhold the entire field.
 
 The demo runs the Rust scanner in the browser. Its byte counter simulates an application enforcing a verdict on one UTF-8 field. It makes no model calls. Use synthetic inputs, up to 16 KiB per field.
 
-Download the `stream-dlp-playground` artifact from a successful Go and WebAssembly workflow or build it from this checkout with the same prerequisites as [the workflow](../.github/workflows/go-wasm.yml).
+Download the `streamredact-playground` artifact from a successful Go and WebAssembly workflow or build it from this checkout with the same prerequisites as [the workflow](../.github/workflows/go-wasm.yml).
 
 ```sh
 ./scripts/check-go-wasm.sh
 node examples/playground/build.mjs
 ```
 
-The [builder](../examples/playground/build.mjs) checks the six tool results against their labels using the packaged scanner before writing `dist/stream-dlp.html`. Run the [browser test](../examples/playground/check.mjs) with Chrome and playwright-core to check editing, mobile layout and offline behavior.
+The [builder](../examples/playground/build.mjs) checks the six tool results against their labels using the packaged scanner before writing `dist/streamredact.html`. Run the [browser test](../examples/playground/check.mjs) with Chrome and playwright-core to check editing, mobile layout and offline behavior.
 
 ## Run the example
 
@@ -23,17 +23,17 @@ From this checkout, use Python 3.10+ and a Rust toolchain. In a pilot bundle, yo
 
 ```sh
 python -m pip install ./bindings/python
-stream-dlp evaluate --demo
+streamredact evaluate --demo
 ```
 
-The [eight synthetic cases](../bindings/python/python/stream_dlp_adapter/pilot/cases.jsonl) include renamed code, a reformatted excerpt, a test card and a restricted project name. Four cases should be blocked and four allowed. These examples check the installation. Estimate accuracy on independently labeled cases for your application.
+The [eight synthetic cases](../bindings/python/python/streamredact_adapter/pilot/cases.jsonl) include renamed code, a reformatted excerpt, a test card and a restricted project name. Four cases should be blocked and four allowed. These examples check the installation. Estimate accuracy on independently labeled cases for your application.
 
 ## Run your own local trial
 
 Download [policy.json](../examples/playground/policy.json) and [cases.jsonl](../examples/playground/cases.jsonl) into an empty directory. The four cases exercise a project rule and a built-in preset. For private code, add `dlp_code_files` with absolute paths to trusted local references and choose the matching [precision controls](precision.md).
 
 ```sh
-stream-dlp evaluate --policy policy.json cases.jsonl --json > report.json
+streamredact evaluate --policy policy.json cases.jsonl --json > report.json
 ```
 
 The sample should produce two correct allows and two correct blocks. Repeat with [incomplete.json](../examples/playground/incomplete.json) to simulate accidentally removing the project rule. Expect exit 1 and a missed block on line 2. See the [pilot guide](../examples/playground/START-HERE.md) for a CI exercise.

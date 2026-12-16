@@ -15,7 +15,7 @@ use std::{
     sync::{Arc, Barrier},
     time::Instant,
 };
-use stream_dlp::Policy;
+use streamredact::Policy;
 
 type Check = Box<dyn FnMut(&str) -> bool>;
 

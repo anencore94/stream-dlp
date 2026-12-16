@@ -5,7 +5,7 @@ from pathlib import Path
 import yaml
 from litellm.exceptions import GuardrailRaisedException
 from litellm.integrations.custom_guardrail import CustomGuardrail
-from stream_dlp_native import Scanner
+from streamredact_native import Scanner
 
 from ._chat_policy import (
     SCANNER as SCANNER,
@@ -16,7 +16,7 @@ from .agent import AgentPolicy
 from .rules import _compile_rules
 
 
-def load_litellm_scanner(path, *, guardrail_name="stream-dlp") -> Scanner | AgentPolicy:
+def load_litellm_scanner(path, *, guardrail_name="streamredact") -> Scanner | AgentPolicy:
     """Compile a named, default-on pre-call policy from a single LiteLLM YAML file.
 
     Each load takes a snapshot. Use literal rules in the selected guardrail and
@@ -37,8 +37,8 @@ def load_litellm_scanner(path, *, guardrail_name="stream-dlp") -> Scanner | Agen
     if len(matches) != 1:
         raise ValueError(f"expected exactly one guardrail named {guardrail_name!r}")
     params = matches[0].get("litellm_params")
-    if not isinstance(params, dict) or params.get("guardrail") != "stream_dlp_adapter.litellm.StreamDlp":
-        raise ValueError("expected a stream_dlp_adapter.litellm.StreamDlp guardrail")
+    if not isinstance(params, dict) or params.get("guardrail") != "streamredact_adapter.litellm.StreamRedact":
+        raise ValueError("expected a streamredact_adapter.litellm.StreamRedact guardrail")
     mode = params.get("mode")
     pre_call = mode == "pre_call" or (isinstance(mode, list) and "pre_call" in mode)
     if not pre_call or params.get("default_on") is not True:
@@ -68,7 +68,7 @@ def load_litellm_scanner(path, *, guardrail_name="stream-dlp") -> Scanner | Agen
     return _compile_rules(params)
 
 
-class StreamDlp(CustomGuardrail):
+class StreamRedact(CustomGuardrail):
     def __init__(self, **kwargs):
         policy = {name: kwargs.pop(name) for name in list(kwargs) if name.startswith("dlp_")}
         super().__init__(**kwargs)
@@ -95,12 +95,12 @@ class StreamDlp(CustomGuardrail):
         return data
 
 
-class StreamDlpGuardrail(CustomGuardrail):
+class StreamRedactGuardrail(CustomGuardrail):
     """Block or mask matches on every route LiteLLM translates for guardrails.
 
     LiteLLM extracts request and response text from Chat Completions,
     Anthropic Messages, Responses and streamed replies, then calls
-    ``apply_guardrail``. Use ``StreamDlp`` instead when a Chat agent transcript
+    ``apply_guardrail``. Use ``StreamRedact`` instead when a Chat agent transcript
     must be rejected for unsupported fields or checked across turns.
 
     Settings: ``dlp_presets``, ``dlp_patterns``, ``dlp_proximity``, ``dlp_luhn``,

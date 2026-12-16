@@ -1,6 +1,6 @@
 # Guard a kagent file reader on Agent Substrate
 
-A coding agent can reach a file tool and a model. A destination grant lets it contact each service. Stream DLP checks the data on those connections. A client may read `README.md`, but a matching argument must stop before dispatch. A read of `private.txt` may run and return a restricted result. In that case the tool service withholds the result. The model service checks the complete transcript independently.
+A coding agent can reach a file tool and a model. A destination grant lets it contact each service. StreamRedact checks the data on those connections. A client may read `README.md`, but a matching argument must stop before dispatch. A read of `private.txt` may run and return a restricted result. In that case the tool service withholds the result. The model service checks the complete transcript independently.
 
 If you build your own Go model, [wrap the kagent model](../docs/go-wasm.md#kagent-go-model) using WASM or [native Rust via cgo](../docs/go-native.md#use-in-an-agent-or-gateway). It checks tool arguments and results before model dispatch. The model wrapper can [inspect plain tool results directly](../docs/go-sdk.md) without marshaling a second request body. Keep tool execution and network controls separate.
 
@@ -15,7 +15,7 @@ This development preview targets kagent and Agent Substrate **v1.0.1**. Build th
 
 ## Route the Actor
 
-Use [kagent.yaml](kagent.yaml) with the managed `kagent-default` harness. Its `ModelConfig` points to the guarded Chat Completions base URL. Its `RemoteMCPServer` points to a separate guarded Streamable HTTP service. The inline Agent selects both and exposes only `read_file`. The example requires two existing HTTPS Services in namespace `dlp`, certificates and trusted roots for both destinations, and a Secret named `stream-dlp-client` in `kagent`. Supply a scoped model gateway credential in `model-key` and an independent tool credential in `tool-key`. Keep provider credentials outside the Actor. Authenticate the model key in the gateway and validate `X-Tool-Key` at the trusted tool service or its ingress.
+Use [kagent.yaml](kagent.yaml) with the managed `kagent-default` harness. Its `ModelConfig` points to the guarded Chat Completions base URL. Its `RemoteMCPServer` points to a separate guarded Streamable HTTP service. The inline Agent selects both and exposes only `read_file`. The example requires two existing HTTPS Services in namespace `dlp`, certificates and trusted roots for both destinations, and a Secret named `streamredact-client` in `kagent`. Supply a scoped model gateway credential in `model-key` and an independent tool credential in `tool-key`. Keep provider credentials outside the Actor. Authenticate the model key in the gateway and validate `X-Tool-Key` at the trusted tool service or its ingress.
 
 kagent [infers model and MCP grants](https://github.com/kagent-dev/kagent/blob/v1.0.1/docs/architecture/egress-policies.md). Each grant covers the entire origin. Give each guarded service its own origin, block access to unguarded backends and audit other grants, shared children and redirects. Additional `egressPolicyRefs` only add access. The guards do not intercept other origins, tools running inside the Actor, TLS tunnels or arbitrary network traffic.
 
@@ -34,8 +34,8 @@ Install `python -m pip install './bindings/python[litellm]' 'litellm[proxy]==1.1
 ```python
 import os
 from litellm.proxy.proxy_server import app as proxy
-from stream_dlp_adapter.kagent import KagentChatGuard
-from stream_dlp_adapter.litellm import load_litellm_scanner
+from streamredact_adapter.kagent import KagentChatGuard
+from streamredact_adapter.litellm import load_litellm_scanner
 
 policy = load_litellm_scanner(os.environ["CONFIG_FILE_PATH"])
 app = KagentChatGuard(proxy, policy, model="demo")
@@ -48,9 +48,9 @@ Only POST `/v1/chat/completions` with the configured model alias and UTF-8 JSON 
 Install `python -m pip install ./bindings/python 'mcp==2.3.0'` in the tool service. Keep access control and the path allowlist in the tool implementation. The test [server](test_mcp_wire.py) uses synthetic files. Given an existing Python SDK `MCPServer` named `server`, wrap it as follows.
 
 ```python
-from stream_dlp_adapter.agent import AgentPolicy
-from stream_dlp_adapter.mcp import McpGuard
-from stream_dlp_native import Scanner
+from streamredact_adapter.agent import AgentPolicy
+from streamredact_adapter.mcp import McpGuard
+from streamredact_native import Scanner
 
 policy = AgentPolicy(Scanner([r"\bDEMO-[0-9]{6}\b"], [("account", "transfer", 12)]))
 app = McpGuard(server.streamable_http_app(stateless_http=True, json_response=True), policy)
@@ -73,8 +73,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import grpc
 from envoy.service.ext_proc.v3 import external_processor_pb2_grpc as rpc
-from stream_dlp_adapter.substrate import SubstrateEgressProcessor
-from stream_dlp_native import Scanner
+from streamredact_adapter.substrate import SubstrateEgressProcessor
+from streamredact_native import Scanner
 
 scanner = Scanner([r"\bDEMO-[0-9]{6}\b"], [])
 service = grpc.server(ThreadPoolExecutor(max_workers=8))
@@ -89,11 +89,11 @@ service.start()
 service.wait_for_termination()
 ```
 
-Use a Service named `stream-dlp-headers` in `dlp` with a Substrate service-DNS certificate for `stream-dlp-headers.dlp.svc`. Expose gRPC over TLS 1.3 to the egress gateway. Supply these flags to the platform operator's `ate-setup` configuration.
+Use a Service named `streamredact-headers` in `dlp` with a Substrate service-DNS certificate for `streamredact-headers.dlp.svc`. Expose gRPC over TLS 1.3 to the egress gateway. Supply these flags to the platform operator's `ate-setup` configuration.
 
 ```text
 --atenet-dataplane envoy
---experimental-additional-egress-extproc-service dlp/stream-dlp-headers:50051
+--experimental-additional-egress-extproc-service dlp/streamredact-headers:50051
 ```
 
 The processor checks the authenticated gateway's certificate SAN (default `spiffe://cluster.local/ns/ate-system/sa/atenet-egress`, configurable via `gateway_spiffe_id`) and requires the verified worker-for-actor identity in Envoy filter state. It expects the default Actor trust domain. It scans each header name and value separately, including the raw request target and one URL-decoded form. Do not log these values. They can include credentials. The processor has no visibility into bodies, TLS passthrough or WebSocket frames.
@@ -103,7 +103,7 @@ The processor checks the authenticated gateway's certificate SAN (default `spiff
 Run from the repository root with Rust, CPython 3.12 and OpenSSL. The optional Go check downloads pinned kagent sources and uses its Go module toolchain. The schema check requires uv and network access.
 
 ```sh
-STREAM_DLP_TEST_KAGENT=1 ./scripts/check-scenarios.sh
+STREAMREDACT_TEST_KAGENT=1 ./scripts/check-scenarios.sh
 uv run scripts/check_agent_contracts.py
 ```
 

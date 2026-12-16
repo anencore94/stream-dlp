@@ -6,10 +6,10 @@ import threading
 import unittest
 from unittest.mock import AsyncMock, Mock, call, patch
 
-from stream_dlp_adapter.ingress import ChatDlpIngress
-from stream_dlp_adapter.agent import AgentPolicy
-from stream_dlp_adapter._chat_policy import inspect_messages
-from stream_dlp_native import Scanner
+from streamredact_adapter.ingress import ChatDlpIngress
+from streamredact_adapter.agent import AgentPolicy
+from streamredact_adapter._chat_policy import inspect_messages
+from streamredact_native import Scanner
 
 
 SCANNER = Scanner([r"\bWHEEL-[0-9]{6}\b"], [])
@@ -103,7 +103,7 @@ class IngressAsgiTests(unittest.IsolatedAsyncioTestCase):
             spools.append(spool)
             return spool
 
-        with patch("stream_dlp_adapter.ingress.SpooledTemporaryFile", observe_new_spool):
+        with patch("streamredact_adapter.ingress.SpooledTemporaryFile", observe_new_spool):
             for raw in (b'{"messages":[]}', large, large.replace(b'"}]}', b' WHEEL-123456"}]}')):
                 with self.subTest(length=len(raw)):
                     admitted, responses = await exchange([raw[:31], raw[31:]], spool_memory_bytes=32)
@@ -125,7 +125,7 @@ class IngressAsgiTests(unittest.IsolatedAsyncioTestCase):
                 rollovers.append(self.tell())
                 super().rollover()
 
-        with patch("stream_dlp_adapter.ingress.SpooledTemporaryFile", ObservedSpool):
+        with patch("streamredact_adapter.ingress.SpooledTemporaryFile", ObservedSpool):
             for size in (limit - 1, limit, limit + 1):
                 with self.subTest(wire_bytes=size):
                     rollovers.clear()
@@ -150,7 +150,7 @@ class IngressAsgiTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await replay())["type"], "http.disconnect")
 
         scope = {"type": "http", "method": "POST", "path": "/v1/chat/completions"}
-        with patch("stream_dlp_adapter.ingress.SpooledTemporaryFile", return_value=spool):
+        with patch("streamredact_adapter.ingress.SpooledTemporaryFile", return_value=spool):
             await ChatDlpIngress(downstream, SCANNER, spool_memory_bytes=32)(scope, receive, None)
 
     async def test_rewritten_length_and_headers_match_replayed_utf8(self):
@@ -194,7 +194,7 @@ class IngressLimitTests(unittest.IsolatedAsyncioTestCase):
     async def test_known_oversize_rejected_before_opening_or_reading(self):
         for values in ((b"257",), (b"00257", b"257"), (b"257, 00257",), (b"9" * 8000,)):
             with self.subTest(values=values), patch(
-                "stream_dlp_adapter.ingress.SpooledTemporaryFile", side_effect=AssertionError("opened spool")
+                "streamredact_adapter.ingress.SpooledTemporaryFile", side_effect=AssertionError("opened spool")
             ):
                 admitted, responses = await exchange([], max_body_bytes=256,
                                                      headers=[(b"content-length", v) for v in values])
@@ -330,7 +330,7 @@ class IngressLimitTests(unittest.IsolatedAsyncioTestCase):
         app = AsyncMock()
         gate = ChatDlpIngress(app, SCANNER, spool_memory_bytes=1, max_in_flight=1)
         receive = AsyncMock(return_value={"type": "http.request", "body": self.clean})
-        with patch("stream_dlp_adapter.ingress.SpooledTemporaryFile", PausedSpool):
+        with patch("streamredact_adapter.ingress.SpooledTemporaryFile", PausedSpool):
             task = asyncio.create_task(gate(self.scope, receive, AsyncMock()))
             try:
                 await asyncio.wait_for(started.wait(), timeout=5)

@@ -1,4 +1,4 @@
-# Working on Stream DLP
+# Working on StreamRedact
 
 Follow [Feature acceptance](README.md#feature-acceptance) for every feature change, including changes made directly on a branch.
 

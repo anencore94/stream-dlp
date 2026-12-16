@@ -1,12 +1,12 @@
-"""Synthetic Korean translation service. Only the request guard runs inside Stream DLP."""
+"""Synthetic Korean translation service. Only the request guard runs inside StreamRedact."""
 import asyncio
 import re
 import time
 
 import httpx
-from stream_dlp_adapter.agent import AgentPolicy
-from stream_dlp_adapter.gateway import create_gateway
-from stream_dlp_native import Scanner
+from streamredact_adapter.agent import AgentPolicy
+from streamredact_adapter.gateway import create_gateway
+from streamredact_native import Scanner
 
 # Deliberately fictional identifiers. Match on a comparison view, never on a
 # lossy transformation of the actual text to be sent to a model.

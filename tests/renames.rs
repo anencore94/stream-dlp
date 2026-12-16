@@ -1,6 +1,6 @@
 //! A file reader returns the same expression with new local names.
 use std::sync::Arc;
-use stream_dlp::{Hit, RenameIndex};
+use streamredact::{Hit, RenameIndex};
 
 const SOURCE: &[u8] = b"def estimate_quota(units): return units * 137 + 1234567";
 

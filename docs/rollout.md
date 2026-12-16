@@ -12,8 +12,8 @@ Start with an integration owner and a reviewer. Record their names, a policy rev
 ## Verify the policy inputs
 
 ```sh
-stream-dlp evaluate --demo --evidence
-stream-dlp evaluate --policy policy.json cases.jsonl --expected-policy-sha256 "$APPROVED_SHA256" --evidence > report.json
+streamredact evaluate --demo --evidence
+streamredact evaluate --policy policy.json cases.jsonl --expected-policy-sha256 "$APPROVED_SHA256" --evidence > report.json
 ```
 
 Obtain the approved digest from the reviewed policy revision. A changed policy exits 2 before case replay. Exit 1 means a label mismatch. Require both allowed and blocked controls and check the exit code before accepting a report. SHA-256 covers the exact policy and JSONL bytes including newlines. Record the wheel checksum, checkout revision and referenced source file digests separately. This evaluates [agent cases](pilot.md). It does not test a running gateway.
@@ -22,7 +22,7 @@ Keep policy files, case files and reference sources in access-controlled storage
 
 ## Canary and rollback for LiteLLM
 
-1. Install the [tested gateway dependencies](../integration/gateways.md#litellm-on-every-route) including LiteLLM 1.113.0. Run `stream-dlp validate-litellm integration/litellm-unified.example.yaml`. The core wheel needs PyYAML for this command. It compiles one standalone stream-dlp entry with both modes and default_on enabled. Includes and duplicate keys are rejected. Model routes, other guardrails and live hook registration require separate checks.
+1. Install the [tested gateway dependencies](../integration/gateways.md#litellm-on-every-route) including LiteLLM 1.113.0. Run `streamredact validate-litellm integration/litellm-unified.example.yaml`. The core wheel needs PyYAML for this command. It compiles one standalone streamredact entry with both modes and default_on enabled. Includes and duplicate keys are rejected. Model routes, other guardrails and live hook registration require separate checks.
 2. Use the [sample](../integration/litellm-unified.example.yaml) on a synthetic tenant with a loopback provider. Start in block mode. Restrict direct provider access. Confirm one provider POST for clean input and zero connections, body bytes and POSTs for denied requests on each route. Verify a blocked reply sends no matched text to the client. Use the [live tests](../integration/test_litellm_unified.py) as the reference.
 3. For optional mask mode confirm the downstream request contains the expected marker. Replies, tool arguments and code-reference matches still block. Record per-route counts, latency and configuration digest without request bodies.
 4. Stop admission on any unexpected provider traffic, missing hook or unexplained denial. Restore the previously verified gateway image and policy together. Restart and repeat both controls before reopening. Keep unverified routes closed.
@@ -46,13 +46,13 @@ The rollout harness checks blocked streaming requests for zero provider traffic.
 
 ## Require an approved policy at the dedicated proxy
 
-Run `stream-dlp evaluate --policy policy.json cases.jsonl --evidence` on the final files. A reviewer should verify the cases, deployment revision and digests before copying the approved `bundle_sha256` into a separate JSON file. Store that file under independent write controls. The digest is SHA-256 of concatenated binary SHA-256 digests of the policy followed by each reference in configured order. This covers the actual bytes consumed. Pin the wheel separately.
+Run `streamredact evaluate --policy policy.json cases.jsonl --evidence` on the final files. A reviewer should verify the cases, deployment revision and digests before copying the approved `bundle_sha256` into a separate JSON file. Store that file under independent write controls. The digest is SHA-256 of concatenated binary SHA-256 digests of the policy followed by each reference in configured order. This covers the actual bytes consumed. Pin the wheel separately.
 
 ```json
 {"owner":"platform","reviewer":"risk","revision":"pilot-7","routes":["chat"],"expires":"2027-01-01","bundle_sha256":"REPLACE_WITH_APPROVED_DIGEST"}
 ```
 
-Install the `signed-approval` extra and add `--approval review.json --reviewer-keys reviewers.json` to the existing `stream-dlp-gateway` command. Use distinct owner and reviewer labels. Routes are chat, responses and anthropic. Missing fields, extra fields, changed references, wrong routes and expired approvals stop startup. The expiry date is exclusive at 00:00 UTC. Subsequent HTTP requests receive 503 from that date. Already admitted work can finish. Restart after changing policy or approval files. Omitting both flags leaves the existing mode unchanged.
+Install the `signed-approval` extra and add `--approval review.json --reviewer-keys reviewers.json` to the existing `streamredact-gateway` command. Use distinct owner and reviewer labels. Routes are chat, responses and anthropic. Missing fields, extra fields, changed references, wrong routes and expired approvals stop startup. The expiry date is exclusive at 00:00 UTC. Subsequent HTTP requests receive 503 from that date. Already admitted work can finish. Restart after changing policy or approval files. Omitting both flags leaves the existing mode unchanged.
 
 The approval wrapper writes JSON to stderr by default. It does not log bodies, reference paths, identifiers from requests or headers. An operator must collect and protect these events separately. A digest cannot authenticate the reviewer or provide immutable storage.
 
@@ -79,7 +79,7 @@ Use an isolated Linux environment with Rust and Python 3.12. Install the wheel u
 ```sh
 set -e
 mkdir -p dist/endurance
-cargo test --locked --release -p stream-dlp
+cargo test --locked --release -p streamredact
 scripts/check-installed-scenarios.sh "$(command -v python)"
 cargo run --locked --release --example soak -- 3600 > dist/endurance/soak.csv
 python -I benchmarks/slot_soak.py --seconds 1800 > dist/endurance/slots.csv

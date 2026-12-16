@@ -11,10 +11,10 @@ git describe --always --dirty > "$out/commit"
 CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128" cargo rustc \
     --manifest-path bindings/wasm/Cargo.toml --locked --release --target wasm32-unknown-unknown \
     -- -C link-arg=--max-memory=67108864
-cp bindings/wasm/target/wasm32-unknown-unknown/release/stream_dlp_wasm.wasm "$out/scanner.wasm"
-(cd bindings/go && go test -tags streamdlp_native -mod=readonly -c -o "$out/go-load" .)
+cp bindings/wasm/target/wasm32-unknown-unknown/release/streamredact_wasm.wasm "$out/scanner.wasm"
+(cd bindings/go && go test -tags streamredact_native -mod=readonly -c -o "$out/go-load" .)
 for side in wasm native; do
-    STREAM_DLP_WASM="$out/scanner.wasm" STREAM_DLP_TEST_BACKEND="$side" "$out/go-load" \
+    STREAMREDACT_WASM="$out/scanner.wasm" STREAMREDACT_TEST_BACKEND="$side" "$out/go-load" \
         -test.run '^$' -test.bench '^Benchmark(Families|Scan|Inspect)$' \
         -test.benchtime 300ms -test.count 3 -test.benchmem > "$out/$side.txt"
 done

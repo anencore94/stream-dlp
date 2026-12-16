@@ -1,4 +1,4 @@
-# Stream DLP benchmark results
+# StreamRedact benchmark results
 
 Local arm64 macOS, eight reported logical CPUs, CPython 3.12.11, Cargo release builds.
 The live worker used the local LiteLLM checkout at `675f6ce964`

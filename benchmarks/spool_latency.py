@@ -80,8 +80,8 @@ def stats(waves):
 
 
 def run(args):
-    from stream_dlp_adapter import ingress
-    from stream_dlp_native import stream_dlp_native
+    from streamredact_adapter import ingress
+    from streamredact_native import streamredact_native
     import uvicorn
 
     wire_digest = hashlib.sha256()
@@ -99,8 +99,8 @@ def run(args):
         "logical_cpus": os.cpu_count(), "python": platform.python_version(),
         "checkout_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=HERE, text=True).strip(),
         "policy": {"patterns": [r"\bWHEEL-[0-9]{6}\b"], "proximity": [["origin", "target", 10]]},
-        "stream_dlp": version("stream-dlp"), "litellm": version("litellm"), "uvicorn": uvicorn.__version__,
-        "extension_sha256": hashlib.sha256(Path(stream_dlp_native.__file__).read_bytes()).hexdigest(),
+        "streamredact": version("streamredact"), "litellm": version("litellm"), "uvicorn": uvicorn.__version__,
+        "extension_sha256": hashlib.sha256(Path(streamredact_native.__file__).read_bytes()).hexdigest(),
         "middleware_sha256": hashlib.sha256(Path(ingress.__file__).read_bytes()).hexdigest(),
         "payload_bytes": _FIXTURE.size, "client_chunk_bytes": _FIXTURE.width,
         "payload_sha256": wire_digest.hexdigest(),

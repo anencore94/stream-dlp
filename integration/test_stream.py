@@ -1,9 +1,9 @@
-"""Verify the public incremental API against an installed stream-dlp wheel."""
+"""Verify the public incremental API against an installed streamredact wheel."""
 
 import random
 import unittest
 
-from stream_dlp_native import Scan, Scanner
+from streamredact_native import Scan, Scanner
 
 
 PATTERNS = [r"\bDEMO-[0-9]{6}\b", r"\xFF\x00", r"\xE2\x98\x83"]

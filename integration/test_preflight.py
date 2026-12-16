@@ -4,12 +4,12 @@ import io
 import tempfile
 import unittest
 
-from stream_dlp_adapter.cli import main
+from streamredact_adapter.cli import main
 
 CONFIG = """guardrails:
-  - guardrail_name: stream-dlp
+  - guardrail_name: streamredact
     litellm_params:
-      guardrail: stream_dlp_adapter.litellm.StreamDlpGuardrail
+      guardrail: streamredact_adapter.litellm.StreamRedactGuardrail
       mode: [pre_call, post_call]
       default_on: true
       dlp_patterns: ['PRIVATE']

@@ -3,7 +3,7 @@ requires = ["maturin==1.16.0"]
 build-backend = "maturin"
 
 [project]
-name = "stream-dlp"
+name = "streamredact"
 authors = [{name = "Jaeyeon Kim"}]
 version = "0.2.0"
 description = "Redact sensitive bytes across stream chunks and check requests before dispatch"
@@ -13,13 +13,12 @@ license = "MIT"
 license-files = ["licenses/LICENSE", "licenses/THIRD-PARTY-NOTICES.txt", "licenses/RUST-STANDARD-LIBRARY-COPYRIGHT.html"]
 
 [project.urls]
-Repository = "https://github.com/anencore94/stream-dlp"
-Issues = "https://github.com/anencore94/stream-dlp/issues"
+"Rust API" = "https://docs.rs/streamredact"
 
 [project.scripts]
-stream-dlp = "stream_dlp_adapter.cli:main"
-stream-dlp-tool-hook = "stream_dlp_adapter.tool_hook:main"
-stream-dlp-gateway = "stream_dlp_adapter.gateway:main"
+streamredact = "streamredact_adapter.cli:main"
+streamredact-tool-hook = "streamredact_adapter.tool_hook:main"
+streamredact-gateway = "streamredact_adapter.gateway:main"
 
 [project.optional-dependencies]
 signed-approval = ["cryptography>=41"]
@@ -29,8 +28,8 @@ substrate = ["grpcio>=1.74,<2", "xds-protos>=1.74,<2"]
 
 [tool.maturin]
 python-source = "python"
-module-name = "stream_dlp_native.stream_dlp_native"
-python-packages = ["stream_dlp_adapter", "stream_dlp"]
+module-name = "streamredact_native.streamredact_native"
+python-packages = ["streamredact_adapter", "streamredact"]
 bindings = "pyo3"
 exclude = ["**/__pycache__/**", "**/*.pyc"]
 

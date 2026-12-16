@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run from the repository root on Apple silicon with an audited candidate wheel.
 set -eu
-py=${STREAM_DLP_TEST_PYTHON:-python3.12}
+py=${STREAMREDACT_TEST_PYTHON:-python3.12}
 archive=$("$py" -I examples/playground/pack.py)
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
@@ -9,11 +9,11 @@ trap 'rm -rf "$stage"' EXIT
 cd "$stage/$(basename "$archive" .zip)"
 shasum -a 256 -c SHA256SUMS
 "$py" -I -m venv .venv
-.venv/bin/python -I -m pip --isolated install --no-index --find-links wheels stream-dlp==0.2.0
-.venv/bin/stream-dlp evaluate --demo --json > demo.json
-.venv/bin/stream-dlp evaluate --policy policy.json cases.jsonl --json > complete.json
+.venv/bin/python -I -m pip --isolated install --no-index --find-links wheels streamredact==0.2.0
+.venv/bin/streamredact evaluate --demo --json > demo.json
+.venv/bin/streamredact evaluate --policy policy.json cases.jsonl --json > complete.json
 result=0
-.venv/bin/stream-dlp evaluate --policy incomplete.json cases.jsonl --json > regression.json || result=$?
+.venv/bin/streamredact evaluate --policy incomplete.json cases.jsonl --json > regression.json || result=$?
 test "$result" = 1
 .venv/bin/python -I - <<'PY'
 import json

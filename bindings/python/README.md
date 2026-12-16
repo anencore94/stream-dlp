@@ -1,24 +1,24 @@
-# Stream DLP
+# StreamRedact
 
 Remove matching bytes across chunk boundaries or replace each overlapping group with a marker. This guide covers version 0.2.0.
 
 ```sh
-printf 'ticket DEMO-123456 closed' | stream-dlp redact --pattern 'DEMO-[0-9]{6}' --replacement '[ID]' --count
+printf 'ticket DEMO-123456 closed' | streamredact redact --pattern 'DEMO-[0-9]{6}' --replacement '[ID]' --count
 ```
 
 Expect `ticket [ID] closed` on stdout and a group count of 1 on stderr. A streaming filter can emit early. For zero provider bytes on denial, hold the request until inspection finishes.
 
-Stream DLP checks AI agent tool arguments and results locally before they leave your runtime. It scans bytes for bounded regular expressions, nearby keywords and excerpts of protected source code. The optional LiteLLM adapters cover strict Chat transcripts and unified Chat, Messages and Responses checks. It requires CPython 3.10 or later. The build workflow targets macOS arm64 and Linux x86_64 and aarch64 with glibc. Building from source requires a compatible Rust toolchain. The macOS wheel targets Apple Silicon on macOS 11 or later. Linux wheels target x86_64 and aarch64 with glibc 2.17 or later.
+StreamRedact checks AI agent tool arguments and results locally before they leave your runtime. It scans bytes for bounded regular expressions, nearby keywords and excerpts of protected source code. The optional LiteLLM adapters cover strict Chat transcripts and unified Chat, Messages and Responses checks. It requires CPython 3.10 or later. The build workflow targets macOS arm64 and Linux x86_64 and aarch64 with glibc. Building from source requires a compatible Rust toolchain. The macOS wheel targets Apple Silicon on macOS 11 or later. Linux wheels target x86_64 and aarch64 with glibc 2.17 or later.
 
 ## Quickstart
 
 For a local wheel, add `--no-index --find-links ./wheels` to the install command. From a source checkout, use `python -m pip install ./bindings/python` instead.
 
 ```sh
-python -m pip install 'stream-dlp==0.2.0'
-stream-dlp evaluate --demo
-stream-dlp scan --preset secrets --preset pii-kr .   # rule, line, column; never the value
-stream-dlp presets --patterns                         # list the built-in rules
+python -m pip install 'streamredact==0.2.0'
+streamredact evaluate --demo
+streamredact scan --preset secrets --preset pii-kr .   # rule, line, column; never the value
+streamredact presets --patterns                         # list the built-in rules
 ```
 
 The demo runs eight synthetic agent cases on your machine, including a renamed pricing function and a payment-card near miss. To evaluate your own cases, save a policy and labeled JSON lines, then run the following commands in an empty working directory.
@@ -26,7 +26,7 @@ The demo runs eight synthetic agent cases on your machine, including a renamed p
 ```sh
 printf '%s\n' '{"dlp_patterns":["PROJECT-ORION"]}' > policy.json
 printf '%s\n' '{"expect":"block","result":"PROJECT-ORION"}' '{"expect":"allow","result":"public notes"}' > cases.jsonl
-stream-dlp evaluate --policy policy.json cases.jsonl --json
+streamredact evaluate --policy policy.json cases.jsonl --json
 ```
 
 Each line has an `expect` value of `allow` or `block` and one of `result` (text), `tool` plus `arguments` (name and JSON string), or `chat` (Chat Completions object). The report shows counts, recall, false-positive rate and up to 20 mismatch line numbers. Exit codes are 0 for agreement, 1 for mismatches and 2 for input errors. The base install runs the evaluator offline. Install the `litellm` extra to run the proxy adapter.
@@ -34,22 +34,22 @@ Each line has an `expect` value of `allow` or `block` and one of `result` (text)
 Use the same presets in code:
 
 ```python
-from stream_dlp_adapter.findings import NamedRules
+from streamredact_adapter.findings import NamedRules
 
 rules = NamedRules({"dlp_presets": ["secrets", "pii-kr"], "dlp_patterns": [r"\bPROJECT-ORION\b"]})
 print(rules.first(b"deploy with AKIA" + b"Q7ZK3M2PLX4WN8RT"))   # ('secrets/aws-access-key-id', 12, 32)
 print(rules.mask("card 4111 1111 1111 1111"))                  # ('card [REDACTED:pii-kr/payment-card]', [...])
 ```
 
-For LiteLLM, set `guardrail: stream_dlp_adapter.litellm.StreamDlpGuardrail` with `mode: [pre_call, post_call]` and `dlp_presets` to check Chat Completions, Anthropic Messages and Responses requests and replies, including streams.
+For LiteLLM, set `guardrail: streamredact_adapter.litellm.StreamRedactGuardrail` with `mode: [pre_call, post_call]` and `dlp_presets` to check Chat Completions, Anthropic Messages and Responses requests and replies, including streams.
 
 ## Optional precision controls in 0.2.0
 
 A log can contain both an order ID and a checksum-valid test card. Select only the card regex for validation. To inspect consistently renamed source, pair the byte index with a token index.
 
 ~~~python
-from stream_dlp_native import CodeIndex, RenameIndex, Scanner
-from stream_dlp_adapter.agent import AgentPolicy
+from streamredact_native import CodeIndex, RenameIndex, Scanner
+from streamredact_adapter.agent import AgentPolicy
 
 reference = [b"def estimate_quota(units): return units * 137 + 1234567"]
 policy = AgentPolicy(Scanner([r"\b4[0-9]{15}\b"], [], luhn=[0]),
@@ -60,15 +60,15 @@ assert policy.inspect_tool_result("4111111111111111")
 assert policy.inspect_tool_result("def cost(n): return n*137+1234567")
 ~~~
 
-Use complete number patterns with 13–19 digits. A rename window requires a repeated identifier. Evaluate similar public code for false alarms. See the [policy guide and session examples](https://github.com/anencore94/stream-dlp/blob/main/docs/precision.md).
+Use complete number patterns with 13–19 digits. A rename window requires a repeated identifier. Evaluate similar public code for false alarms.
 
 ## Local agents and cross-turn inputs
 
-Run `stream-dlp-tool-hook --print-config /absolute/path/to/policy.json` in a dedicated virtual environment. Review and merge the POSIX PreToolUse hook into Claude Code settings or Codex hooks.json. Trust it in Codex before relying on it. Generic denials block matched arguments. An empty JSON object preserves existing permissions. Host-level launch failures can still bypass hooks.
+Run `streamredact-tool-hook --print-config /absolute/path/to/policy.json` in a dedicated virtual environment. Review and merge the POSIX PreToolUse hook into Claude Code settings or Codex hooks.json. Trust it in Codex before relying on it. Generic denials block matched arguments. An empty JSON object preserves existing permissions. Host-level launch failures can still bypass hooks.
 
 ```python
-from stream_dlp_native import Scanner
-from stream_dlp_adapter.sessions import SessionGuard
+from streamredact_native import Scanner
+from streamredact_adapter.sessions import SessionGuard
 
 sessions = SessionGuard(Scanner([r"DEMO-[0-9]{6}"], []), ttl=300, capacity=128)
 assert not sessions.inspect("tenant", "chat", 0, b"DEMO-12")
@@ -80,38 +80,38 @@ Use authenticated host IDs and ordered turns from zero. Refuse dispatch on excep
 
 ## Use a LiteLLM or Bifrost gateway
 
-Install the development wheel with the `gateway` extra. In an activated environment with the wheel in `./wheels`, run the following commands after setting `STREAM_DLP_CLIENT_TOKEN` and `STREAM_DLP_UPSTREAM_TOKEN` to different secrets. The latter is your Bifrost virtual key or LiteLLM proxy key.
+Install the development wheel with the `gateway` extra. In an activated environment with the wheel in `./wheels`, run the following commands after setting `STREAMREDACT_CLIENT_TOKEN` and `STREAMREDACT_UPSTREAM_TOKEN` to different secrets. The latter is your Bifrost virtual key or LiteLLM proxy key.
 
 ```sh
-python -m pip install 'stream-dlp[gateway]==0.2.0'
+python -m pip install 'streamredact[gateway]==0.2.0'
 printf '%s\n' '{"dlp_patterns":["DEMO-[0-9]{6}"]}' > policy.json
-stream-dlp-gateway --gateway bifrost --base-url http://127.0.0.1:8080 --model openai/gpt-4o-mini --policy policy.json
+streamredact-gateway --gateway bifrost --base-url http://127.0.0.1:8080 --model openai/gpt-4o-mini --policy policy.json
 ```
 
-For LiteLLM, replace the last command with `stream-dlp-gateway --gateway litellm --base-url http://127.0.0.1:4000 --model demo --policy policy.json`. Point the client to `http://127.0.0.1:8787/v1` with the client bearer token and the same model. The default route serves Chat Completions. Select `--protocol responses` for POST `/v1/responses` or `--protocol anthropic` for POST `/v1/messages` with `x-api-key` and `anthropic-version: 2023-06-01`. Use self-contained text and client function history. For private Python logic, `stream_dlp_adapter.gateway.create_gateway` accepts `rewrite(dict) -> dict` before final validation and `allow_if(dict) -> bool` after DLP. Both may be async. Blocking Python runs on the event loop. The CLI never loads custom code.
+For LiteLLM, replace the last command with `streamredact-gateway --gateway litellm --base-url http://127.0.0.1:4000 --model demo --policy policy.json`. Point the client to `http://127.0.0.1:8787/v1` with the client bearer token and the same model. The default route serves Chat Completions. Select `--protocol responses` for POST `/v1/responses` or `--protocol anthropic` for POST `/v1/messages` with `x-api-key` and `anthropic-version: 2023-06-01`. Use self-contained text and client function history. For private Python logic, `streamredact_adapter.gateway.create_gateway` accepts `rewrite(dict) -> dict` before final validation and `allow_if(dict) -> bool` after DLP. Both may be async. Blocking Python runs on the event loop. The CLI never loads custom code.
 
 A local Pi agent can use the Chat endpoint with its `openai-completions` provider and the proxy client credential. Agent mode checks plain user text blocks separately and together. Set `"dlp_normalize": true` in the JSON policy to also compare a Rust NFKC view without invisible separators, whitespace and ASCII hyphens. Keep rules for the original and compact spellings. Comparison never edits the forwarded text.
 
-For text-only Chat sessions, `--inspect-output` inspects one JSON or SSE completion before releasing any text. A rejected last delta withholds the entire answer. This delays the first token and rejects tool-call responses. The defaults allow 4 MiB and 120 seconds per attempt. A repeatable `--quality-pattern` rejects privacy-safe text matching a quality rule. Only set `--fallback-base-url` and a separate `STREAM_DLP_FALLBACK_TOKEN` if both destinations may receive the same request. One extra attempt can incur a second charge. Quality misses cool the affected origin for 30 seconds when fallback is enabled. Privacy denials never retry.
+For text-only Chat sessions, `--inspect-output` inspects one JSON or SSE completion before releasing any text. A rejected last delta withholds the entire answer. This delays the first token and rejects tool-call responses. The defaults allow 4 MiB and 120 seconds per attempt. A repeatable `--quality-pattern` rejects privacy-safe text matching a quality rule. Only set `--fallback-base-url` and a separate `STREAMREDACT_FALLBACK_TOKEN` if both destinations may receive the same request. One extra attempt can incur a second charge. Quality misses cool the affected origin for 30 seconds when fallback is enabled. Privacy denials never retry.
 
-For a separately installed PyO3 extension, pass `native_hook=your_module.create_hook()` to `create_gateway`. Its `rewrite(protocol, body)` receives immutable JSON bytes after any Python rewrite and returns bytes or `None` for no change. The gateway checks the final size, JSON, model, schema and DLP rules. Then `allow(protocol, body)` must return a boolean before the Python veto and forwarding. Protocol names are `chat`, `responses` and `anthropic`. Synchronous hooks occupy the event loop even when Rust releases the GIL. The development SDK and sample private extension are separate build inputs and are not installed with this wheel. Restrict direct access to the backend. To run the same policy inside LiteLLM, set `dlp_policy_file` to the absolute JSON path on a default-on `StreamDlp` pre-call guardrail and remove inline DLP options.
+For a separately installed PyO3 extension, pass `native_hook=your_module.create_hook()` to `create_gateway`. Its `rewrite(protocol, body)` receives immutable JSON bytes after any Python rewrite and returns bytes or `None` for no change. The gateway checks the final size, JSON, model, schema and DLP rules. Then `allow(protocol, body)` must return a boolean before the Python veto and forwarding. Protocol names are `chat`, `responses` and `anthropic`. Synchronous hooks occupy the event loop even when Rust releases the GIL. The development SDK and sample private extension are separate build inputs and are not installed with this wheel. Restrict direct access to the backend. To run the same policy inside LiteLLM, set `dlp_policy_file` to the absolute JSON path on a default-on `StreamRedact` pre-call guardrail and remove inline DLP options.
 
 ## Integrate with agent platforms
 
-The development wheel includes `stream_dlp_adapter.kagent.KagentChatGuard` for a single Chat Completions model and `stream_dlp_adapter.mcp.McpGuard` for a trusted stateless MCP JSON service. Both take an ASGI app and an `AgentPolicy`. Use a dedicated origin for each service. A denied tool argument prevents dispatch. A denied tool result returns a fixed MCP error after execution.
+The development wheel includes `streamredact_adapter.kagent.KagentChatGuard` for a single Chat Completions model and `streamredact_adapter.mcp.McpGuard` for a trusted stateless MCP JSON service. Both take an ASGI app and an `AgentPolicy`. Use a dedicated origin for each service. A denied tool argument prevents dispatch. A denied tool result returns a fixed MCP error after execution.
 
-The optional `[substrate]` extra installs the gRPC and Envoy protobuf dependencies for `stream_dlp_adapter.substrate.SubstrateEgressProcessor`. The experimental Agent Substrate egress callback receives HTTP headers and Actor identity only. Model and tool bodies require the corresponding application guards.
+The optional `[substrate]` extra installs the gRPC and Envoy protobuf dependencies for `streamredact_adapter.substrate.SubstrateEgressProcessor`. The experimental Agent Substrate egress callback receives HTTP headers and Actor identity only. Model and tool bodies require the corresponding application guards.
 
 ## Scan bytes in Python
 
 Install in a Python virtual environment. Version 0.2.0 includes the agent and code APIs.
 
 ```sh
-python -m pip install 'stream-dlp==0.2.0'
+python -m pip install 'streamredact==0.2.0'
 ```
 
 ```python
-from stream_dlp_native import Scanner
+from streamredact_native import Scanner
 
 scanner = Scanner(
     [r"\bDEMO-[0-9]{6}\b"],
@@ -147,8 +147,8 @@ Each field owns its scan state and keeps the compiled policy alive. A hit from `
 A coding agent can check a proposed tool call before dispatch and check the output before inserting it into a prompt. This example runs locally with the base wheel.
 
 ```python
-from stream_dlp_adapter.agent import AgentPolicy
-from stream_dlp_native import CodeIndex, Scanner
+from streamredact_adapter.agent import AgentPolicy
+from streamredact_native import CodeIndex, Scanner
 
 source = b"def estimate_quota(units):\n    return units * 137 + 1234567"
 index = CodeIndex([source], width=48)
@@ -186,7 +186,7 @@ The code index keeps normalized references in local memory and checks candidates
 
 ## Inspect an incoming Chat Completions request
 
-The plain-text gateway uses `stream_dlp_adapter.ingress.ChatDlpIngress(app, scanner)`. It scans UTF-8 message text as the JSON arrives, then replays an allowed request after the final decision. When the incremental decoder encounters duplicate keys or additional fields, the middleware applies the parsed policy to the held body. A disconnected upload is discarded.
+The plain-text gateway uses `streamredact_adapter.ingress.ChatDlpIngress(app, scanner)`. It scans UTF-8 message text as the JSON arrives, then replays an allowed request after the final decision. When the incremental decoder encounters duplicate keys or additional fields, the middleware applies the parsed policy to the held body. A disconnected upload is discarded.
 
 A caller building its own gateway can open a `scanner.chat_stream()` session and `push(bytes)` for each incoming chunk. At end of body, `finish()` returns `"allow"`, `"match"` or `"defer"`. Hold all outbound body bytes until the final decision. A `"defer"` result requires decoding the whole request and applying the parsed policy before forwarding. Use a fresh session per request.
 
@@ -195,7 +195,7 @@ A caller building its own gateway can open a `scanner.chat_stream()` session and
 Install the adapter extra in the proxy's Python environment. The development scenario suite uses LiteLLM 1.113.0.
 
 ```sh
-python -m pip install 'stream-dlp[litellm]==0.2.0'
+python -m pip install 'streamredact[litellm]==0.2.0'
 ```
 
 Save this as `litellm.yaml`.
@@ -208,9 +208,9 @@ model_list:
       api_key: os.environ/OPENAI_API_KEY
 
 guardrails:
-  - guardrail_name: stream-dlp
+  - guardrail_name: streamredact
     litellm_params:
-      guardrail: stream_dlp_adapter.litellm.StreamDlp
+      guardrail: streamredact_adapter.litellm.StreamRedact
       mode: pre_call
       default_on: true
       dlp_patterns:
@@ -232,16 +232,16 @@ Save this as `gateway.py`. Both layers compile the named policy from the same co
 ```python
 import os
 from litellm.proxy.proxy_server import app as proxy
-from stream_dlp_adapter.ingress import ChatDlpIngress
-from stream_dlp_adapter.litellm import load_litellm_scanner
+from streamredact_adapter.ingress import ChatDlpIngress
+from streamredact_adapter.litellm import load_litellm_scanner
 
-scanner = load_litellm_scanner(os.environ["CONFIG_FILE_PATH"], guardrail_name="stream-dlp")
+scanner = load_litellm_scanner(os.environ["CONFIG_FILE_PATH"], guardrail_name="streamredact")
 app = ChatDlpIngress(proxy, scanner, max_body_bytes=4 * 1024 * 1024, max_in_flight=8)
 ```
 
 The example admits up to eight uploads per middleware instance and accepts up to 4 MiB of wire JSON per request. A full instance returns HTTP 429 immediately. An oversized request or serialized rewrite returns HTTP 413. The middleware counts bytes on chunked uploads and discards rejected requests before handoff. A slot becomes available when the application consumes the final replay event or the request exits. Both limits default to unlimited. Each upload can hold up to 1 MiB of request data in memory before spilling to a temporary file. Plan for additional memory for incoming chunks, fallback parsing, rewrites and LiteLLM's final parse.
 
-The loader expects one explicitly named, default-on pre-call `StreamDlp` policy with literal rules in a single resolved YAML file. For dynamically managed policies, supply your own compiled `Scanner` to the middleware. Keep the final pre-call guard after callbacks that change message text.
+The loader expects one explicitly named, default-on pre-call `StreamRedact` policy with literal rules in a single resolved YAML file. For dynamically managed policies, supply your own compiled `Scanner` to the middleware. Keep the final pre-call guard after callbacks that change message text.
 
 With the example provider's `OPENAI_API_KEY` set in the proxy environment, start the server. Keep the generated master key available to the client.
 
@@ -272,12 +272,16 @@ The Rust regex engine defaults to ASCII case-insensitive matching. A pattern mus
 
 ## Filter a byte stream
 
-Run `printf 'a DEMO-123456!' | stream-dlp redact --pattern 'DEMO-[0-9]{6}'` to get `a !`. Repeat `--pattern`, add `--preset`, or use a JSON `--policy FILE` containing patterns, presets, proximity and Luhn settings. The CLI compiles before reading stdin and returns 2 for invalid policies. It treats the entire pipe as one binary field.
+Run `printf 'a DEMO-123456!' | streamredact redact --pattern 'DEMO-[0-9]{6}'` to get `a !`. Repeat `--pattern`, add `--preset`, or use a JSON `--policy FILE` containing patterns, presets, proximity and Luhn settings. The CLI compiles before reading stdin and returns 2 for invalid policies. It treats the entire pipe as one binary field.
 
 ```python
-from stream_dlp import Redactor
+from streamredact import Redactor
 r = Redactor(patterns=[r"DEMO-[0-9]{6}"])
 assert r.push(b"a DEM") + r.push(b"O-123456!") + r.finish() == b"a !"
 ```
 
 For many fields, create a `Scanner(patterns, [])` once and call its `redactor()` for each field. Pass bytes, keep all returned bytes in order and finish exactly once. Deletion may join unrelated fragments and release earlier output. Parse structured data first. Use whole-request blocking when the provider must receive zero bytes on denial.
+
+## Migrating from stream-dlp 0.2.0
+
+Install `streamredact==0.2.0` in a fresh environment. Switch Python imports from `stream_dlp` to `streamredact` and from `stream_dlp_adapter` to `streamredact_adapter`. Use the `streamredact`, `streamredact-gateway` and `streamredact-tool-hook` commands. Update LiteLLM class names from `StreamDlp` and `StreamDlpGuardrail` to `StreamRedact` and `StreamRedactGuardrail`. Change the default guardrail name to `streamredact` and the environment variable prefix to `STREAMREDACT_`. Keep existing `dlp_` policy keys. Recheck a permitted and a denied request before switching traffic.

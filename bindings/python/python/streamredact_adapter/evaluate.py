@@ -69,7 +69,7 @@ def evaluate(policy, stream, *, digest=None):
 
 def run(args, out, err):
     if (args.demo and args.cases is not None) or (args.policy is not None and not args.cases):
-        print("stream-dlp: use --demo alone or --policy FILE with a JSONL path or '-'", file=err)
+        print("streamredact: use --demo alone or --policy FILE with a JSONL path or '-'", file=err)
         return 2
     sources = []
     policy_hash = sha256()
@@ -86,30 +86,30 @@ def run(args, out, err):
             policy = load_agent_policy(args.policy, digest=policy_hash, sources=sources)
             path = args.cases
     except (OSError, ValueError, TypeError, OverflowError):
-        print("stream-dlp: could not load the evaluation policy", file=err)
+        print("streamredact: could not load the evaluation policy", file=err)
         return 2
     if args.expected_policy_sha256 is not None and args.expected_policy_sha256.lower() != policy_hash.hexdigest():
-        print("stream-dlp: policy digest mismatch", file=err)
+        print("streamredact: policy digest mismatch", file=err)
         return 2
     try:
         source = nullcontext(sys.stdin.buffer) if path == "-" else open(path, "rb")
         with source as stream:
             report = evaluate(policy, stream, digest=cases_hash)
     except OSError:
-        print("stream-dlp: could not read the cases file", file=err)
+        print("streamredact: could not read the cases file", file=err)
         return 2
     except ValueError as exc:
-        print(f"stream-dlp: {exc}", file=err)
+        print(f"streamredact: {exc}", file=err)
         return 2
 
     if args.evidence:
         report.update(bundle_sha256=bundle_digest(policy_hash.hexdigest(), sources), reference_count=len(sources),
                       policy_sha256=policy_hash.hexdigest(), cases_sha256=cases_hash.hexdigest(),
-                      tool_version=version("stream-dlp"), timestamp_utc=datetime.now(timezone.utc).isoformat())
+                      tool_version=version("streamredact"), timestamp_utc=datetime.now(timezone.utc).isoformat())
     if args.json or args.evidence:
         print(json.dumps(report), file=out)
     else:
-        print("Stream DLP · " + ("synthetic demo" if args.demo else "local policy evaluation"), file=out)
+        print("StreamRedact · " + ("synthetic demo" if args.demo else "local policy evaluation"), file=out)
         print(f"{report['cases']} cases · {report['correct_blocks']} correct blocks · "
               f"{report['correct_allows']} correct allows · {report['misses']} misses · "
               f"{report['false_alarms']} false alarms", file=out)

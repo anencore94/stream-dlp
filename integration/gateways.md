@@ -40,9 +40,9 @@ In the proxy configuration, add the following entry to `guardrails`. Replace the
 
 ```yaml
 guardrails:
-  - guardrail_name: stream-dlp
+  - guardrail_name: streamredact
     litellm_params:
-      guardrail: stream_dlp_adapter.litellm.StreamDlp
+      guardrail: streamredact_adapter.litellm.StreamRedact
       mode: pre_call
       default_on: true
       dlp_policy_file: /srv/policy/gateway-policy.json
@@ -54,13 +54,13 @@ Restart the gateway. Run the allow and deny checks below against its normal base
 
 When the application concatenates adjacent tool results, set `dlp_join_tool_results: true` directly under `litellm_params`. Default is false. The guardrail uses the original request structure. It groups adjacent Chat tool messages, Responses function outputs or Anthropic tool results within a single user message. Intervening items break a group. Matching groups block even in mask mode because the match may span several source fields. The check requires text results, has no cross-request state and does not join unrelated extracted texts. The [live controls](test_litellm_unified.py) verify denial and a clean near miss with and without streaming.
 
-`StreamDlpGuardrail` implements LiteLLM's unified `apply_guardrail` interface. LiteLLM extracts the text and tool calls from Chat Completions, Anthropic Messages (`/v1/messages`) and Responses requests and replies, including streamed replies, and the guardrail checks them with the same named rules. Use it when clients reach LiteLLM through more than one API. Keep `StreamDlp` when a Chat agent transcript must be rejected for unsupported fields or checked across turns.
+`StreamRedactGuardrail` implements LiteLLM's unified `apply_guardrail` interface. LiteLLM extracts the text and tool calls from Chat Completions, Anthropic Messages (`/v1/messages`) and Responses requests and replies, including streamed replies, and the guardrail checks them with the same named rules. Use it when clients reach LiteLLM through more than one API. Keep `StreamRedact` when a Chat agent transcript must be rejected for unsupported fields or checked across turns.
 
 ```yaml
 guardrails:
-  - guardrail_name: stream-dlp
+  - guardrail_name: streamredact
     litellm_params:
-      guardrail: stream_dlp_adapter.litellm.StreamDlpGuardrail
+      guardrail: streamredact_adapter.litellm.StreamRedactGuardrail
       mode: [pre_call, post_call]
       default_on: true
       dlp_presets: [secrets, pii-kr]
@@ -85,22 +85,22 @@ Install the standalone service. This path has no LiteLLM dependency.
 
 ```sh
 python -m pip install './bindings/python[gateway]'
-export STREAM_DLP_CLIENT_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export STREAMREDACT_CLIENT_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 ```
 
-Supply `STREAM_DLP_UPSTREAM_TOKEN` through your secret manager. Use a different, scoped gateway credential. Keep both values out of command-line arguments. For local testing, start one of the following in this shell.
+Supply `STREAMREDACT_UPSTREAM_TOKEN` through your secret manager. Use a different, scoped gateway credential. Keep both values out of command-line arguments. For local testing, start one of the following in this shell.
 
 **LiteLLM** uses a model alias configured in the proxy and its scoped bearer key.
 
 ```sh
-stream-dlp-gateway --gateway litellm --base-url http://127.0.0.1:4000 \
+streamredact-gateway --gateway litellm --base-url http://127.0.0.1:4000 \
   --model demo --policy integration/gateway-policy.json --port 8787
 ```
 
 **Bifrost** uses its [unified endpoint](https://docs.getbifrost.ai/quickstart/gateway/setting-up) and a [virtual key](https://docs.getbifrost.ai/features/governance/virtual-keys) with access to the selected model. Enable virtual key enforcement on inference. The front proxy sends the operator's key in `x-bf-vk`.
 
 ```sh
-stream-dlp-gateway --gateway bifrost --base-url http://127.0.0.1:8080 \
+streamredact-gateway --gateway bifrost --base-url http://127.0.0.1:8080 \
   --model openai/gpt-4o-mini --policy integration/gateway-policy.json --port 8787
 ```
 
@@ -119,18 +119,18 @@ The front proxy serves one exact POST route per process. The in-process LiteLLM 
 For example, point two listeners at a LiteLLM instance with aliases `demo` and `claude-demo`. Start each service in a separate terminal with its credentials set. For Bifrost change the gateway and origin and use the configured provider-qualified model in both the command and request.
 
 ```sh
-stream-dlp-gateway --gateway litellm --base-url http://127.0.0.1:4000 --protocol responses \
+streamredact-gateway --gateway litellm --base-url http://127.0.0.1:4000 --protocol responses \
   --model demo --policy integration/gateway-policy.json --port 8788
-stream-dlp-gateway --gateway litellm --base-url http://127.0.0.1:4000 --protocol anthropic \
+streamredact-gateway --gateway litellm --base-url http://127.0.0.1:4000 --protocol anthropic \
   --model claude-demo --policy integration/gateway-policy.json --port 8789
 ```
 
 ```sh
 curl -sS http://127.0.0.1:8788/v1/responses -H 'Content-Type: application/json' \
-  -H "Authorization: Bearer $STREAM_DLP_CLIENT_TOKEN" \
+  -H "Authorization: Bearer $STREAMREDACT_CLIENT_TOKEN" \
   --data '{"model":"demo","input":"Read README","store":false}'
 curl -sS http://127.0.0.1:8789/v1/messages -H 'Content-Type: application/json' \
-  -H "x-api-key: $STREAM_DLP_CLIENT_TOKEN" -H 'anthropic-version: 2023-06-01' \
+  -H "x-api-key: $STREAMREDACT_CLIENT_TOKEN" -H 'anthropic-version: 2023-06-01' \
   --data '{"model":"claude-demo","max_tokens":128,"messages":[{"role":"user","content":"Read README"}]}'
 ```
 
@@ -146,7 +146,7 @@ Set the client's OpenAI-compatible base URL to `http://127.0.0.1:8787/v1`, its A
 MODEL=demo  # Use openai/gpt-4o-mini for the Bifrost example.
 for text in 'public README' 'DEMO-123456'; do
   curl -sS -w '\nHTTP %{http_code}\n' http://127.0.0.1:8787/v1/chat/completions \
-    -H "Authorization: Bearer $STREAM_DLP_CLIENT_TOKEN" -H 'Content-Type: application/json' \
+    -H "Authorization: Bearer $STREAMREDACT_CLIENT_TOKEN" -H 'Content-Type: application/json' \
     --data "{\"model\":\"$MODEL\",\"messages\":[{\"role\":\"user\",\"content\":\"$text\"}]}"
 done
 ```
@@ -167,7 +167,7 @@ The [Korean financial assistant](financial-assistant.md) combines a legacy promp
 
 ## Repeat the checks without real keys
 
-From the repository root, use a virtual environment with both extras. The standalone Bifrost test also works with the gateway extra alone. Its launcher downloads the official v2.9.0 binary and checks the pinned SHA-256 before starting a temporary instance. For a cached binary use `STREAM_DLP_BIFROST_BINARY`. The digest check still runs.
+From the repository root, use a virtual environment with both extras. The standalone Bifrost test also works with the gateway extra alone. Its launcher downloads the official v2.9.0 binary and checks the pinned SHA-256 before starting a temporary instance. For a cached binary use `STREAMREDACT_BIFROST_BINARY`. The digest check still runs.
 
 ```sh
 python -m pip install './bindings/python[litellm,gateway]' 'litellm[proxy]==1.113.0'

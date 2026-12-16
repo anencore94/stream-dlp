@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	dlp "github.com/anencore94/stream-dlp/bindings/go"
-	"github.com/anencore94/stream-dlp/bindings/go/internal/inspect"
-	"github.com/anencore94/stream-dlp/bindings/go/internal/loadtest"
-	"github.com/anencore94/stream-dlp/bindings/go/internal/sdk"
+	dlp "github.com/anencore94/streamredact/bindings/go"
+	"github.com/anencore94/streamredact/bindings/go/internal/inspect"
+	"github.com/anencore94/streamredact/bindings/go/internal/loadtest"
+	"github.com/anencore94/streamredact/bindings/go/internal/sdk"
 )
 
 func Engine(t testing.TB, workers int) *dlp.Engine {
@@ -22,11 +22,11 @@ func Engine(t testing.TB, workers int) *dlp.Engine {
 	policy := []byte(`{"dlp_patterns":["DEMO-[0-9]{6}","4[0-9]{15}"],"dlp_luhn":[1],"dlp_proximity":[["account","transfer",4]],"dlp_code_sources":["def estimate_quota(units): return units * 137 + 1234567"],"dlp_code_width":48,"dlp_rename_tokens":12}`)
 	var e *dlp.Engine
 	var err error
-	if os.Getenv("STREAM_DLP_TEST_BACKEND") == "native" {
+	if os.Getenv("STREAMREDACT_TEST_BACKEND") == "native" {
 		e, err = dlp.NewNative(context.Background(), policy, workers)
 	} else {
 		var wasm []byte
-		wasm, err = os.ReadFile(os.Getenv("STREAM_DLP_WASM"))
+		wasm, err = os.ReadFile(os.Getenv("STREAMREDACT_WASM"))
 		if err == nil {
 			e, err = dlp.New(context.Background(), wasm, policy, workers)
 		}
@@ -109,7 +109,7 @@ func Load(t *testing.T, fixture Fixture) {
 		// Workers share a prebuilt immutable SDK request and engine.
 		paths := fixture(e, Payload(1<<20, "allow"))
 		var check func() error
-		switch os.Getenv("STREAM_DLP_SDK_PATH") {
+		switch os.Getenv("STREAMREDACT_SDK_PATH") {
 		case "json":
 			check = paths.Serialized
 		case "direct":

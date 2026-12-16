@@ -1,9 +1,9 @@
-//go:build streamdlp_native && cgo && (linux || darwin)
+//go:build streamredact_native && cgo && (linux || darwin)
 
-package streamdlp
+package streamredact
 
 /*
-#cgo LDFLAGS: ${SRCDIR}/lib/libstream_dlp_go.a
+#cgo LDFLAGS: ${SRCDIR}/lib/libstreamredact_go.a
 #cgo darwin LDFLAGS: -lm
 #cgo linux LDFLAGS: -ldl -lpthread -lm -lrt -lutil
 #include <stdint.h>

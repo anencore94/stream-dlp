@@ -4,7 +4,7 @@ use aho_corasick::AhoCorasick;
 use regex::bytes::{Regex, RegexBuilder};
 use regex_automata::{Input, meta, util::syntax};
 use std::{hint::black_box, time::Instant};
-use stream_dlp::Policy;
+use streamredact::Policy;
 
 mod allocations;
 
@@ -130,7 +130,7 @@ impl Engine {
     fn all(f: &Fixture, core_only: bool) -> Vec<(&'static str, Self)> {
         let rules = f.rules.iter().map(String::as_str).collect::<Vec<_>>();
         let mut engines = vec![(
-            "stream-dlp",
+            "streamredact",
             Self::Core(Policy::compile(&rules, &[]).unwrap()),
         )];
         if core_only {

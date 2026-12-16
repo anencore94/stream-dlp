@@ -3,9 +3,9 @@
 set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 cd "$root"
-export STREAM_DLP_TEST_BACKEND=wasm GOWORK=off GOTOOLCHAIN=go1.27.4
-export STREAM_DLP_WASM="$root/bindings/wasm/target/wasm32-unknown-unknown/release/stream_dlp_wasm.wasm"
-export STREAM_DLP_ORACLE="$root/dist/p2/oracle.json"
+export STREAMREDACT_TEST_BACKEND=wasm GOWORK=off GOTOOLCHAIN=go1.27.4
+export STREAMREDACT_WASM="$root/bindings/wasm/target/wasm32-unknown-unknown/release/streamredact_wasm.wasm"
+export STREAMREDACT_ORACLE="$root/dist/p2/oracle.json"
 mkdir -p dist/p2
 manifest=bindings/wasm/Cargo.toml
 cargo fmt --manifest-path "$manifest" -- --check
@@ -14,7 +14,7 @@ cargo clippy --manifest-path "$manifest" --locked --release --all-targets -- -D 
 # Keep home and checkout paths out of the downloadable module and offline page.
 flags="-C target-feature=+simd128 --remap-path-prefix=$HOME=/build/home --remap-path-prefix=$root=/build/src --remap-path-prefix=/var/folders=/build/cache"
 CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="$flags" cargo rustc --manifest-path "$manifest" --locked --release --target wasm32-unknown-unknown -- -C link-arg=--max-memory=67108864
-cargo run --manifest-path "$manifest" --locked --release --example oracle > "$STREAM_DLP_ORACLE"
+cargo run --manifest-path "$manifest" --locked --release --example oracle > "$STREAMREDACT_ORACLE"
 node bindings/wasm/test.mjs
 unformatted=$(gofmt -l bindings/go integration/optional/kagent_wasm.go)
 if [ -n "$unformatted" ]; then

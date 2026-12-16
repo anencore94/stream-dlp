@@ -7,7 +7,7 @@ The [workload](../../redact/src/main.rs) streams 256 KiB per field. Dense input 
 ## Bottleneck and implementation
 
 - [CPU samples](profiles.csv) come from separate 4.2 second loops over 64 rules, sampled for three seconds every millisecond with macOS `sample`. For general patterns, 1,638 of 2,456 baseline samples landed in push and 401 in platform memory moves. The new profile had 179 memory-move samples out of 2,222. For variable IDs the count fell from 617/2,389 to 356/2,183. Much of the new path inlines into the runner. A missing symbol can mean the compiler inlined it. Profile timings are excluded from the matrix.
-- [Packed keys](https://github.com/anencore94/stream-dlp/pull/11) try more multipliers at policy compilation. Lookup checks the complete key even when the compiler retains linear probing.
+- [Packed keys](https://github.com/anencore94/streamredact/pull/11) try more multipliers at policy compilation. Lookup checks the complete key even when the compiler retains linear probing.
 - On little-endian AArch64 with NEON, two vector loads identify the possible starts in one read. A reusable window supplies original left context and a short pending prefix. A late literal can finish on the next push. Ambiguous cases return to the ordinary scanner before writing. The [contract](../../../docs/stream-redaction.md) allows clean bytes to leave before EOF.
 - Fixed groups replace the remainder loop for 8–16 byte column checks. A separate call site gives the inlined short scanner a constant length for 256-byte reads.
 
@@ -65,7 +65,7 @@ The baseline for speedups is the release branch before both changes. Each row ge
 | Near miss | 80 | 55 | 25 | 2 | 1.035× |
 | Log | 80 | 43 | 37 | 8 | 1.011× |
 
-Stream DLP beat the fastest tested peer adapter in 402/415 cases and 100/100 at 32 bytes. Peers were Rust regex 1.13.2, regex-automata 0.4.19, PCRE2 JIT and Aho-Corasick 1.1.5 for literals. The copy-only control is excluded. The [comparison](../../redact/compare_256.py) also tracks the [original 23 regressions](../redact-followup/README.md). Versus `c6b57c6`, 20 of these improved and 3 fell by less than 5%.
+StreamRedact beat the fastest tested peer adapter in 402/415 cases and 100/100 at 32 bytes. Peers were Rust regex 1.13.2, regex-automata 0.4.19, PCRE2 JIT and Aho-Corasick 1.1.5 for literals. The copy-only control is excluded. The [comparison](../../redact/compare_256.py) also tracks the [original 23 regressions](../redact-followup/README.md). Versus `c6b57c6`, 20 of these improved and 3 fell by less than 5%.
 
 ### Longer checks
 
@@ -111,14 +111,14 @@ sh benchmarks/redact/check_32.sh /path/to/replay-directory
 
 | Role | Revision | Order | Raw rounds |
 | --- | --- | --- | --- |
-| Previous | [c6b57c6](https://github.com/anencore94/stream-dlp/commit/c6b57c6) | 2, 5, 9, 10 | [A](previous-a.csv) · [B](previous-b.csv) · [C](previous-c.csv) · [D](previous-d.csv) |
-| Key layout only, labeled initial | [1c512b7](https://github.com/anencore94/stream-dlp/commit/1c512b7) | 1, 6, 8, 11 | [A](baseline-a.csv) · [B](baseline-b.csv) · [C](baseline-c.csv) · [D](baseline-d.csv) |
-| Final with peers | [cbeb82a](https://github.com/anencore94/stream-dlp/commit/cbeb82a) | 3, 4, 7, 12 | [A](engines-a.csv) · [B](engines-b.csv) · [C](engines-c.csv) · [D](engines-d.csv) |
+| Previous | [c6b57c6](https://github.com/anencore94/streamredact/commit/c6b57c6) | 2, 5, 9, 10 | [A](previous-a.csv) · [B](previous-b.csv) · [C](previous-c.csv) · [D](previous-d.csv) |
+| Key layout only, labeled initial | [1c512b7](https://github.com/anencore94/streamredact/commit/1c512b7) | 1, 6, 8, 11 | [A](baseline-a.csv) · [B](baseline-b.csv) · [C](baseline-c.csv) · [D](baseline-d.csv) |
+| Final with peers | [cbeb82a](https://github.com/anencore94/streamredact/commit/cbeb82a) | 3, 4, 7, 12 | [A](engines-a.csv) · [B](engines-b.csv) · [C](engines-c.csv) · [D](engines-d.csv) |
 
 Apple M2, macOS 27.2.1 arm64, Rust 1.100.0 release, one unpinned thread. Each run follows a core warm-up. Rates use the median of all field times, nine per run. Timing includes redactor creation, pushes, output copies and finish. It excludes policy compilation, network traffic and the separately timed push probes. The reported push p99 is the largest per-run p99. There were zero steady-state allocations in all measured core cases. Additional six-order checks for [1 KiB clean regex input](general-clean.csv) and dense 64 KiB literals with [16 rules](literal-16.csv) and [128 rules](literal-128.csv) stay separate.
 
 ## Correctness and whole-request blocking
 
-The [Rust tests](../../../tests/redact.rs) cover all trigger positions, literal widths 1–8, regex widths 4–16, mixed chunk sizes, overlapping matches, end of field and partial writer failures. `cargo test --locked --release -p stream-dlp --lib --test redact` passed 4 unit and 32 integration tests on Rust 1.85.0 and 1.100.0. Each adapter checks its output against the expected bytes before timing and after each timed batch.
+The [Rust tests](../../../tests/redact.rs) cover all trigger positions, literal widths 1–8, regex widths 4–16, mixed chunk sizes, overlapping matches, end of field and partial writer failures. `cargo test --locked --release -p streamredact --lib --test redact` passed 4 unit and 32 integration tests on Rust 1.85.0 and 1.100.0. Each adapter checks its output against the expected bytes before timing and after each timed batch.
 
-`STREAM_DLP_TEST_KAGENT=1 ./scripts/check-scenarios.sh` passed 85 Rust and 156 Python tests across 27 Python suites, plus kagent v1.0.1. The [LiteLLM block tests](../../../integration/test_litellm_unified.py) used the installed wheel and LiteLLM 1.113.0. Denied Chat, Responses and Messages requests added zero provider connections, POSTs and body bytes. Both streaming and non-streaming 1 MiB tool arguments passed the allowed control and blocked a late match. Stream and disk controls delivered 523 bytes on a one-byte near miss. Whole-request blocking holds the request until the verdict. Incremental deletion may release an earlier clean prefix.
+`STREAMREDACT_TEST_KAGENT=1 ./scripts/check-scenarios.sh` passed 85 Rust and 156 Python tests across 27 Python suites, plus kagent v1.0.1. The [LiteLLM block tests](../../../integration/test_litellm_unified.py) used the installed wheel and LiteLLM 1.113.0. Denied Chat, Responses and Messages requests added zero provider connections, POSTs and body bytes. Both streaming and non-streaming 1 MiB tool arguments passed the allowed control and blocked a late match. Stream and disk controls delivered 523 bytes on a one-byte near miss. Whole-request blocking holds the request until the verdict. Incremental deletion may release an earlier clean prefix.

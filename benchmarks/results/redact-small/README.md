@@ -6,8 +6,8 @@ This [workload](../../redact/src/main.rs) streams each 256 KiB field into a reus
 
 ## What changed
 
-- [Short reads](https://github.com/anencore94/stream-dlp/pull/8) combine overlapping vector masks at their original offsets. A late candidate can stay pending while the redactor settles earlier positions.
-- [Clean reads](https://github.com/anencore94/stream-dlp/pull/9) shift small pending suffixes with two word loads. Multi-separator policies can search large blocks with a single lookup table when every separator has a distinct low nibble.
+- [Short reads](https://github.com/anencore94/streamredact/pull/8) combine overlapping vector masks at their original offsets. A late candidate can stay pending while the redactor settles earlier positions.
+- [Clean reads](https://github.com/anencore94/streamredact/pull/9) shift small pending suffixes with two word loads. Multi-separator policies can search large blocks with a single lookup table when every separator has a distinct low nibble.
 - [Near misses](../../../src/redact/short.rs) use a 64-byte local array for 32 candidate offsets. The previous array used 128 bytes for 16 offsets on this CPU. The scanner checks the required digit and, where applicable, the following letter class. Candidates with insufficient input stay pending. The 33rd candidate triggers a full scan of the original bytes before output.
 
 For a clean read of at least 256 bytes, the writer may get separate calls for the previous suffix and the current slice. This saves a copy in memory. A sink that performs a system call per write can pay more for it. See the [streaming contract](../../../docs/stream-redaction.md) for buffering and error handling.
@@ -100,4 +100,4 @@ The [whole-field oracle tests](../../../tests/redact.rs) cover changing chunk si
 
 The [LiteLLM tests](../../../integration/test_litellm_unified.py) exercise a separate whole-request block path. Incremental deletion can release clean bytes before EOF. A caller requiring zero bytes on denial must hold the entire request until the final verdict.
 
-The local run of `STREAM_DLP_TEST_KAGENT=1 ./scripts/check-scenarios.sh` passed 80 Rust tests and 156 Python tests in 27 suites, plus the kagent v1.0.1 client. With the installed wheel, CPython 3.12.11 and LiteLLM 1.113.0, blocked Chat, Responses and Messages requests added zero provider connections, POSTs and body bytes. Streaming and non-streaming 1 MiB tool arguments were denied on a late match and delivered on the allowed control. Stream and disk tests each recorded zero bytes on denial and 523 on the one-byte near miss.
+The local run of `STREAMREDACT_TEST_KAGENT=1 ./scripts/check-scenarios.sh` passed 80 Rust tests and 156 Python tests in 27 suites, plus the kagent v1.0.1 client. With the installed wheel, CPython 3.12.11 and LiteLLM 1.113.0, blocked Chat, Responses and Messages requests added zero provider connections, POSTs and body bytes. Streaming and non-streaming 1 MiB tool arguments were denied on a late match and delivered on the allowed control. Stream and disk tests each recorded zero bytes on denial and 523 on the one-byte near miss.

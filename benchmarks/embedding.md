@@ -11,7 +11,7 @@ A coding agent reads a large tool result in 4 KiB chunks. Most files are public.
 
 ## Go field measurements
 
-Comparison against [c691fe7](https://github.com/anencore94/stream-dlp/commit/c691fe7d5c7765fd7b79696330c1dc3eff3c2412), Apple M2, macOS arm64, Go 1.27.4, Rust 1.100.0. Each timing is the median of three Go benchmark means with a 300 ms target per run. The inputs are synthetic and allowed. See the raw [baseline](results/embedding/before.txt) and [optimized](results/embedding/after.txt) output.
+Comparison against [c691fe7](https://github.com/anencore94/streamredact/commit/c691fe7d5c7765fd7b79696330c1dc3eff3c2412), Apple M2, macOS arm64, Go 1.27.4, Rust 1.100.0. Each timing is the median of three Go benchmark means with a 300 ms target per run. The inputs are synthetic and allowed. See the raw [baseline](results/embedding/before.txt) and [optimized](results/embedding/after.txt) output.
 
 | Input and policy | Before | After | Speedup |
 | --- | ---: | ---: | ---: |

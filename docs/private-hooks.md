@@ -17,8 +17,8 @@ Install the [gateway extra and credentials](../integration/gateways.md#start-the
 
 ```python
 import os
-from stream_dlp_adapter.gateway import create_gateway
-from stream_dlp_adapter.rules import load_agent_policy
+from streamredact_adapter.gateway import create_gateway
+from streamredact_adapter.rules import load_agent_policy
 
 def rewrite(data):
     # Accept one internal alias. Leave conflicting keys for strict rejection.
@@ -35,8 +35,8 @@ async def allow_if(data):
 app = create_gateway(
     load_agent_policy("policy.json"), gateway="litellm", protocol="responses",
     base_url="http://127.0.0.1:4000", model="demo",
-    client_token=os.environ["STREAM_DLP_CLIENT_TOKEN"],
-    token=os.environ["STREAM_DLP_UPSTREAM_TOKEN"],
+    client_token=os.environ["STREAMREDACT_CLIENT_TOKEN"],
+    token=os.environ["STREAMREDACT_UPSTREAM_TOKEN"],
     rewrite=rewrite, allow_if=allow_if, hook_timeout=0.5,
 )
 ```

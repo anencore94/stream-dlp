@@ -12,8 +12,8 @@ From the checkout root in a dedicated virtual environment, install the developme
 python -m pip install --config-settings=maturin.build-args=--locked ./bindings/python
 policy="$PWD/integration/gateway-policy.json"
 printf '%s\n' '{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"DEMO-123456"}}' \
-  | stream-dlp-tool-hook "$policy"
-stream-dlp-tool-hook --print-config "$policy"
+  | streamredact-tool-hook "$policy"
+streamredact-tool-hook --print-config "$policy"
 ```
 
 The first command after installation returns a generic denial. Replacing the path with `public.txt` should return `{}`. The last command prints a POSIX command hook with an absolute Python executable and rule path. It changes no files. Inspect the output before using it. The sample rules match synthetic values only. A deployment might add a pattern for restricted filenames or an MCP destination.
@@ -21,8 +21,8 @@ The first command after installation returns a generic denial. Replacing the pat
 ### Pi
 
 ```sh
-export STREAM_DLP_TOOL_HOOK="$(command -v stream-dlp-tool-hook)"
-export STREAM_DLP_POLICY="$policy"
+export STREAMREDACT_TOOL_HOOK="$(command -v streamredact-tool-hook)"
+export STREAMREDACT_POLICY="$policy"
 pi -e "$PWD/integration/pi-tool-guard.ts"
 ```
 

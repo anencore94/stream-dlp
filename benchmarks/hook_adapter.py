@@ -5,10 +5,10 @@ import os
 from pathlib import Path
 from time import perf_counter_ns, thread_time_ns
 
-from guardrail import StreamDlp, inspect_messages
-from stream_dlp_native import Scanner
+from guardrail import StreamRedact, inspect_messages
+from streamredact_native import Scanner
 
-BENCHMARK = json.loads(Path(os.environ["STREAM_DLP_HOOK_BENCH_CONFIG"]).read_text())
+BENCHMARK = json.loads(Path(os.environ["STREAMREDACT_HOOK_BENCH_CONFIG"]).read_text())
 _SAMPLES = []
 _CURRENT = ContextVar("hook_bench_current")
 
@@ -31,7 +31,7 @@ class TimedScanner:
             self.sample["binding_ns"] += perf_counter_ns() - started
 
 
-class MeasuredDlp(StreamDlp):
+class MeasuredDlp(StreamRedact):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.backends = {
@@ -49,7 +49,7 @@ class MeasuredDlp(StreamDlp):
         return inspect_messages(data, TimedScanner(backend, sample))
 
     async def async_pre_call_hook(self, user_api_key_dict, cache, data, call_type):
-        key = data["metadata"]["stream_dlp_hook_bench"]
+        key = data["metadata"]["streamredact_hook_bench"]
         if key["id"] == 0:
             save_samples()
             return data

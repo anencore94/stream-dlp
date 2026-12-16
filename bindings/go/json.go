@@ -1,10 +1,10 @@
-package streamdlp
+package streamredact
 
 import (
 	"context"
 	"unicode/utf8"
 
-	"github.com/anencore94/stream-dlp/bindings/go/internal/inspect"
+	"github.com/anencore94/streamredact/bindings/go/internal/inspect"
 )
 
 // InspectJSON checks decoded keys, strings and number lexemes independently.

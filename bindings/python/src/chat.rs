@@ -5,7 +5,7 @@
 use crate::json_escape::Escape;
 use memchr::memchr2;
 use std::sync::Arc;
-use stream_dlp::{Policy, Scan};
+use streamredact::{Policy, Scan};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Object {

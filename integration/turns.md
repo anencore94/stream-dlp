@@ -17,8 +17,8 @@ The Chat option keeps individual field checks. It then joins user and tool text 
 ## Incremental example
 
 ```python
-from stream_dlp_native import Scanner
-from stream_dlp_adapter.sessions import SessionGuard
+from streamredact_native import Scanner
+from streamredact_adapter.sessions import SessionGuard
 
 rules = Scanner([r"\bDEMO-[0-9]{6}\b"], [])
 guard = SessionGuard(rules, capacity=128, ttl=300)
@@ -33,7 +33,7 @@ A host can also pass `signals=["postal=", "birth=", "occupation="], threshold=3`
 
 ```rust
 use std::sync::Arc;
-use stream_dlp::Policy;
+use streamredact::Policy;
 
 let policy = Arc::new(Policy::compile(&[r"\bDEMO-[0-9]{6}\b"], &[]).unwrap());
 let mut session = policy.turn_scan();

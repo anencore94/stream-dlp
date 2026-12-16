@@ -14,8 +14,8 @@ from unittest.mock import patch
 
 import httpx
 import private_policy
-from stream_dlp_adapter.gateway import create_gateway
-from stream_dlp_adapter.rules import load_agent_policy
+from streamredact_adapter.gateway import create_gateway
+from streamredact_adapter.rules import load_agent_policy
 
 POLICY = Path(__file__).resolve().parents[1] / "integration/gateway-policy.json"
 SCOPE = {"type": "http", "method": "POST", "path": "/v1/chat/completions",
@@ -167,7 +167,7 @@ async def main():
     if count < 1:
         parser.error("positive request count required")
     rng = random.Random(SEED)
-    report = {"stream_dlp": version("stream-dlp"), "private_policy": version("private-policy"),
+    report = {"streamredact": version("streamredact"), "private_policy": version("private-policy"),
               "python": platform.python_version(),
               "platform": platform.platform(), "httpx": httpx.__version__, "samples_per_arm": count,
               "seed": SEED, "warmup": WARMUP, "policy_sha256": hashlib.sha256(POLICY.read_bytes()).hexdigest(),

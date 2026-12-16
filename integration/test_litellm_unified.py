@@ -1,4 +1,4 @@
-"""StreamDlpGuardrail in a live LiteLLM proxy: Chat, Anthropic Messages and
+"""StreamRedactGuardrail in a live LiteLLM proxy: Chat, Anthropic Messages and
 Responses requests, provider replies, streamed replies and masking."""
 
 import json
@@ -19,7 +19,7 @@ import yaml
 
 from optional.bifrost_runtime import Provider, ProviderRequest, transcript
 
-MASTER_KEY = "sk-stream-dlp-unified-test"
+MASTER_KEY = "sk-streamredact-unified-test"
 # Synthetic values assembled at runtime so repository scanners stay quiet.
 AWS = "AKIA" + "Q7ZK3M2PLX4WN8RT"
 CARD = "4111 1111 1111 1111"
@@ -70,7 +70,7 @@ class ProviderHandler(ProviderRequest):
 
 @contextmanager
 def proxy(guardrail_params):
-    with TemporaryDirectory(prefix="stream-dlp-unified-") as tmp, Provider(ProviderHandler) as provider:
+    with TemporaryDirectory(prefix="streamredact-unified-") as tmp, Provider(ProviderHandler) as provider:
         provider.reply = "ok"
         thread = threading.Thread(target=provider.serve_forever, daemon=True)
         thread.start()
@@ -78,8 +78,8 @@ def proxy(guardrail_params):
             "model_list": [{"model_name": "demo", "litellm_params": {
                 "model": "openai/demo", "api_key": "loopback-test",
                 "api_base": f"http://127.0.0.1:{provider.server_port}/v1"}}],
-            "guardrails": [{"guardrail_name": "stream-dlp", "litellm_params": {
-                "guardrail": "stream_dlp_adapter.litellm.StreamDlpGuardrail",
+            "guardrails": [{"guardrail_name": "streamredact", "litellm_params": {
+                "guardrail": "streamredact_adapter.litellm.StreamRedactGuardrail",
                 "mode": ["pre_call", "post_call"], "default_on": True, **guardrail_params}}],
             "litellm_settings": {"telemetry": False},
             "general_settings": {"master_key": MASTER_KEY, "disable_model_info_refresh": True},
@@ -154,7 +154,7 @@ def adjacent(route, last):
 
 class AdjacentMode(unittest.TestCase):
     def test_original_groups_only(self):
-        from stream_dlp_adapter.litellm import _result_groups
+        from streamredact_adapter.litellm import _result_groups
         for route in ROUTES:
             data = adjacent(route, "123456")
             self.assertEqual(list(_result_groups(data)), ["DEMO-123456"])

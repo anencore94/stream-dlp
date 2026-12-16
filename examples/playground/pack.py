@@ -10,15 +10,15 @@ VERSION = "0.2.0"
 
 
 def main():
-    wheel = f"stream_dlp-{VERSION}-cp310-abi3-macosx_11_0_arm64.whl"
+    wheel = f"streamredact-{VERSION}-cp310-abi3-macosx_11_0_arm64.whl"
     files = {
         "LICENSE": ROOT / "LICENSE",
-        "stream-dlp.html": DIST / "stream-dlp.html",
+        "streamredact.html": DIST / "streamredact.html",
         f"wheels/{wheel}": DIST / "candidate" / wheel,
         **{name: EXAMPLE / name for name in
            ("START-HERE.md", "cases.jsonl", "policy.json", "incomplete.json")},
     }
-    kit = f"Stream-DLP-Pilot-{VERSION}-macOS-arm64"
+    kit = f"StreamRedact-Pilot-{VERSION}-macOS-arm64"
     payloads = {name: file.read_bytes() for name, file in files.items()}
     payloads["SHA256SUMS"] = "".join(
         f"{sha256(data).hexdigest()}  {name}\n" for name, data in payloads.items()

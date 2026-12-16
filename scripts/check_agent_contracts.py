@@ -27,8 +27,8 @@ EXAMPLES = Path(__file__).resolve().parents[1] / "integration"
 # Both repositories at v1.0.1.
 KAGENT = "kagent-dev/kagent/558e3d761d8ed2b0d23bfef1867a9d1915210121/helm/kagent-crds/templates"
 SUBSTRATE = "agent-substrate/substrate/20778a6dbb01f13024642851bb592bf67c9fec05/api/ateapi/v1"
-MODEL = "stream-dlp-model.dlp.svc.cluster.local"
-TOOLS = "stream-dlp-tools.dlp.svc.cluster.local"
+MODEL = "streamredact-model.dlp.svc.cluster.local"
+TOOLS = "streamredact-tools.dlp.svc.cluster.local"
 
 
 def fetch(path):

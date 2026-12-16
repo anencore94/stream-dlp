@@ -1,4 +1,4 @@
-package streamdlp
+package streamredact
 
 import (
 	"bytes"
@@ -213,7 +213,7 @@ func BenchmarkScan(b *testing.B) {
 }
 
 func TestNativeOracle(t *testing.T) {
-	path := os.Getenv("STREAM_DLP_ORACLE")
+	path := os.Getenv("STREAMREDACT_ORACLE")
 	if path == "" {
 		t.Skip("run scripts/check-go-wasm.sh to generate the native oracle")
 	}

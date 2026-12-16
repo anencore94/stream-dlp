@@ -9,7 +9,7 @@ from .agent import _load_json
 from .rules import load_agent_policy
 
 _DENY = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                               "permissionDecisionReason": "Blocked by Stream DLP"}}
+                               "permissionDecisionReason": "Blocked by StreamRedact"}}
 _LIMIT = 1024 * 1024
 
 
@@ -29,7 +29,7 @@ def hook_config(path):
     """Generate an explicit POSIX command without modifying any agent profile."""
     path = Path(path).resolve(strict=True)
     load_agent_policy(path)
-    command = shlex.join([sys.executable, "-I", "-m", "stream_dlp_adapter.tool_hook", str(path)])
+    command = shlex.join([sys.executable, "-I", "-m", "streamredact_adapter.tool_hook", str(path)])
     # Some hosts ignore nonzero exits. Substitute an explicit denial on launch failure.
     fallback = shlex.quote(json.dumps(_DENY))
     command = f"if result=$({command}); then printf '%s' \"$result\"; else printf '%s' {fallback}; fi"

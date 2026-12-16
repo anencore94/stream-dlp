@@ -9,8 +9,8 @@ import unittest
 from pathlib import Path
 
 import private_policy
-from stream_dlp_adapter.gateway import create_gateway
-from stream_dlp_adapter.rules import load_agent_policy
+from streamredact_adapter.gateway import create_gateway
+from streamredact_adapter.rules import load_agent_policy
 
 from bifrost_runtime import CLIENT_KEY, HOST, PROTOCOLS, Provider, ProviderRequest, request, running_gateway, transcript
 

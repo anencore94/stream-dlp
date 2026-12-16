@@ -1,6 +1,6 @@
-"""Python API for the Stream DLP byte-stream scanner."""
+"""Python API for the StreamRedact byte-stream scanner."""
 
-from .stream_dlp_native import (
+from .streamredact_native import (
     ChatStream,
     CodeIndex,
     Redactor,

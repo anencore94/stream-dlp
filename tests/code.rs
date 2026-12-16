@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use stream_dlp::{CodeIndex, Hit};
+use streamredact::{CodeIndex, Hit};
 
 fn check_splits(index: &CodeIndex, input: &[u8], expected: Option<Hit>) {
     for cut in 0..=input.len() {

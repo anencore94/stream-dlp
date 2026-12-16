@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	dlp "github.com/anencore94/stream-dlp/bindings/go"
+	dlp "github.com/anencore94/streamredact/bindings/go"
 )
 
 func TestViewLimits(t *testing.T) {
@@ -50,7 +50,7 @@ func TestNestedBudgetAndCancellation(t *testing.T) {
 }
 
 func TestBorrowedNativeString(t *testing.T) {
-	if os.Getenv("STREAM_DLP_TEST_BACKEND") != "native" {
+	if os.Getenv("STREAMREDACT_TEST_BACKEND") != "native" {
 		t.Skip("native build")
 	}
 	ctx := context.Background()

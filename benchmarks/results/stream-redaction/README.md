@@ -4,7 +4,7 @@ This is the original baseline. The [follow-up comparison](../redact-followup/REA
 
 [API and contract](../../../docs/stream-redaction.md) · [Workloads and adapters](../../redact/src/main.rs) · [Measurement validator](../../redact/summarize.py)
 
-On one Apple M2, Stream DLP had the highest median throughput among the tested deletion engines in **305 of 415** configurations. The median speedup over the initial streaming implementation was **2.04×**. It reached at least 5× in 44 configurations and regressed in 53. Counts give each configuration equal weight. Close rankings can change across runs.
+On one Apple M2, StreamRedact had the highest median throughput among the tested deletion engines in **305 of 415** configurations. The median speedup over the initial streaming implementation was **2.04×**. It reached at least 5× in 44 configurations and regressed in 53. Counts give each configuration equal weight. Close rankings can change across runs.
 
 With 64 rules, 4 KiB chunks and 2,047 deletions per field, variable-length IDs took 60.74 µs per chunk initially and 0.615 µs after optimization. The initial implementation could search each rule again to resolve different ends at one start. The optimized layout verifies the short prefix and the decimal run directly. In the same workload the general regex family took 5.76 µs per chunk and lost to regex-automata. The mixed-ID log case and fixed-ID near misses also slowed down against the initial implementation. PCRE2 JIT led on literal near misses.
 
@@ -28,7 +28,7 @@ All 415 cases used **74–86 bytes** of stream state against the 819-byte goal. 
 
 Rates are in GiB/s of input. The last column gives the optimized engine's individual push p99 in ns. Aho-Corasick only handles the literal family here.
 
-| Family | Load | Initial | Stream DLP | regex | regex-automata | PCRE2 JIT | Aho-Corasick | p99 ns |
+| Family | Load | Initial | StreamRedact | regex | regex-automata | PCRE2 JIT | Aho-Corasick | p99 ns |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Literal | clean | 22.7532 | 30.2171 | 23.807 | 23.8008 | 16.2162 | 27.1287 | 167 |
 | Literal | sparse | 16.303 | 24.9089 | 19.3103 | 17.6221 | 13.5965 | 20.4574 | 208 |
@@ -58,7 +58,7 @@ Rates are in GiB/s of input. The last column gives the optimized engine's indivi
 
 ## Chunk sweep at 16 rules with clean input
 
-Stream DLP throughput in GiB/s.
+StreamRedact throughput in GiB/s.
 
 | Chunk bytes | Literal | Fixed ID | Variable ID | Mixed ID | General regex |
 | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -108,6 +108,6 @@ python3 -I benchmarks/redact/summarize.py "$d" > "$d/summary.csv"
 
 ## Correctness and provider checks
 
-- `cargo test --locked --release -p stream-dlp --test redact` passed all ten tests on Rust 1.85.0 and 1.100.0. They exercise partial writes, failures, binary data, overlapping matches, every split point in small fields, random partitions, checksums, proximity rules and a long stream.
-- `STREAM_DLP_TEST_KAGENT=1 ./scripts/check-scenarios.sh` passed locally with CPython 3.12.11 and LiteLLM 1.113.0. There were 61 Rust tests including doctests and 156 Python tests across 27 suites, plus the pinned kagent v1.0.1 client. [Request blocking](../../../integration/test_litellm_unified.py) added zero connections, body bytes or posts for Chat, Responses and Messages. Both streaming and non-streaming 1 MiB tool arguments with a late match were blocked. Near matches reached the loopback provider. Stream and disk input paths also recorded zero body bytes on final denial and 523 bytes for the one-byte near miss.
+- `cargo test --locked --release -p streamredact --test redact` passed all ten tests on Rust 1.85.0 and 1.100.0. They exercise partial writes, failures, binary data, overlapping matches, every split point in small fields, random partitions, checksums, proximity rules and a long stream.
+- `STREAMREDACT_TEST_KAGENT=1 ./scripts/check-scenarios.sh` passed locally with CPython 3.12.11 and LiteLLM 1.113.0. There were 61 Rust tests including doctests and 156 Python tests across 27 suites, plus the pinned kagent v1.0.1 client. [Request blocking](../../../integration/test_litellm_unified.py) added zero connections, body bytes or posts for Chat, Responses and Messages. Both streaming and non-streaming 1 MiB tool arguments with a late match were blocked. Near matches reached the loopback provider. Stream and disk input paths also recorded zero body bytes on final denial and 523 bytes for the one-byte near miss.
 - The deletion API releases settled bytes. Zero total provider bytes on denial depends on holding the entire request for the separate block decision.

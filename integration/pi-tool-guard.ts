@@ -5,9 +5,9 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 export default function (pi: ExtensionAPI) {
   pi.on("tool_call", (event) => {
-    const deny = { block: true, reason: "Blocked by Stream DLP" };
-    const hook = process.env.STREAM_DLP_TOOL_HOOK;
-    const policy = process.env.STREAM_DLP_POLICY;
+    const deny = { block: true, reason: "Blocked by StreamRedact" };
+    const hook = process.env.STREAMREDACT_TOOL_HOOK;
+    const policy = process.env.STREAMREDACT_POLICY;
     if (!hook || !policy || !isAbsolute(hook) || !isAbsolute(policy)) return deny;
     try {
       const input = JSON.stringify({

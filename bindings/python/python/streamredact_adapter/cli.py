@@ -1,9 +1,9 @@
 """Inspect files and evaluate agent policies locally.
 
-    stream-dlp redact (--pattern REGEX | --preset NAME | --policy FILE)
-    stream-dlp evaluate (--demo | --policy FILE CASES) [--json]
-    stream-dlp presets [NAME]
-    stream-dlp scan [--preset NAME]... [--policy FILE] [--json] [PATH ...]
+    streamredact redact (--pattern REGEX | --preset NAME | --policy FILE)
+    streamredact evaluate (--demo | --policy FILE CASES) [--json]
+    streamredact presets [NAME]
+    streamredact scan [--preset NAME]... [--policy FILE] [--json] [PATH ...]
 
 Findings name the rule, file, line, column and byte range. The matched bytes
 are never printed. Exit status: 0 clean, 1 findings, 2 usage or policy error.
@@ -15,7 +15,7 @@ import os
 import sys
 from pathlib import Path
 
-from stream_dlp_native import preset_names, preset_rules
+from streamredact_native import preset_names, preset_rules
 
 from .findings import NamedRules, read_policy
 
@@ -61,7 +61,7 @@ def _scan(args, out, err):
     try:
         rules = _rules(args.preset, args.policy)
     except (ValueError, OSError, TypeError) as exc:
-        print(f"stream-dlp: {exc}", file=err)
+        print(f"streamredact: {exc}", file=err)
         return 2
     total = 0
     problems = 0
@@ -73,11 +73,11 @@ def _scan(args, out, err):
                 with open(name, "rb") as file:
                     data = file.read(_MAX_FILE + 1)
         except OSError as exc:
-            print(f"stream-dlp: {name}: {exc.strerror}", file=err)
+            print(f"streamredact: {name}: {exc.strerror}", file=err)
             problems += 1
             continue
         if len(data) > _MAX_FILE:
-            print(f"stream-dlp: {name}: skipped, larger than 16 MiB", file=err)
+            print(f"streamredact: {name}: skipped, larger than 16 MiB", file=err)
             problems += 1
             continue
         for rule, start, end in rules.findings(data):
@@ -89,7 +89,7 @@ def _scan(args, out, err):
             else:
                 out.write(f"{name}:{line}:{column}: {rule} (bytes {start}-{end})\n")
     if not args.json:
-        print(f"stream-dlp: {total} finding(s)", file=err)
+        print(f"streamredact: {total} finding(s)", file=err)
     if total:
         return 1
     return 2 if problems else 0
@@ -101,7 +101,7 @@ def _presets(args, out, err):
         try:
             rules = preset_rules(name)
         except ValueError:
-            print(f"stream-dlp: unknown preset {name!r}; choose from {', '.join(preset_names())}", file=err)
+            print(f"streamredact: unknown preset {name!r}; choose from {', '.join(preset_names())}", file=err)
             return 2
         for rule, pattern, luhn in rules:
             suffix = "  [Luhn]" if luhn else ""
@@ -112,7 +112,7 @@ def _presets(args, out, err):
 def main(argv=None, out=None, err=None):
     out = out or sys.stdout
     err = err or sys.stderr
-    parser = argparse.ArgumentParser(prog="stream-dlp", description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(prog="streamredact", description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
     redact = sub.add_parser("redact", help="filter one binary stdin field to stdout",
                             description="Delete matches by default. ASCII matching ignores case. "
@@ -148,10 +148,10 @@ def main(argv=None, out=None, err=None):
         try:
             action = validate_config(args.config)
         except ImportError:
-            print("stream-dlp: install PyYAML or the litellm extra", file=err)
+            print("streamredact: install PyYAML or the litellm extra", file=err)
             return 2
         except (ValueError, OSError, TypeError, OverflowError, RecursionError):
-            print("stream-dlp: invalid unified configuration or rules (check modes and default_on)", file=err)
+            print("streamredact: invalid unified configuration or rules (check modes and default_on)", file=err)
             return 2
         print(f"Unified policy compiled offline (request action {action}). Verify live routes separately.", file=out)
         return 0

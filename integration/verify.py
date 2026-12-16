@@ -61,7 +61,7 @@ def measure(fn, iterations=1000):
 
 def check_binding():
     from guardrail import inspect_messages
-    from stream_dlp_native import Scanner
+    from streamredact_native import Scanner
 
     patterns = [r"\bDEMO-[0-9]{6}\b"]
     proximity = [("account", "transfer", 12)]
@@ -102,13 +102,13 @@ litellm_settings:
 """
     if enabled:
         settings += """guardrails:
-  - guardrail_name: stream-dlp
+  - guardrail_name: streamredact
     litellm_params:
-      guardrail: guardrail.StreamDlp
+      guardrail: guardrail.StreamRedact
       mode: pre_call
       default_on: true
 """
-    with TemporaryDirectory(prefix="stream-dlp-") as tempdir:
+    with TemporaryDirectory(prefix="streamredact-") as tempdir:
         config = Path(tempdir) / "config.yaml"
         config.write_text(settings)
         (Path(tempdir) / "guardrail.py").write_text((PROOF / "guardrail.py").read_text())

@@ -23,7 +23,7 @@ def by_case(directory):
 
 def previous_runs(directory):
     runs = paired_runs(directory, "previous")
-    expected = {(*case, "stream-dlp") for case in matrix()}
+    expected = {(*case, "streamredact") for case in matrix()}
     assert all(set(run) == expected for run in runs)
     for key in sorted(expected):
         samples = (t for run in runs for t in run[key][1])
@@ -55,12 +55,12 @@ def compare(archive, current):
     prev = dict(previous_runs(current))
     assert set(old) == set(new) == set(prev) == set(matrix())
     for case, row in new.items():
-        run = row["stream-dlp"]
-        hist = old[case]["stream-dlp"]["gib_s"]
+        run = row["streamredact"]
+        hist = old[case]["streamredact"]["gib_s"]
         initial = row["initial"]["gib_s"]
         speed = run["gib_s"]
         peers = {
-            k: v["gib_s"] for k, v in row.items() if k not in ("initial", "stream-dlp")
+            k: v["gib_s"] for k, v in row.items() if k not in ("initial", "streamredact")
         }
         best = max(peers, key=peers.get)
         yield dict(

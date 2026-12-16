@@ -1,7 +1,7 @@
 //! Deterministic randomized properties. Each case is reproducible from its
-//! seed, printed on failure. Set `STREAM_DLP_PROPERTY_CASES` to run longer.
+//! seed, printed on failure. Set `STREAMREDACT_PROPERTY_CASES` to run longer.
 
-use stream_dlp::{Hit, Policy, presets};
+use streamredact::{Hit, Policy, presets};
 
 /// SplitMix64: small, dependency-free and reproducible across platforms.
 struct Rng(u64);
@@ -105,7 +105,7 @@ fn chunked(policy: &Policy, bytes: &[u8], rng: &mut Rng) -> Option<Hit> {
 }
 
 fn cases() -> u64 {
-    std::env::var("STREAM_DLP_PROPERTY_CASES")
+    std::env::var("STREAMREDACT_PROPERTY_CASES")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(4_000)

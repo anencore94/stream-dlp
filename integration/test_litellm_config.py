@@ -4,8 +4,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import yaml
-from stream_dlp_adapter.agent import AgentPolicy
-from stream_dlp_adapter.litellm import StreamDlp, load_litellm_scanner
+from streamredact_adapter.agent import AgentPolicy
+from streamredact_adapter.litellm import StreamRedact, load_litellm_scanner
 
 
 class SharedConfigTests(unittest.TestCase):
@@ -14,7 +14,7 @@ class SharedConfigTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name) / "litellm.yaml"
         self.params = {
-            "guardrail": "stream_dlp_adapter.litellm.StreamDlp", "mode": "pre_call", "default_on": True,
+            "guardrail": "streamredact_adapter.litellm.StreamRedact", "mode": "pre_call", "default_on": True,
             "dlp_patterns": [r"\bCASE-[0-9]{3}\b"], "dlp_proximity": [["first", "last", 3]],
         }
         self.entry = {"guardrail_name": "outbound", "litellm_params": self.params}
@@ -28,7 +28,7 @@ class SharedConfigTests(unittest.TestCase):
         self.config["guardrails"].insert(0, {"guardrail_name": "another-hook"})
         self.params["mode"] = ["pre_call", "post_call"]
         scanner = self.load()
-        hook = StreamDlp(guardrail_name="outbound", dlp_patterns=self.params["dlp_patterns"],
+        hook = StreamRedact(guardrail_name="outbound", dlp_patterns=self.params["dlp_patterns"],
                          dlp_proximity=self.params["dlp_proximity"])
         for content, expected_hit in (("case-123!", (0, 0, 8)), ("last / first", (1, 0, 12)),
                                       ("CASE-123x", None), ("DEMO-123456", None)):
@@ -53,7 +53,7 @@ class SharedConfigTests(unittest.TestCase):
         self.params.update(options)
         policy = self.load()
         self.assertIsInstance(policy, AgentPolicy)
-        hook = StreamDlp(guardrail_name="outbound", **options)
+        hook = StreamRedact(guardrail_name="outbound", **options)
         reference.unlink()
         for content, hit in (("def quote(units): return units*135+fixed_base_rate", True),
                              ("def quote(units): return units*235+fixed_base_rate", False)):
@@ -75,7 +75,7 @@ class SharedConfigTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.load()
                 with self.assertRaises(ValueError):
-                    StreamDlp(guardrail_name="outbound", **options)
+                    StreamRedact(guardrail_name="outbound", **options)
 
     def test_inconsistent_deployments_fail_at_startup(self):
         for changes in ({"guardrail": "other.Callback"}, {"mode": "during_call"}, {"default_on": False},

@@ -84,7 +84,7 @@ jobs:
           "$py" -I - "${wheels[0]}" "$RUNNER_TEMP/install.json" <<'PY'
           import hashlib, json, pathlib, sys
           wheel, report = map(pathlib.Path, sys.argv[1:])
-          row, = (r for r in json.loads(report.read_text())["install"] if r["metadata"]["name"] == "stream-dlp")
+          row, = (r for r in json.loads(report.read_text())["install"] if r["metadata"]["name"] == "streamredact")
           assert row["is_direct"] and row["download_info"]["url"] == wheel.as_uri()
           assert row["download_info"]["archive_info"]["hashes"]["sha256"] == hashlib.sha256(wheel.read_bytes()).hexdigest()
           PY
@@ -103,7 +103,7 @@ jobs:
         shell: bash
         run: |
           py="$RUNNER_TEMP/wheel/bin/python"
-          cargo test --locked --release -p stream-dlp
+          cargo test --locked --release -p streamredact
           cargo run --locked --release --example soak -- 3
           "$py" -E -s benchmarks/test_check_soak.py
           "$py" -I benchmarks/slot_soak.py --seconds 3

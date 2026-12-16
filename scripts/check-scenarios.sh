@@ -1,6 +1,6 @@
 #!/bin/sh
 # Requires stable Rust (cargo) and CPython 3.12 with venv and pip.
-# Set STREAM_DLP_TEST_PYTHON to select an interpreter other than python3.12.
+# Set STREAMREDACT_TEST_PYTHON to select an interpreter other than python3.12.
 set -eu
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
@@ -10,19 +10,19 @@ trap 'exit 1' HUP INT TERM
 
 (
     cd "$root"
-    cargo test --locked --release -p stream-dlp
-    cargo test --locked --release -p stream-dlp-python --lib
+    cargo test --locked --release -p streamredact
+    cargo test --locked --release -p streamredact-python --lib
 )
 
-"${STREAM_DLP_TEST_PYTHON:-python3.12}" -I -m venv "$stage/venv"
+"${STREAMREDACT_TEST_PYTHON:-python3.12}" -I -m venv "$stage/venv"
 python="$stage/venv/bin/python"
 cd "$stage"
 PIP_CONFIG_FILE=/dev/null "$python" -I -m pip --isolated --require-virtualenv install \
     --config-settings=maturin.build-args=--locked \
     "$root/examples/private-policy" "$root/bindings/python[litellm,substrate,gateway,signed-approval]" 'litellm[proxy]==1.113.0'
-STREAM_DLP_TEST_NATIVE_HOOK=1 "$root/scripts/check-installed-scenarios.sh" "$python"
+STREAMREDACT_TEST_NATIVE_HOOK=1 "$root/scripts/check-installed-scenarios.sh" "$python"
 "$python" -E -s "$root/integration/optional/test_native_hook.py" -v
 "$python" -I "$root/integration/optional/test_substrate.py" -v
-if [ "${STREAM_DLP_TEST_KAGENT:-0}" = 1 ]; then
+if [ "${STREAMREDACT_TEST_KAGENT:-0}" = 1 ]; then
     "$root/scripts/check-kagent-runtime.sh" "$python"
 fi

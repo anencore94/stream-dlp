@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createScanner } from "./stream-dlp.mjs";
+import { createScanner } from "./streamredact.mjs";
 
-const wasm = readFileSync(process.env.STREAM_DLP_WASM);
-const reference = JSON.parse(readFileSync(process.env.STREAM_DLP_ORACLE, "utf8"));
+const wasm = readFileSync(process.env.STREAMREDACT_WASM);
+const reference = JSON.parse(readFileSync(process.env.STREAMREDACT_ORACLE, "utf8"));
 const scan = await createScanner(wasm, reference.policy);
 let count = 0;
 for (const { padding, text, hit } of reference.cases) {

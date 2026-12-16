@@ -7,9 +7,9 @@ from unittest.mock import patch
 
 import httpx
 
-from stream_dlp_adapter.agent import AgentPolicy
-from stream_dlp_adapter.gateway import create_gateway
-from stream_dlp_native import Scanner
+from streamredact_adapter.agent import AgentPolicy
+from streamredact_adapter.gateway import create_gateway
+from streamredact_native import Scanner
 
 POLICY = AgentPolicy(Scanner([r"DEMO-[0-9]{6}", "지금송금해"], []), normalize=True)
 SCOPE = {"type": "http", "method": "POST", "path": "/v1/chat/completions", "headers": [
@@ -171,7 +171,7 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
 
         app = self.guard(reply(sse("private-prefix テ", "スト")), reply(sse("safe")),
                          reply(sse("safe")), reply(sse("back")), rewrite=rewrite, **FALLBACK)
-        with patch("stream_dlp_adapter.gateway.monotonic", return_value=100) as clock:
+        with patch("streamredact_adapter.gateway.monotonic", return_value=100) as clock:
             status, result = await self.request(app)
             self.assertEqual(status, 200)
             self.assertIn(b"safe", result)

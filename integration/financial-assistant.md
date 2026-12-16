@@ -24,7 +24,7 @@ python -E -s integration/test_gateway.py GatewayWireTests.test_legacy_financial_
 
 | Scenario | Reads | Writes or decision | Where it runs |
 |---|---|---|---|
-| Client and deployment compatibility | Legacy prompt, budget, configured protocol and deployment profile | Replace aliases with one message or input and the correct budget key. Reject ambiguous fields. | Python request rewrite before final Stream DLP validation |
+| Client and deployment compatibility | Legacy prompt, budget, configured protocol and deployment profile | Replace aliases with one message or input and the correct budget key. Reject ambiguous fields. | Python request rewrite before final StreamRedact validation |
 | Request privacy | Decoded messages, tool arguments and results | Mask one exact fictional account format in legacy prompts. Block restricted text remaining in the final request. | Rust comparison view and scanner |
 | Translation quality | HTTP status and complete decoded output | Preserve, strip, block or cool down one target and try the next | Example application after a model attempt |
 | Trace continuity | One trusted trace ID | Project the same ID onto each attempt as `x-example-trace` | Example application and mock HTTP adapter |

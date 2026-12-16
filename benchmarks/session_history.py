@@ -5,7 +5,7 @@ import platform
 import statistics
 import time
 
-from stream_dlp_native import Scanner
+from streamredact_native import Scanner
 
 POLICY = Scanner([r"\bDEMO-[0-9]{6}\b"], [])
 

@@ -13,14 +13,14 @@ import (
 )
 
 func Run(t *testing.T, prepare func(int) func()) {
-	if os.Getenv("STREAM_DLP_LOAD") == "" {
+	if os.Getenv("STREAMREDACT_LOAD") == "" {
 		t.Skip("run a load driver from benchmarks/")
 	}
-	n, err := strconv.Atoi(os.Getenv("STREAM_DLP_LOAD"))
+	n, err := strconv.Atoi(os.Getenv("STREAMREDACT_LOAD"))
 	if err != nil || n < 1 || n > 32 {
 		t.Fatal("bad worker count")
 	}
-	duration, err := time.ParseDuration(os.Getenv("STREAM_DLP_DURATION"))
+	duration, err := time.ParseDuration(os.Getenv("STREAMREDACT_DURATION"))
 	if err != nil || duration <= 0 {
 		t.Fatal("bad duration")
 	}

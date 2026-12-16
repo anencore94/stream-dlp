@@ -146,7 +146,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
-name = "stream-dlp"
+name = "streamredact"
 version = "0.2.0"
 dependencies = [
  "memchr",
@@ -157,12 +157,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "stream-dlp-python"
+name = "streamredact-python"
 version = "0.2.0"
 dependencies = [
  "memchr",
  "pyo3",
- "stream-dlp",
+ "streamredact",
 ]
 
 [[package]]

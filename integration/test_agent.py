@@ -5,9 +5,9 @@ import json
 import random
 import unittest
 
-from stream_dlp_adapter._chat_policy import inspect_messages
-from stream_dlp_adapter.agent import AgentPolicy, _call_fields, _json_fields, _load_json
-from stream_dlp_native import CodeIndex, Scanner
+from streamredact_adapter._chat_policy import inspect_messages
+from streamredact_adapter.agent import AgentPolicy, _call_fields, _json_fields, _load_json
+from streamredact_native import CodeIndex, Scanner
 
 
 def transcript():

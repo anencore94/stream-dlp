@@ -4,9 +4,9 @@ import asyncio
 import json
 import unittest
 
-from stream_dlp_adapter.agent import AgentPolicy
-from stream_dlp_adapter.mcp import McpGuard
-from stream_dlp_native import Scanner
+from streamredact_adapter.agent import AgentPolicy
+from streamredact_adapter.mcp import McpGuard
+from streamredact_native import Scanner
 
 JSON = [(b"content-type", b"application/json")]
 CALL = {"jsonrpc": "2.0", "id": 7, "method": "tools/call",

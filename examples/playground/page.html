@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Stream DLP · What reaches the model?</title>
+<title>StreamRedact · What reaches the model?</title>
 <style>
 :root{--ink:#152337;--muted:#54657b;--blue:#2053cd;--rule:#d9e1ed;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace}
 *{box-sizing:border-box}
@@ -82,7 +82,7 @@ dialog h2{font-size:23px}
       <rect width="36" height="36" rx="10" fill="#2053cd"/>
       <path d="M7 12h11l-3 6h7l-3 6h10M8 18h3m14 0h3M7 24h7m9-12h6" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>
-    Stream DLP
+    StreamRedact
   </div>
   <button class="action" data-dialog="guide">Try the CLI <span aria-hidden="true">↗</span></button>
 </nav>
@@ -141,10 +141,10 @@ dialog h2{font-size:23px}
 </footer>
 <dialog id="guide" aria-labelledby="guide-title">
   <div class="row"><h2 id="guide-title">Test an agent policy</h2><form method="dialog"><button class="reset">Close</button></form></div>
-  <p>Install the Stream DLP 0.2.0 candidate from the supplied pilot kit. Then run the offline example in your terminal.</p>
-  <pre>stream-dlp evaluate --demo</pre>
+  <p>Install StreamRedact with <code>python -m pip install streamredact==0.2.0</code>. Then run the offline example in your terminal.</p>
+  <pre>streamredact evaluate --demo</pre>
   <p>For a team trial, use the sample files in the kit. Replace the cases locally with labeled calls, results or Chat requests.</p>
-  <pre>stream-dlp evaluate --policy policy.json cases.jsonl --json</pre>
+  <pre>streamredact evaluate --policy policy.json cases.jsonl --json</pre>
   <p class="subtle">The report includes counts, rates and mismatch line numbers. This browser demo checks a single text field against the bundled reference, the pii-kr preset and the project label PROJECT-ORION.</p>
 </dialog>
 <dialog id="licenses" aria-labelledby="license-title">

@@ -101,15 +101,15 @@ def config(mock_port, guarded, published):
         settings = json.loads(POLICY.read_text())
         if not published:
             settings["dlp_agent_mode"] = True
-        doc["guardrails"] = [{"guardrail_name": "stream-dlp", "litellm_params": {
-            "guardrail": "stream_dlp_adapter.litellm.StreamDlp", "mode": "pre_call",
+        doc["guardrails"] = [{"guardrail_name": "streamredact", "litellm_params": {
+            "guardrail": "streamredact_adapter.litellm.StreamRedact", "mode": "pre_call",
             "default_on": True, **settings}}]
     return doc
 
 
 @contextmanager
 def endpoint(route, mock_port, guarded, published, *, installed=None):
-    with TemporaryDirectory(prefix="stream-dlp-routes-") as tmp, ExitStack() as stack:
+    with TemporaryDirectory(prefix="streamredact-routes-") as tmp, ExitStack() as stack:
         directory = Path(tmp)
         port = free_port()
         native = route == "front-rust"
@@ -133,8 +133,8 @@ def endpoint(route, mock_port, guarded, published, *, installed=None):
         if guarded and route.startswith("front-"):
             upstream = f"http://127.0.0.1:{port}"
             port = free_port()
-            env.update(STREAM_DLP_CLIENT_TOKEN=CLIENT, STREAM_DLP_UPSTREAM_TOKEN=MASTER_KEY)
-            cmd = [BIN / "stream-dlp-gateway", "--gateway", "litellm", "--protocol", PROTOCOL[route],
+            env.update(STREAMREDACT_CLIENT_TOKEN=CLIENT, STREAMREDACT_UPSTREAM_TOKEN=MASTER_KEY)
+            cmd = [BIN / "streamredact-gateway", "--gateway", "litellm", "--protocol", PROTOCOL[route],
                    "--model", PROTOCOLS[PROTOCOL[route]][1], "--base-url", upstream, "--port", str(port),
                    "--policy", str(POLICY), "--max-in-flight", str(FRONT_MAX_IN_FLIGHT)]
             roots.append(stack.enter_context(service(cmd, env, port, directory / "front.log")))
@@ -298,8 +298,8 @@ def measure(client, target, protocol, raw, clients, count, mock, blocked, expect
 
 def run(args):
     published = args.package == "published"
-    builds = {key: version(key) for key in ("litellm", "litellm-proxy", "stream-dlp", "psutil", "httpx")}
-    if (builds["stream-dlp"] == "0.1.3") != published or (published and args.route.startswith("front-")):
+    builds = {key: version(key) for key in ("litellm", "litellm-proxy", "streamredact", "psutil", "httpx")}
+    if (builds["streamredact"] == "0.1.3") != published or (published and args.route.startswith("front-")):
         raise ValueError(f"package/route mismatch: {builds}")
     protocol = PROTOCOL[args.route]
     out = {"schema": 1, "route": args.route, "package": args.package, "protocol": protocol,

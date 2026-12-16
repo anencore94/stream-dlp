@@ -47,7 +47,7 @@ version = "0.1.0"
 dependencies = [
  "memchr",
  "pyo3",
- "stream-dlp-hook-sdk",
+ "streamredact-hook-sdk",
 ]
 
 [[package]]
@@ -155,7 +155,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
-name = "stream-dlp"
+name = "streamredact"
 version = "0.2.0"
 dependencies = [
  "memchr",
@@ -166,11 +166,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "stream-dlp-hook-sdk"
+name = "streamredact-hook-sdk"
 version = "0.1.0-dev.1"
 dependencies = [
  "pyo3",
- "stream-dlp",
+ "streamredact",
 ]
 
 [[package]]

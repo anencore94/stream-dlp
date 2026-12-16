@@ -2,5 +2,5 @@
 rules:
   - https:
       hostnames:
-        - stream-dlp-model.dlp.svc.cluster.local
-        - stream-dlp-tools.dlp.svc.cluster.local
+        - streamredact-model.dlp.svc.cluster.local
+        - streamredact-tools.dlp.svc.cluster.local

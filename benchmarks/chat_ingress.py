@@ -95,10 +95,10 @@ def operations(fixture):
     from litellm.exceptions import GuardrailRaisedException
     from litellm.proxy.common_utils.http_parsing_utils import read_request_body
     from starlette.requests import Request
-    from stream_dlp_adapter.ingress import ChatDlpIngress
-    from stream_dlp_adapter.litellm import StreamDlp
+    from streamredact_adapter.ingress import ChatDlpIngress
+    from streamredact_adapter.litellm import StreamRedact
 
-    guard = StreamDlp(guardrail_name="bench", dlp_patterns=[r"\bWHEEL-[0-9]{6}\b"],
+    guard = StreamRedact(guardrail_name="bench", dlp_patterns=[r"\bWHEEL-[0-9]{6}\b"],
                       dlp_proximity=[("origin", "target", 10)])
     scanner = guard.scanner
 
@@ -214,7 +214,7 @@ async def observed_spool(fixture):
             counters["bytes_replayed_from_spool"] += len(data)
             return data
 
-    with patch("stream_dlp_adapter.ingress.SpooledTemporaryFile", MeasuredSpool):
+    with patch("streamredact_adapter.ingress.SpooledTemporaryFile", MeasuredSpool):
         await operations(fixture)["ingress_pre_call"]()
     return counters
 
@@ -277,7 +277,7 @@ async def batch_sweep(rounds):
             names = list(values)
             rng.shuffle(names)
             for name in names:
-                with patch("stream_dlp_adapter.ingress._WRITE_BATCH", limits[name]):
+                with patch("streamredact_adapter.ingress._WRITE_BATCH", limits[name]):
                     started = time.perf_counter_ns()
                     await run()
                     elapsed = time.perf_counter_ns() - started
@@ -335,12 +335,12 @@ def main():
     if options.rounds < 1 or options.http_rounds < 0:
         args.error("rounds must be positive; http-rounds may also be zero")
 
-    from stream_dlp_native import stream_dlp_native
-    from stream_dlp_adapter import ingress
+    from streamredact_native import streamredact_native
+    from streamredact_adapter import ingress
     result = {
         "system": platform.platform(), "python": platform.python_version(),
         "litellm": importlib.metadata.version("litellm"), "psutil": psutil.__version__,
-        "extension_sha256": hashlib.sha256(Path(stream_dlp_native.__file__).read_bytes()).hexdigest(),
+        "extension_sha256": hashlib.sha256(Path(streamredact_native.__file__).read_bytes()).hexdigest(),
         "middleware_sha256": hashlib.sha256(Path(ingress.__file__).read_bytes()).hexdigest(),
         "spool_memory_bytes": SPOOL_LIMIT, "clients": 1, "warmup_per_case": 3,
         "rounds": options.rounds, "http_rounds": options.http_rounds, "cases": [],

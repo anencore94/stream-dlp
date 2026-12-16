@@ -1,6 +1,6 @@
-//go:build !streamdlp_native || !cgo || (!linux && !darwin)
+//go:build !streamredact_native || !cgo || (!linux && !darwin)
 
-package streamdlp
+package streamredact
 
 import (
 	"context"

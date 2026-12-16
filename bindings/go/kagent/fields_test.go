@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	dlp "github.com/anencore94/stream-dlp/bindings/go"
-	"github.com/anencore94/stream-dlp/bindings/go/internal/sdk"
-	"github.com/anencore94/stream-dlp/bindings/go/internal/sdktest"
+	dlp "github.com/anencore94/streamredact/bindings/go"
+	"github.com/anencore94/streamredact/bindings/go/internal/sdk"
+	"github.com/anencore94/streamredact/bindings/go/internal/sdktest"
 	"google.golang.org/adk/v2/model"
 	"google.golang.org/genai"
 )

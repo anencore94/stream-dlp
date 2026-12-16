@@ -1,5 +1,5 @@
 //! A gateway compares a whole decoded field without editing the outgoing bytes.
-use stream_dlp::normalize_for_match;
+use streamredact::normalize_for_match;
 
 #[test]
 fn normalized_view_matches_compatibility_and_split_hangul() {

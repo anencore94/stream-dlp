@@ -7,7 +7,7 @@ matched bytes themselves.
 
 from pathlib import Path
 
-from stream_dlp_native import CodeIndex, Scanner
+from streamredact_native import CodeIndex, Scanner
 
 from .agent import _load_json
 from .rules import expand_presets

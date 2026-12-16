@@ -33,7 +33,7 @@ Payload bytes count logical history. Repeated synthetic buffers can share physic
 
 ## Reproduce
 
-Use the same interpreter for both builds and run on an idle machine. The baseline is [4e26b92](https://github.com/anencore94/stream-dlp/commit/4e26b92244844db7b492223d8ba2dd004ac47dc7). From the current checkout in a disposable virtual environment, run the following on macOS or Linux.
+Use the same interpreter for both builds and run on an idle machine. The baseline is [4e26b92](https://github.com/anencore94/streamredact/commit/4e26b92244844db7b492223d8ba2dd004ac47dc7). From the current checkout in a disposable virtual environment, run the following on macOS or Linux.
 
 ```sh
 set -eu

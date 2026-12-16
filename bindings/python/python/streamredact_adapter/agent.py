@@ -4,8 +4,8 @@ import json
 from contextvars import ContextVar
 import math
 
-from stream_dlp_native import normalize_for_match
-from stream_dlp_native.stream_dlp_native import _tool_string_fields
+from streamredact_native import normalize_for_match
+from streamredact_native.streamredact_native import _tool_string_fields
 
 from ._chat_policy import UNSUPPORTED_FIELDS
 from .sessions import SignalPolicy
@@ -22,7 +22,7 @@ _MESSAGE_FIELDS = {
     "tool": _TEXT_FIELDS | {"tool_call_id"},
 }
 _MAX_DEPTH = 32
-_audit_context = ContextVar("stream_dlp_request", default=None)
+_audit_context = ContextVar("streamredact_request", default=None)
 
 
 def _record_hit(kind, hit):

@@ -3,8 +3,8 @@ import json
 import random
 import unittest
 
-from stream_dlp_adapter._chat_policy import inspect_messages
-from stream_dlp_native import Scanner
+from streamredact_adapter._chat_policy import inspect_messages
+from streamredact_native import Scanner
 
 
 def verdict(scanner, wire, step):

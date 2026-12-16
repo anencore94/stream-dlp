@@ -1,4 +1,4 @@
-module github.com/anencore94/stream-dlp/bindings/go
+module github.com/anencore94/streamredact/bindings/go
 
 go 1.25.0
 

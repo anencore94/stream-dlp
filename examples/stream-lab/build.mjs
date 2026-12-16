@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
-const wasm = readFileSync('dist/lab/target/wasm32-unknown-unknown/release/stream_dlp_wasm.wasm');
+const wasm = readFileSync('dist/lab/target/wasm32-unknown-unknown/release/streamredact_wasm.wasm');
 for (const path of ['/Users/', '/private/tmp/', '/home/runner/']) assert(!wasm.includes(path));
 const {instance:{exports:api}} = await WebAssembly.instantiate(wasm);
 const ptr = api.dlp_buffer();

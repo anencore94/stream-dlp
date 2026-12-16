@@ -12,7 +12,7 @@ use pyo3::{
 };
 use std::panic::{RefUnwindSafe, catch_unwind};
 
-pub use stream_dlp::hooks::{HookError, Protocol, RequestHook};
+pub use streamredact::hooks::{HookError, Protocol, RequestHook};
 
 fn protocol(name: &str) -> PyResult<Protocol> {
     match name {

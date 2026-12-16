@@ -8,8 +8,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import httpx
-from stream_dlp_adapter.gateway import create_gateway
-from stream_dlp_adapter.rules import load_agent_policy
+from streamredact_adapter.gateway import create_gateway
+from streamredact_adapter.rules import load_agent_policy
 
 BODY = json.dumps({"model": "demo", "messages": [{"role": "user", "content": "safe"}]}).encode()
 SCOPE = {"type": "http", "path": "/v1/chat/completions", "method": "POST", "headers": [
@@ -63,7 +63,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn(name, seen[0].headers)
 
     async def test_audit_precedes_dispatch_and_records_pre_header_disconnect(self):
-        from stream_dlp_adapter.approval import audit_app
+        from streamredact_adapter.approval import audit_app
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "events.jsonl"
             called = asyncio.Event()
@@ -81,7 +81,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(events[0]["request_id"], events[1]["request_id"])
             self.assertNotIn("safe", path.read_text())
             called.clear()
-            with patch("stream_dlp_adapter.approval._append", side_effect=OSError("disk full")):
+            with patch("streamredact_adapter.approval._append", side_effect=OSError("disk full")):
                 with self.assertRaises(OSError):
                     await self.exchange(app)
             self.assertFalse(called.is_set())

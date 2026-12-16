@@ -56,8 +56,8 @@ class ScanServer(ThreadingHTTPServer):
 
 
 def serve():
-    from stream_dlp_adapter.sessions import SessionGuard
-    from stream_dlp_native import Scanner
+    from streamredact_adapter.sessions import SessionGuard
+    from streamredact_native import Scanner
 
     api, token, rules = json.load(sys.stdin)
     scanner = Scanner(corpus.custom_rules(rules) if rules else corpus.COVERAGE, [])
@@ -211,7 +211,7 @@ def run(pipelock, smoke=False):
     info = subprocess.check_output([str(binary), "version"], text=True).splitlines()[0]
     if info.split()[-1] != "3.8.0":
         raise ValueError(f"unexpected Pipelock version {info}")
-    output = {**metadata(), "smoke": smoke, "versions": {"pipelock": info, "stream": version("stream-dlp")},
+    output = {**metadata(), "smoke": smoke, "versions": {"pipelock": info, "stream": version("streamredact")},
               "coverage": {}, "custom": {}, "fragments": {}, "timing": []}
     for rules in (0, 1, 128, 32):
         cases = list(corpus.custom(rules) if rules else corpus.coverage())

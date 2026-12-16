@@ -7,8 +7,8 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import httpx
-from stream_dlp_adapter.gateway import create_gateway
-from stream_dlp_adapter.rules import load_agent_policy
+from streamredact_adapter.gateway import create_gateway
+from streamredact_adapter.rules import load_agent_policy
 
 POLICY = load_agent_policy(Path(__file__).with_name("gateway-policy.json"))
 PATHS = {"chat": "/v1/chat/completions", "responses": "/v1/responses", "anthropic": "/v1/messages"}
@@ -41,7 +41,7 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
             app = create_gateway(POLICY, gateway=gateway, base_url="https://test.invalid", model="demo",
                                  token="upstream", client_token="local", protocol=proto, **options)
         if audit:
-            from stream_dlp_adapter.approval import audit_app
+            from streamredact_adapter.approval import audit_app
             app = audit_app(app, dict(revision="r7", bundle_sha256="0"*64, reviewer="risk",
                                      owner="ops", expires="2099-01-01"), proto, audit_file=audit)
         if headers is None:

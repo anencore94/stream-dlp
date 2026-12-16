@@ -1,10 +1,10 @@
-# Stream DLP · Local pilot
+# StreamRedact · Local pilot
 
-Built by [Jaeyeon Kim](https://github.com/anencore94) · 0.2.0 release candidate · MIT
+Built by [Jaeyeon Kim](https://github.com/anencore94) · 0.2.0 · MIT
 
 ## Start in the browser
 
-Open `stream-dlp.html` locally in Chrome. Select **Renamed code**. Compare the pricing function with the reference. Then try **Near miss** and change the final digit from 2 to 1. The browser runs a real Rust scanner and simulates withholding the entire result from a model. No model is contacted. Use synthetic data.
+Open `streamredact.html` locally in Chrome. Select **Renamed code**. Compare the pricing function with the reference. Then try **Near miss** and change the final digit from 2 to 1. The browser runs a real Rust scanner and simulates withholding the entire result from a model. No model is contacted. Use synthetic data.
 
 ## Run the Python check
 
@@ -13,8 +13,8 @@ This kit includes a wheel for Apple silicon on macOS 11 or later. Use an ARM64 b
 ```sh
 shasum -a 256 -c SHA256SUMS
 python3 -m venv .venv
-.venv/bin/python -m pip install --no-index --find-links wheels stream-dlp==0.2.0
-.venv/bin/stream-dlp evaluate --demo
+.venv/bin/python -m pip install --no-index --find-links wheels streamredact==0.2.0
+.venv/bin/streamredact evaluate --demo
 ```
 
 Expect four correct blocks and four correct allows. The demo uses packaged synthetic cases. The next exercise uses four separate cases in this folder.
@@ -24,8 +24,8 @@ Expect four correct blocks and four correct allows. The demo uses packaged synth
 Imagine a change that removes a project rule. The first command below should **exit 1** with one missed block on line 2. Check that the second command catches it with the restored rule and **exits 0**.
 
 ```sh
-.venv/bin/stream-dlp evaluate --policy incomplete.json cases.jsonl --json
-.venv/bin/stream-dlp evaluate --policy policy.json cases.jsonl --json
+.venv/bin/streamredact evaluate --policy incomplete.json cases.jsonl --json
+.venv/bin/streamredact evaluate --policy policy.json cases.jsonl --json
 ```
 
 The two policies differ by one rule for PROJECT-ORION. Each case supplies an expected verdict and a tool name with arguments, a tool result or a chat request. A malformed case or invalid policy exits 2. Keep reports local. They include counts, rates and up to 20 mismatched line numbers.

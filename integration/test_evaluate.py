@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 
 class EvaluateTests(unittest.TestCase):
     def run_cli(self, *args, data=b""):
-        return subprocess.run([sys.executable, "-I", "-m", "stream_dlp_adapter.cli", "evaluate", *args],
+        return subprocess.run([sys.executable, "-I", "-m", "streamredact_adapter.cli", "evaluate", *args],
                               input=data, capture_output=True, timeout=15)
 
     def test_evidence_hashes_input_bytes_and_requires_approved_policy(self):

@@ -1,6 +1,6 @@
 """Shared policy for decoded plain-text Chat Completions messages."""
 
-from stream_dlp_native import Scanner
+from streamredact_native import Scanner
 
 DEFAULT_PATTERNS = (r"\bDEMO-[0-9]{6}\b",)
 DEFAULT_PROXIMITY = (("account", "transfer", 12),)

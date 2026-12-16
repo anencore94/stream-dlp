@@ -53,7 +53,7 @@ def proxy_environment(config_file):
         LITELLM_LOCAL_MODEL_COST_MAP="True",
         LITELLM_RUST_FIRST="0",
         LITELLM_TELEMETRY="False",
-        STREAM_DLP_HOOK_BENCH_CONFIG=str(config_file),
+        STREAMREDACT_HOOK_BENCH_CONFIG=str(config_file),
     )
     return env
 
@@ -77,7 +77,7 @@ def wait_ready(proxy, port):
 
 
 def flags(case, arm, request_id):
-    return {"stream_dlp_hook_bench": {"case": case, "arm": arm, "id": request_id}}
+    return {"streamredact_hook_bench": {"case": case, "arm": arm, "id": request_id}}
 
 
 def input_body(text, case, arm, request_id):
@@ -154,7 +154,7 @@ def read_samples(path, records, verification):
 
 
 def run(cases, rounds, warmup, seed):
-    with TemporaryDirectory(prefix="stream-dlp-hook-ab-") as directory:
+    with TemporaryDirectory(prefix="streamredact-hook-ab-") as directory:
         temp = Path(directory)
         output = temp / "samples.jsonl"
         config_file = temp / "measurement.json"
@@ -179,7 +179,7 @@ def run(cases, rounds, warmup, seed):
 litellm_settings:
   telemetry: false
 guardrails:
-  - guardrail_name: stream-dlp-hook-bench
+  - guardrail_name: streamredact-hook-bench
     litellm_params:
       guardrail: hook_adapter.MeasuredDlp
       mode: pre_call

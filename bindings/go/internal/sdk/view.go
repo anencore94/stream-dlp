@@ -9,8 +9,8 @@ import (
 	"unicode/utf8"
 	"unsafe"
 
-	dlp "github.com/anencore94/stream-dlp/bindings/go"
-	"github.com/anencore94/stream-dlp/bindings/go/internal/inspect"
+	dlp "github.com/anencore94/streamredact/bindings/go"
+	"github.com/anencore94/streamredact/bindings/go/internal/inspect"
 )
 
 // Pinned prevents a new field or a changed MarshalJSON method in an upgraded

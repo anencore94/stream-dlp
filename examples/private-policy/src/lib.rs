@@ -3,7 +3,7 @@
 //! JSON inside your hook when a policy depends on decoded values or field paths.
 use memchr::{memchr2_iter, memmem};
 use pyo3::prelude::*;
-use stream_dlp_hook_sdk::{HookError, NativeHook, Protocol, RequestHook};
+use streamredact_hook_sdk::{HookError, NativeHook, Protocol, RequestHook};
 
 struct CompanyRules;
 

@@ -14,8 +14,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	dlp "github.com/anencore94/stream-dlp/bindings/go"
-	guard "github.com/anencore94/stream-dlp/bindings/go/kagent"
+	dlp "github.com/anencore94/streamredact/bindings/go"
+	guard "github.com/anencore94/streamredact/bindings/go/kagent"
 	"github.com/kagent-dev/kagent/go/adk/pkg/models"
 	"google.golang.org/adk/v2/model"
 	"google.golang.org/genai"
@@ -27,11 +27,11 @@ func main() {
 	policy := []byte(`{"dlp_patterns":["DEMO-[0-9]{6}"]}`)
 	var e *dlp.Engine
 	var err error
-	if os.Getenv("STREAM_DLP_TEST_BACKEND") == "native" {
+	if os.Getenv("STREAMREDACT_TEST_BACKEND") == "native" {
 		e, err = dlp.NewNative(ctx, policy, 2)
 	} else {
 		var wasm []byte
-		wasm, err = os.ReadFile(os.Getenv("STREAM_DLP_WASM"))
+		wasm, err = os.ReadFile(os.Getenv("STREAMREDACT_WASM"))
 		if err == nil {
 			e, err = dlp.New(ctx, wasm, policy, 2)
 		}

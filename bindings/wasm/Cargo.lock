@@ -114,7 +114,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "stream-dlp"
+name = "streamredact"
 version = "0.2.0"
 dependencies = [
  "memchr",
@@ -125,12 +125,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "stream-dlp-wasm"
+name = "streamredact-wasm"
 version = "0.1.0-dev.1"
 dependencies = [
  "serde",
  "serde_json",
- "stream-dlp",
+ "streamredact",
 ]
 
 [[package]]

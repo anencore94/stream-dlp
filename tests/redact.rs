@@ -1,7 +1,7 @@
 //! A caller forwards a log without releasing any part of a matched span.
 use regex::bytes::RegexBuilder;
 use std::io::{self, Write};
-use stream_dlp::Policy;
+use streamredact::Policy;
 
 fn run(policy: &Policy, parts: &[&[u8]]) -> Vec<u8> {
     let mut out = vec![];
@@ -1065,7 +1065,7 @@ fn shared_streams_and_replacement_across_internal_boundary() {
 #[test]
 fn backpressure_retries_only_pending_output() {
     use std::io::ErrorKind;
-    let rules = stream_dlp::presets::expand(&["pii-kr"], &["abc", "bcd"]).unwrap();
+    let rules = streamredact::presets::expand(&["pii-kr"], &["abc", "bcd"]).unwrap();
     let policy = std::sync::Arc::new(Policy::from_rules(&rules).unwrap());
     let mut field = policy.replacer_shared(b"");
     let mut pending = Vec::new();
@@ -1144,9 +1144,9 @@ fn resume_a_thousand_fields_without_replaying_input() {
     let policy = Policy::compile(&["DEMO-[0-9]{6}"], &[]).unwrap();
     for seed in 0..1000 {
         let mut field = policy.redactor();
-        let mut pending = stream_dlp::PendingOutput::default();
+        let mut pending = streamredact::PendingOutput::default();
         let mut sink = Sink(seed, Vec::new());
-        let mut drain = |p: &mut stream_dlp::PendingOutput| {
+        let mut drain = |p: &mut streamredact::PendingOutput| {
             while let Err(e) = p.drain_to(&mut sink) {
                 assert_eq!(e.kind(), io::ErrorKind::WouldBlock);
                 assert!(p.remaining() > 0);
@@ -1169,7 +1169,7 @@ fn resume_a_thousand_fields_without_replaying_input() {
 
 #[test]
 fn staging_failures_are_terminal_and_large_spikes_are_released() {
-    use stream_dlp::PendingOutput;
+    use streamredact::PendingOutput;
     let mut out = PendingOutput::default();
     for _ in 0..1000 {
         out.stage(|bytes| {

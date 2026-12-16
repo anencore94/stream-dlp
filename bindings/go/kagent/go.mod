@@ -1,9 +1,9 @@
-module github.com/anencore94/stream-dlp/bindings/go/kagent
+module github.com/anencore94/streamredact/bindings/go/kagent
 
 go 1.27.4
 
 require (
-	github.com/anencore94/stream-dlp/bindings/go v0.0.0
+	github.com/anencore94/streamredact/bindings/go v0.0.0
 	google.golang.org/adk/v2 v2.6.0
 	google.golang.org/genai v1.77.0
 )
@@ -38,4 +38,4 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 )
 
-replace github.com/anencore94/stream-dlp/bindings/go => ..
+replace github.com/anencore94/streamredact/bindings/go => ..

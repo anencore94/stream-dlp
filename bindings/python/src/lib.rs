@@ -8,7 +8,7 @@ use pyo3::{
     types::{PyBytes, PyBytesMethods},
 };
 use std::sync::Arc;
-use stream_dlp::{CodeIndex as NativeIndex, CodeScan, Hit, Policy, Scan};
+use streamredact::{CodeIndex as NativeIndex, CodeScan, Hit, Policy, Scan};
 
 type HitTuple = (usize, usize, usize);
 
@@ -39,7 +39,7 @@ impl Scanner {
             .map(|(a, b, gap)| (a.as_str(), b.as_str(), *gap))
             .collect();
         let packs: Vec<_> = presets.iter().map(String::as_str).collect();
-        let expanded = stream_dlp::presets::expand(&packs, &patterns)
+        let expanded = streamredact::presets::expand(&packs, &patterns)
             .map_err(|e| PyValueError::new_err(e.to_string()))?;
         let mut indices = luhn.unwrap_or_default();
         if indices.iter().any(|&i| i >= patterns.len()) {
@@ -102,7 +102,7 @@ impl Scanner {
 
 /// Bounded history of accepted fields. True means block the proposed field.
 #[pyclass]
-struct TurnScan(stream_dlp::TurnScan);
+struct TurnScan(streamredact::TurnScan);
 
 #[pymethods]
 impl TurnScan {
@@ -118,7 +118,7 @@ impl TurnScan {
 }
 
 /// Local, immutable reference index for whitespace-insensitive code excerpts.
-#[pyclass(frozen, module = "stream_dlp_native")]
+#[pyclass(frozen, module = "streamredact_native")]
 struct CodeIndex(Arc<NativeIndex>);
 
 #[pymethods]
@@ -150,8 +150,8 @@ impl CodeIndex {
 }
 
 /// Optional token windows for consistently renamed code.
-#[pyclass(frozen, module = "stream_dlp_native")]
-struct RenameIndex(Arc<stream_dlp::RenameIndex>);
+#[pyclass(frozen, module = "streamredact_native")]
+struct RenameIndex(Arc<streamredact::RenameIndex>);
 
 #[pymethods]
 impl RenameIndex {
@@ -159,7 +159,7 @@ impl RenameIndex {
     #[pyo3(signature = (sources, *, tokens = 24))]
     fn new(py: Python<'_>, sources: Vec<Bound<'_, PyBytes>>, tokens: usize) -> PyResult<Self> {
         let sources: Vec<_> = sources.iter().map(|s| s.as_bytes()).collect();
-        py.detach(|| stream_dlp::RenameIndex::compile(&sources, tokens))
+        py.detach(|| streamredact::RenameIndex::compile(&sources, tokens))
             .map(|index| Self(Arc::new(index)))
             .map_err(|err| PyValueError::new_err(err.to_string()))
     }
@@ -174,7 +174,7 @@ impl RenameIndex {
 }
 
 enum ActiveScan<'a> {
-    Rename(stream_dlp::RenameScan),
+    Rename(streamredact::RenameScan),
     Rules(Scan<'a>),
     Code(CodeScan<'a>),
 }
@@ -214,7 +214,7 @@ fn inspect_chunks(
 }
 
 /// Incremental scan for one field from Scanner.scan() or CodeIndex.scan().
-#[pyclass(name = "Scan", module = "stream_dlp_native")]
+#[pyclass(name = "Scan", module = "streamredact_native")]
 struct FieldScan(Option<ActiveScan<'static>>);
 
 #[pymethods]
@@ -235,7 +235,7 @@ impl FieldScan {
 
 /// `finish` returns `allow`, `match` or `defer`. A deferred request must be
 /// evaluated by the parsed pre-call inspector before forwarding it.
-#[pyclass(module = "stream_dlp_native")]
+#[pyclass(module = "streamredact_native")]
 struct ChatStream(Option<chat::Chat>);
 
 #[pymethods]
@@ -256,15 +256,15 @@ impl ChatStream {
 }
 
 enum Field {
-    Delete(stream_dlp::StreamRedactor<Arc<Policy>>),
-    Mark(stream_dlp::Replacer),
+    Delete(streamredact::StreamRedactor<Arc<Policy>>),
+    Mark(streamredact::Replacer),
 }
 
 /// Filter one field of bytes. Default deletion joins the surrounding bytes.
 /// Set replacement to a fixed bytes marker to mark overlapping groups once.
 /// Set count=True to count deleted groups using the general matcher.
 /// Keep every push result in order and finish exactly once.
-#[pyclass(module = "stream_dlp_native")]
+#[pyclass(module = "streamredact_native")]
 struct Redactor {
     field: Option<Field>,
     #[pyo3(get)]
@@ -343,19 +343,19 @@ fn finished_scan() -> PyErr {
 /// Return a comparison-only NFKC view of a complete Unicode field.
 #[pyfunction]
 fn normalize_for_match(py: Python<'_>, text: &str) -> String {
-    py.detach(|| stream_dlp::normalize_for_match(text))
+    py.detach(|| streamredact::normalize_for_match(text))
 }
 
 /// Names of the built-in rule packs.
 #[pyfunction]
 fn preset_names() -> Vec<&'static str> {
-    stream_dlp::presets::NAMES.to_vec()
+    streamredact::presets::NAMES.to_vec()
 }
 
 /// Rules in a built-in pack as `(name, pattern, luhn)` tuples.
 #[pyfunction]
 fn preset_rules(name: &str) -> PyResult<Vec<(&'static str, &'static str, bool)>> {
-    stream_dlp::presets::rules(name)
+    streamredact::presets::rules(name)
         .map(|rules| rules.iter().map(|r| (r.name, r.pattern, r.luhn)).collect())
         .ok_or_else(|| PyValueError::new_err("unknown preset name"))
 }
@@ -370,7 +370,7 @@ fn _tool_string_fields<'a>(
 }
 
 #[pymodule]
-fn stream_dlp_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
+fn streamredact_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(normalize_for_match, module)?)?;
     module.add_function(wrap_pyfunction!(_tool_string_fields, module)?)?;
     module.add_function(wrap_pyfunction!(preset_names, module)?)?;

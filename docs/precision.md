@@ -34,7 +34,7 @@ The [live proxy test](../integration/test_agent_wire.py) checks both the pre-cal
 ## Check selected numeric patterns
 
 ```python
-from stream_dlp_native import Scanner
+from streamredact_native import Scanner
 
 scanner = Scanner([r"\b4[0-9]{15}\b"], [], luhn=[0])
 assert scanner.scan_chunks([b"4111111111111119"]) is None
@@ -46,8 +46,8 @@ In Rust use `Policy::compile_with_luhn(&[r"\b4[0-9]{15}\b"], &[], &[0])`. Indice
 ## Recognize consistently renamed source
 
 ```python
-from stream_dlp_native import CodeIndex, RenameIndex, Scanner
-from stream_dlp_adapter.agent import AgentPolicy
+from streamredact_native import CodeIndex, RenameIndex, Scanner
+from streamredact_adapter.agent import AgentPolicy
 
 sources = [b"def estimate_quota(units): return units * 137 + 1234567"]
 policy = AgentPolicy(Scanner([], []), code_index=CodeIndex(sources, width=48),
@@ -58,7 +58,7 @@ assert not policy.inspect_tool_result("def cost(n): return m * 137 + 1234567")
 
 ```rust
 use std::sync::Arc;
-use stream_dlp::RenameIndex;
+use streamredact::RenameIndex;
 
 let source = b"def estimate_quota(units): return units * 137 + 1234567";
 let index = Arc::new(RenameIndex::compile(&[source], 12).unwrap());
@@ -75,8 +75,8 @@ Choose 12–128 tokens, with 24 as the Python constructor default. Each referenc
 ## Combine signals within a limited history
 
 ```python
-from stream_dlp_adapter.sessions import SessionGuard, SignalPolicy
-from stream_dlp_native import Scanner
+from streamredact_adapter.sessions import SessionGuard, SignalPolicy
+from streamredact_native import Scanner
 
 signals = SignalPolicy(["postal=", "birth=", "role="], groups=[[0, 1]], window=3)
 guard = SessionGuard(Scanner([], []), signal_policy=signals)

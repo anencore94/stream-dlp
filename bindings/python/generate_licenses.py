@@ -73,7 +73,7 @@ def main():
         rustc = collect_standard_library(staging, notices)
         texts = ["\n".join(labels) + f"\n\n{text.rstrip()}\n" for text, labels in notices.items()]
         (staging / "THIRD-PARTY-NOTICES.txt").write_text(
-            "The accompanying LICENSE states the terms for Stream DLP's own code.\n"
+            "The accompanying LICENSE states the terms for StreamRedact's own code.\n"
             "The third-party license and notice files apply to their respective components.\n\n"
             "The following list covers the resolved Cargo dependency graph, including\n"
             "build dependencies and target-specific dependencies. Identical texts\n"

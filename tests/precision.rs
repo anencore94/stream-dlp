@@ -1,6 +1,6 @@
 //! A tool log contains plausible order IDs and a real checksum-valid test number.
 use std::sync::Arc;
-use stream_dlp::{Hit, Policy};
+use streamredact::{Hit, Policy};
 
 const CARD: &str = r"\b4[0-9]{3}(?:[ -]?[0-9]{4}){3}\b";
 

@@ -1,4 +1,4 @@
-# Reproduce the Stream DLP benchmarks
+# Reproduce the StreamRedact benchmarks
 
 For agent DLP comparisons, use the [isolated peer benchmark](peers/README.md). It runs labeled controls, split sessions and separate Rust and HTTP workloads without provider keys.
 
@@ -44,12 +44,12 @@ Use Rust stable with Edition 2024 support and a Python environment with the targ
 ```sh
 cargo test --locked --release
 cargo run --locked --release --example bench
-cargo build --locked --release -p stream-dlp-python
-ln -sf target/release/libstream_dlp_native.dylib stream_dlp_native.abi3.so
+cargo build --locked --release -p streamredact-python
+ln -sf target/release/libstreamredact_native.dylib streamredact_native.abi3.so
 PYTHONPATH="$PWD:/path/to/litellm" python integration/verify.py --live
 ```
 
-On Linux, use `target/release/libstream_dlp_native.so` as the symlink target. The live harness binds to loopback and generates a transient proxy key. Its mock provider receives synthetic test data only. The measurements are nanoseconds per request or scan. The HTTP benchmark runs separate proxy processes with the policy off and on, so it describes observed round trips and does not isolate marginal hook overhead.
+On Linux, use `target/release/libstreamredact_native.so` as the symlink target. The live harness binds to loopback and generates a transient proxy key. Its mock provider receives synthetic test data only. The measurements are nanoseconds per request or scan. The HTTP benchmark runs separate proxy processes with the policy off and on, so it describes observed round trips and does not isolate marginal hook overhead.
 
 ## Repeatable load tests
 
@@ -108,9 +108,9 @@ To vary only the rule count in the live benchmark, use
 Build a release-mode wheel from this checkout with `maturin build --release --locked --manifest-path bindings/python/Cargo.toml` and install it in a fresh virtual environment. Run the benchmark outside the source checkout with `PYTHONPATH` unset.
 
 ```sh
-python -I /path/to/stream-dlp/integration/test_stream.py
-python -I /path/to/stream-dlp/benchmarks/python_stream.py \
-  --wheel /path/to/stream_dlp.whl > python-stream.json
+python -I /path/to/streamredact/integration/test_stream.py
+python -I /path/to/streamredact/benchmarks/python_stream.py \
+  --wheel /path/to/streamredact.whl > python-stream.json
 ```
 
 The benchmark reuses one precompiled two-rule policy and the same presliced chunks in both arms. It checks hit offsets against a positive fixture and times a 64 KiB nonmatching field, so both paths consume every byte. A batch field calls `scan_chunks(chunks)` once. A push field creates one session, calls `push` for each chunk and finalizes it with `finish`. Timing includes the Python loop and session lifecycle and excludes chunk slicing and policy compilation.
@@ -134,7 +134,7 @@ python3.12 -m venv .venv
 
 The default records the following experiments on identical uncompressed JSON. The generator emits independent byte buffers as the receiver asks for them. The body sizes include JSON syntax. One regex and one proximity rule share a compiled scanner. Each fixture has three warm-up requests per arm. In each timed round, arm order is randomized with a fixed seed. Raw samples are wall-clock nanoseconds per request.
 
-- **ASGI latency.** `pre_call` reads the Starlette request with LiteLLM's `read_request_body`, runs the installed `StreamDlp.async_pre_call_hook`, and returns a minimal response. `ingress_pre_call` wraps that same app in `ChatDlpIngress`. A streamed allow incurs hold, replay, downstream JSON parsing and the final policy check. A streamed match is returned by the ingress. The ASGI harness omits network and model routing.
+- **ASGI latency.** `pre_call` reads the Starlette request with LiteLLM's `read_request_body`, runs the installed `StreamRedact.async_pre_call_hook`, and returns a minimal response. `ingress_pre_call` wraps that same app in `ChatDlpIngress`. A streamed allow incurs hold, replay, downstream JSON parsing and the final policy check. A streamed match is returned by the ingress. The ASGI harness omits network and model routing.
 - **Components.** `decode_scan` feeds the wire chunks to the Rust Chat decoder and scanner. `field_scan` supplies the decoded message directly to the Rust field scanner. `hold_replay` exercises the actual ingress with a fixed verdict and a draining downstream app, so the timer includes ASGI framing, storage and, on allow, replay. A separate fixture sends the same 96 KiB Unicode field as literal UTF-8 and as JSON escapes. The component timers use independent runs.
 - **Memory.** A fresh subprocess for each fixture and measured path imports the same stack and compiles the policy before its idle sample. With one active request at a time, an external process samples RSS about every millisecond for at least eight requests and 250 ms. The JSON retains idle and peak RSS, their difference, and the kernel process high-water mark before and after. RSS includes Python and native allocations and allocator retention. A short spike can fall between samples. Separate untimed requests count bytes in the ingress spool and on replay. Logical disk bytes exclude filesystem cache and do not measure physical disk I/O.
 - **Write size.** Alternating paired requests keep the same binary, 64 KiB spill threshold, replay size, one client and final pre-call hook. Changing only the internal write batch compares one disk worker call per input event with 64 KiB coalescing.

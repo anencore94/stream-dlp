@@ -96,7 +96,7 @@ class GatewayProbe:
 @contextmanager
 def live_gateway(*, spool_thresholds=None, track_uploads=True, admission_limits=None, policy_settings=None,
                  default_mode="kagent"):
-    with TemporaryDirectory(prefix="stream-dlp-wire-") as tmp, WireMock() as mock, socket.socket() as sock:
+    with TemporaryDirectory(prefix="streamredact-wire-") as tmp, WireMock() as mock, socket.socket() as sock:
         config = Path(tmp) / "config.yaml"
         make_config(config, mock.server_port)
         fixture = Path(__file__).parent / "fixtures" / "chat_rewrite.py"
@@ -119,8 +119,8 @@ def live_gateway(*, spool_thresholds=None, track_uploads=True, admission_limits=
         with patch.dict(os.environ, env):
             from fixtures.chat_rewrite import rewrite
             from litellm.proxy.proxy_server import app as litellm_app
-            from stream_dlp_adapter.ingress import ChatDlpIngress
-            from stream_dlp_adapter.litellm import load_litellm_scanner
+            from streamredact_adapter.ingress import ChatDlpIngress
+            from streamredact_adapter.litellm import load_litellm_scanner
 
             probe = GatewayProbe()
 
@@ -136,7 +136,7 @@ def live_gateway(*, spool_thresholds=None, track_uploads=True, admission_limits=
             paths = {"baseline": target, "stream": ChatDlpIngress(target, scanner),
                      "rewrite": ChatDlpIngress(target, scanner, rewrite=rewrite)}
             if policy_settings and policy_settings.get("dlp_agent_mode"):
-                from stream_dlp_adapter.kagent import KagentChatGuard
+                from streamredact_adapter.kagent import KagentChatGuard
                 paths["kagent"] = KagentChatGuard(target, scanner, model="demo")
             if admission_limits is not None:
                 paths["limited"] = ChatDlpIngress(target, scanner, **admission_limits)

@@ -2,13 +2,13 @@
 <html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; connect-src 'none'">
-<title>Stream DLP · Byte lab</title>
+<title>StreamRedact · Byte lab</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f5ef;color:#17372f;font:16px/1.5 system-ui,sans-serif}main{max-width:960px;padding:30px 22px;margin:auto}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #cad7cf;padding-bottom:18px;font-weight:720}small,label,footer{font-size:13px}small{font-weight:600;color:#396557}h1{font-size:clamp(30px,5vw,48px);line-height:1.08;letter-spacing:-.045em;margin:32px 0 10px}p{margin:0 0 22px}section{padding:22px;background:white;border:1px solid #d2ddd4;border-radius:16px;margin-top:14px}label{display:block;font-weight:650}input,textarea,select,button{font:inherit;color:inherit;accent-color:#0c7654}textarea,input[type=text],select,button{width:100%;background:#fafbf9;border:1px solid #bccdc3;border-radius:8px;padding:10px;margin-top:6px}textarea,input[type=text],pre,#packets,b{font:15px/1.6 ui-monospace,monospace}textarea{resize:vertical}button{cursor:pointer;width:auto;background:#beffad;color:#143528;padding:8px 16px;font-weight:700}button:hover{background:#e4ffcf}.controls,.metrics{display:grid;gap:16px;grid-template-columns:2fr 1fr 1fr;margin-top:10px}.metrics{grid-template-columns:repeat(3,1fr);border-top:1px solid #46655d;padding-top:15px}.metrics b{display:block;font-size:23px;color:white}.screen{background:#11382f;color:#b9d9c8;font-size:13px}#packets{max-height:125px;overflow:auto;margin:12px 0 20px}span{display:inline-block;border-radius:5px;border:1px solid #548e79;margin:2px;padding:3px 7px;white-space:pre-wrap;max-width:100%;overflow-wrap:anywhere}span:last-child{background:#e1ffc7;color:#153b32}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#c8ffac;min-height:30px;font-size:18px;margin:6px 0 16px}input[type=range]{width:100%;margin:16px 0}footer{margin:22px 0;overflow-wrap:anywhere}a{color:inherit}#err{color:#9e2419}#err:empty{display:none}
 @media(max-width:620px){main{padding:18px 12px}section{padding:15px}.controls{grid-template-columns:1fr 1fr}.controls label:first-child{grid-column:1/-1}.metrics{gap:8px}.metrics b{font-size:18px}}
 </style>
 <main>
-<header>▰ &nbsp; Stream DLP &nbsp; / &nbsp; Byte lab <small>● &nbsp; Offline · Rust + WebAssembly</small></header>
+<header>▰ &nbsp; StreamRedact &nbsp; / &nbsp; Byte lab <small>● &nbsp; Offline · Rust + WebAssembly</small></header>
 <h1>Split the ID. Keep the sentence.</h1>
 <p>Move the read boundary through a match. See exactly when bytes can leave.</p>
 <section>

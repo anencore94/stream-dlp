@@ -3,7 +3,7 @@ import asyncio
 import io
 import json
 
-from stream_dlp import Scanner
+from streamredact import Scanner
 
 policy = Scanner([r"DEMO-[0-9]{6}"], [])
 

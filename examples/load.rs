@@ -3,7 +3,7 @@ use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Barrier};
 use std::time::{Duration, Instant};
-use stream_dlp::{CodeIndex, Policy, RenameIndex};
+use streamredact::{CodeIndex, Policy, RenameIndex};
 
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();

@@ -114,7 +114,11 @@ def main(argv=None, out=None, err=None):
     err = err or sys.stderr
     parser = argparse.ArgumentParser(prog="stream-dlp", description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    redact = sub.add_parser("redact", help="delete matches from one binary stdin field to stdout")
+    redact = sub.add_parser("redact", help="filter one binary stdin field to stdout",
+                            description="Delete matches by default. ASCII matching ignores case. "
+                            "Use (?-i:ABC) for exact case. Regex width must be 1..1024 bytes. "
+                            "Output may leave before EOF. Parse framed data first.")
+    redact.add_argument("--replacement", default="", help="literal UTF-8 marker, up to 128 bytes per group")
     redact.add_argument("--pattern", action="append", default=[], help="bounded byte regex (repeatable)")
     redact.add_argument("--preset", action="append", default=[], help="built-in preset (repeatable)")
     redact.add_argument("--policy", help="JSON rules file instead of inline rules")
@@ -144,9 +148,9 @@ def main(argv=None, out=None, err=None):
                 settings = {"dlp_patterns": args.pattern, "dlp_presets": args.preset}
             if set(settings) - {"dlp_patterns", "dlp_presets", "dlp_proximity", "dlp_luhn"}:
                 raise ValueError
-            stream = NamedRules(settings).scanner.redactor()
+            stream = NamedRules(settings).scanner.redactor(replacement=args.replacement.encode())
         except (ValueError, TypeError, OverflowError):
-            print("redact requires valid bounded rules or presets. See stream-dlp redact --help.", file=err)
+            print("redact needs valid rules (1..1024 bytes per match), presets and a marker up to 128 bytes. See --help.", file=err)
             return 2
         try:
             while chunk := sys.stdin.buffer.read1(65536):

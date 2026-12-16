@@ -14,6 +14,8 @@ printf 'ticket DEMO-123456 closed' | stream-dlp redact --pattern 'DEMO-[0-9]{6}'
 # ticket  closed
 ```
 
+For a visible marker add `--replacement '[ID]'` or pass `replacement=b"[ID]"` in Python. Patterns ignore ASCII case by default. Use `(?-i:DEMO-[0-9]{6})` for exact case.
+
 In Python, feed the same ID in two pieces. Append every return value in order, including the final bytes from `finish()`.
 
 ```python
@@ -119,7 +121,7 @@ The goal is a small, embeddable inspection engine that a coding agent, an MCP se
 
 Operators own identity management, routing, policy authoring and the decision to release or retain a request. The standalone proxy authenticates one client credential and uses a fixed credential per approved origin. An optional Chat quality rule can select one preconfigured alternate. Migrating an organization's proprietary callbacks, operating a hosted inspection service and certifying regulatory compliance are outside this project. A clear scan means that the configured rules found no match in the inspected field.
 
-The host controls tool permissions, sandboxing, destination policy and network access. Stream DLP only sees data passed to it. General prompt-injection detection, semantic code equivalence, arbitrary response transforms, built-in redaction, images and audio are outside the current scope.
+The host controls tool permissions, sandboxing, destination policy and network access. Stream DLP only sees data passed to it. General prompt-injection detection, semantic code equivalence, arbitrary response transforms, images and audio are outside the current scope.
 
 ## Try a coding agent locally
 
@@ -168,16 +170,9 @@ fn main() -> Result<(), stream_dlp::PolicyError> {
 
 The index compares contiguous windows after removing ASCII whitespace, including whitespace inside comments and string literals. It verifies candidate fingerprints against the normalized source held in memory. A match reports the source index and original byte range. Common imports can match multiple projects. Renames, other edits and excerpts shorter than the chosen width can evade detection. Select distinctive references and evaluate the width against your own allowed and restricted samples.
 
-## Install the released Rust scanner
+## Use Rust from this checkout
 
-The Rust crate uses the MIT license. For registry installations of version 0.1.1, use `stream-dlp = "0.1.1"` in `[dependencies]`.
-
-With read access to the private repository, add this dependency to your application's `Cargo.toml`. Cargo can use your existing Git credential helper with `CARGO_NET_GIT_FETCH_WITH_CLI=true`.
-
-```toml
-[dependencies]
-stream-dlp = { git = "https://github.com/anencore94/stream-dlp.git", tag = "v0.1.1" }
-```
+With Rust 1.85+ run `cargo run --locked --release --example redact_streams` to share one policy across 1,000 streams on eight threads. For a sibling project add `stream-dlp = { path = "../stream-dlp" }` under `[dependencies]`, adjusting the checkout path.
 
 ```rust
 use stream_dlp::{Hit, Policy};
@@ -212,19 +207,7 @@ The development `CodeIndex` accepts 32–1,024 non-whitespace bytes per window (
 
 ## Use with LiteLLM
 
-The Python wheel includes the Rust scanner and a LiteLLM pre-call adapter. Install the wheel in the proxy's Python environment. For each plain Chat Completions message, the adapter scans the decoded content as UTF-8 before the provider call. Place it after any hook that rewrites text. The public adapter rejects tool calls and multipart content. For function tools, build from source and enable [agent mode](integration/README.md#coding-agent-transcripts). Other API routes, output streams and cross-turn state remain outside this integration's coverage.
-
-Install the LiteLLM extra into the proxy environment.
-
-```sh
-python -m pip install 'stream-dlp[litellm]==0.1.3'
-```
-
-[LiteLLM CI and weekly benchmarks](benchmarks/litellm/README.md) exercise the published and development hooks, supervised Python fallback and a front proxy before standalone Rust. Each run checks actual provider receipts and compares guarded and unguarded latency, throughput, CPU and memory.
-
-Configure `stream_dlp_adapter.litellm.StreamDlp` with `mode: pre_call` and `default_on: true`. The [Python package guide](bindings/python/README.md) includes a complete proxy configuration and a request to verify blocking.
-
-The [streaming ingress](integration/README.md#inspect-chat-completions-during-upload) decodes JSON message text inside the Rust binding as ASGI receives each chunk. It holds the request until the final verdict. The public PyPI version is 0.1.3. The 0.1.4rc1 candidate adds the ingress, optional limits for upload size and concurrency, and a shared policy file for the ingress and pre-call hook. See the [package guide](bindings/python/README.md) to start a gateway or [install and verify the candidate without a checkout](integration/README.md#verify-a-candidate-without-a-checkout).
+Install `python -m pip install './bindings/python[litellm]'` from this checkout. Follow the [gateway guide](integration/gateways.md#litellm-on-every-route) for unified rules with LiteLLM 1.113.0. The [strict upload ingress](integration/README.md#inspect-chat-completions-during-upload) handles Chat Completions only. Blocked requests send zero provider bytes. A blocked reply has already reached the gateway from the provider.
 
 ## Performance and verification
 
@@ -323,7 +306,7 @@ To run it locally, put Rust and Python 3.12 on your PATH. Set `STREAM_DLP_TEST_P
 
 ### Phase status
 
-Phases 1 and 2 are released. Phase 3 is in Python release candidate 0.1.4rc1. Phase 4 is a development preview for coding agents. Its first release gate is a reproducible agent run with clean, blocked and unsupported tool inputs on both supported platforms. Phase 5 has a local protocol preview. Cluster rollout remains unverified. Later phases are proposals.
+Phases 1 and 2 are released. This checkout includes Phase 3. Phase 4 is a development preview for coding agents. Its first release gate is a reproducible agent run with clean, blocked and unsupported tool inputs on both supported platforms. Phase 5 has a local protocol preview. Cluster rollout remains unverified. Later phases are proposals.
 
 | Phase and status | Use case | Completion evidence |
 | --- | --- | --- |

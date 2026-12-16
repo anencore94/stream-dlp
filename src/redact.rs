@@ -619,3 +619,97 @@ impl<P: std::ops::Deref<Target = crate::Policy>> StreamRedactor<P> {
         Ok(())
     }
 }
+
+/// A bounded field writer that replaces each overlapping group once.
+/// Adjacent matches produce separate markers. Inserted bytes are never scanned.
+pub struct Replacer {
+    policy: std::sync::Arc<Policy>,
+    marker: Vec<u8>,
+    buffer: Vec<u8>,
+    context: usize,
+    covered: usize,
+    groups: u64,
+    failed: bool,
+}
+
+impl Policy {
+    /// Use a fixed marker instead of deleting matches. For deletion use
+    /// [Self::redactor]. The marker path uses the general range matcher.
+    pub fn replacer_shared(self: &std::sync::Arc<Self>, marker: &[u8]) -> Replacer {
+        Replacer {
+            policy: self.clone(),
+            marker: marker.to_vec(),
+            buffer: Vec::with_capacity(16384 + self.overlap + 1),
+            context: 0,
+            covered: 0,
+            groups: 0,
+            failed: false,
+        }
+    }
+}
+
+impl Replacer {
+    /// Original input held between pushes, including left context.
+    pub fn retained_bytes(&self) -> usize {
+        self.buffer.len()
+    }
+
+    /// Number of markers written so far.
+    pub fn replacements(&self) -> u64 {
+        self.groups
+    }
+
+    /// Write settled bytes and markers in input order. A failed write is terminal.
+    pub fn push(&mut self, data: &[u8], out: &mut (impl Write + ?Sized)) -> io::Result<()> {
+        if self.failed {
+            return Err(io::Error::other("replacement stream failed"));
+        }
+        for chunk in data.chunks(16384) {
+            self.buffer.extend_from_slice(chunk);
+            let stop = self.buffer.len().saturating_sub(self.policy.overlap);
+            if stop > self.context {
+                self.emit(stop, out)?;
+                self.buffer.drain(..stop - 1);
+                self.context = 1;
+            }
+        }
+        Ok(())
+    }
+
+    /// Resolve end-of-field matches and return the total number of markers.
+    pub fn finish(mut self, out: &mut (impl Write + ?Sized)) -> io::Result<u64> {
+        self.emit(self.buffer.len(), out)?;
+        Ok(self.groups)
+    }
+
+    fn emit(&mut self, stop: usize, out: &mut (impl Write + ?Sized)) -> io::Result<()> {
+        if self.failed {
+            return Err(io::Error::other("replacement stream failed"));
+        }
+        self.failed = true;
+        let mut cursor = self.context;
+        let mut keep = cursor + self.covered;
+        while cursor < stop {
+            let Some(hit) = self.policy.deletion_range(&self.buffer, cursor) else {
+                break;
+            };
+            if hit.start >= stop {
+                break;
+            }
+            // Starts inside the preceding range can extend it across pushes.
+            if hit.start >= keep {
+                out.write_all(&self.buffer[keep..hit.start])?;
+                out.write_all(&self.marker)?;
+                self.groups = self.groups.saturating_add(1);
+            }
+            keep = keep.max(hit.end);
+            cursor = hit.start + 1;
+        }
+        if keep < stop {
+            out.write_all(&self.buffer[keep..stop])?;
+        }
+        self.covered = keep.saturating_sub(stop);
+        self.failed = false;
+        Ok(())
+    }
+}

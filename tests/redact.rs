@@ -1023,3 +1023,41 @@ fn separate_deletion_streams_outlive_the_policy_handle() {
     assert_eq!(a, b"1!");
     assert_eq!(b, b"2ab");
 }
+
+#[test]
+fn replacement_groups_cross_reads_and_do_not_rescan_markers() {
+    let p = std::sync::Arc::new(Policy::compile(&["ab", "bc", "cde", "xy"], &[]).unwrap());
+    for size in 1..=20 {
+        let mut r = p.replacer_shared(b"ab");
+        let mut out = Vec::new();
+        for chunk in b"\xffabcdexy!abcde".chunks(size) {
+            r.push(chunk, &mut out).unwrap();
+            assert!(r.retained_bytes() <= 4);
+            assert!(b"\xffabab!ab".starts_with(&out));
+        }
+        assert_eq!(r.finish(&mut out).unwrap(), 3);
+        assert_eq!(out, b"\xffabab!ab");
+    }
+    let mut r = p.replacer_shared(b"X");
+    let mut sink = &mut [0u8; 0][..];
+    assert!(r.push(b"abcdexy", &mut sink).is_err());
+    assert!(r.push(b"again", &mut Vec::new()).is_err());
+    assert!(r.finish(&mut Vec::new()).is_err());
+}
+
+#[test]
+fn shared_streams_and_replacement_across_internal_boundary() {
+    fn thread_safe<T: Send + Sync>() {}
+    thread_safe::<Policy>();
+    let p = std::sync::Arc::new(Policy::compile(&["abc", "bcd"], &[]).unwrap());
+    fn check<T: Send + Sync>(_: &T) {}
+    check(&p.redactor_shared());
+    let mut r = p.replacer_shared(b"*");
+    check(&r);
+    let mut input = vec![b'-'; 16382];
+    input.extend_from_slice(b"abcdabc");
+    let mut out = Vec::new();
+    r.push(&input, &mut out).unwrap();
+    assert_eq!(r.finish(&mut out).unwrap(), 2);
+    assert_eq!(&out[16382..], b"**");
+}

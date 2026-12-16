@@ -114,3 +114,13 @@ assert (r.replacements, r.retained_bytes) == (1, 0)
 Rust callers use `Arc<Policy>::replacer_shared` via `policy.replacer_shared(b"[ID]")`. Overlapping matches yield one literal marker, adjacent matches yield separate markers. Output is never rescanned. Python markers take up to 128 bytes. Buffer inputs such as bytearrays are copied before scanning. Omitting the marker keeps the optimized deletion path and returns `None` for the replacement count. Deletion benchmark results apply only to that path.
 
 See [shared Rust streams](../examples/redact_streams.rs) and [length and CRC32 framing](../examples/streaming/frames.py). For async sinks, push into a reusable Vec, await write_all and clear the Vec before reading more. Drain finish the same way. Abort the field on write failure. Decode protocol fields before filtering and rebuild lengths and checksums afterward. Earlier writes cannot be recalled. Hold the whole request for zero-byte denial.
+
+## Count deleted groups
+
+Use `Scanner(["abc", "bcd"]).redactor(count=True)` or `Redactor(["abc", "bcd"], count=True)`. After `push(b"abcd")` and `finish()`, the combined output is empty and `replacements` is 1. In Rust use `policy.replacer_shared(b"")` and read the count returned by finish. The general matcher counts overlapping groups. The default fast deletion path still skips counting. Run `python -I benchmarks/stream_counts.py` to compare deletion, counted deletion and markers including Python output assembly on 1 MiB synthetic fields.
+
+```sh
+printf 'abc abc' | stream-dlp redact --pattern abc --count
+```
+
+Stdout contains a single space. Stderr reports two groups in JSON after successful completion. For a nonblocking writer, pass a staging Vec to push and finish. Track the offset accepted by the sink and retry only the unsent bytes after readiness. Drain before reading another bounded chunk. Passing a failing writer directly makes the stream terminal, including WouldBlock. Replaying input after a partial write can duplicate output.

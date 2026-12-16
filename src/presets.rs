@@ -165,3 +165,10 @@ pub fn expand(presets: &[&str], patterns: &[&str]) -> Result<Expanded, PolicyErr
     }
     Ok(out)
 }
+
+impl crate::Policy {
+    /// Compile expanded rules including checksum indices in their original order.
+    pub fn from_rules(rules: &Expanded) -> Result<Self, PolicyError> {
+        Self::compile_with_luhn(&rules.patterns(), &[], &rules.luhn)
+    }
+}

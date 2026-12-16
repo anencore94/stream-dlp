@@ -1,6 +1,7 @@
 """Inspect a coding agent's function calls, tool results and Chat Completions history."""
 
 import json
+from contextvars import ContextVar
 import math
 
 from stream_dlp_native import normalize_for_match
@@ -21,6 +22,14 @@ _MESSAGE_FIELDS = {
     "tool": _TEXT_FIELDS | {"tool_call_id"},
 }
 _MAX_DEPTH = 32
+_audit_context = ContextVar("stream_dlp_request", default=None)
+
+
+def _record_hit(kind, hit):
+    context = _audit_context.get()
+    if context is not None:
+        context["rule_id"] = f"{kind}/{hit[0]}"
+    return True
 
 
 class _UnsupportedInput(ValueError):
@@ -220,16 +229,16 @@ class AgentPolicy:
                 chunks = [text.encode("utf-8")]
             except UnicodeEncodeError:
                 raise _UnsupportedInput("invalid Unicode text") from None
-            if self.scanner.scan_chunks(chunks) is not None:
-                return True
+            if (hit := self.scanner.scan_chunks(chunks)) is not None:
+                return _record_hit("rule", hit)
             if self.normalize:
                 view = normalize_for_match(text)
-                if view != text and self.scanner.scan_chunks([view.encode()]) is not None:
-                    return True
-            if self.code_index is not None and self.code_index.scan_chunks(chunks) is not None:
-                return True
-            if self.rename_index is not None and self.rename_index.scan_chunks(chunks) is not None:
-                return True
+                if view != text and (hit := self.scanner.scan_chunks([view.encode()])) is not None:
+                    return _record_hit("rule", hit)
+            if self.code_index is not None and (hit := self.code_index.scan_chunks(chunks)) is not None:
+                return _record_hit("source", hit)
+            if self.rename_index is not None and (hit := self.rename_index.scan_chunks(chunks)) is not None:
+                return _record_hit("rename", hit)
         return False
 
     def _adjacent_results(self, values):

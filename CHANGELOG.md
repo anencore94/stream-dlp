@@ -8,6 +8,11 @@ The first release for coding agents and multi-protocol gateways. 0.1.x covered s
 
 ### Added
 
+- Optional replacement and counted deletion, Rust `PendingOutput` and `Policy::from_rules`.
+- Per-request adjacent tool result inspection, evidence bundle digests and offline LiteLLM validation.
+- Dedicated proxy stream limits, approval expiry, optional Ed25519 verification and synced audit files.
+- Synthetic three-route LiteLLM rollout and restore checks with separate request and reply controls.
+
 - **Streaming deletion.** Remove matched byte ranges with Rust, Python `Redactor` or `stream-dlp redact`. Reuse one compiled policy across independent fields. See the [byte lab](docs/stream-lab.md) and [runnable examples](examples/streaming/recipes.py).
 
 - **Built-in presets.** `secrets` (14 vendor-prefixed keys, tokens, private key headers and JWTs) and `pii-kr` (resident registration, mobile, driver licence and Luhn-checked card numbers) in the Rust core as `stream_dlp::presets`. Policies select them with `dlp_presets` in Python, LiteLLM, the standalone gateway, the tool hook and the Go and JavaScript engines. See [docs/presets.md](docs/presets.md).

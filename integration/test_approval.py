@@ -1,5 +1,6 @@
 """A reviewer pins one route to the exact sources used during evaluation."""
 import io
+import importlib.util
 import json
 import sys
 import subprocess
@@ -39,6 +40,36 @@ class ApprovalTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 load_approved(policy, approval, "chat")
 
+    @unittest.skipUnless(importlib.util.find_spec("cryptography"), "signed approval extra required")
+    def test_signed_review_exact_file_and_pinned_reviewer(self):
+        from hashlib import sha256
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from stream_dlp_adapter.approval import bundle_digest
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            policy, review, keys = root / "rules", root / "review", root / "reviewers"
+            policy.write_bytes(b'{"dlp_patterns":["abc"]}')
+            routes = ["chat", "responses", "anthropic"]
+            spec = dict(owner="ops", reviewer="risk", revision="r1", routes=routes, expires="2099-01-01",
+                        bundle_sha256=bundle_digest(sha256(policy.read_bytes()).hexdigest(), []))
+            raw = json.dumps(spec).encode()
+            review.write_bytes(raw)
+            signer = Ed25519PrivateKey.generate()
+            keys.write_text(json.dumps({"risk": signer.public_key().public_bytes_raw().hex()}))
+            with self.assertRaises(ValueError):
+                load_approved(policy, review, "chat", keys)
+            sig = root / "review.sig"
+            sig.write_bytes(signer.sign(raw))
+            for route in routes:
+                load_approved(policy, review, route, keys)
+            review.write_bytes(raw + b" ")
+            with self.assertRaises(ValueError):
+                load_approved(policy, review, "chat", keys)
+            review.write_bytes(raw)
+            sig.write_bytes(Ed25519PrivateKey.generate().sign(raw))
+            with self.assertRaises(ValueError):
+                load_approved(policy, review, "chat", keys)
+
     async def test_expired_rejects_before_read_and_omits_payload(self):
         async def forbidden(*args):
             self.fail("expired policy reached the application")
@@ -49,7 +80,7 @@ class ApprovalTests(unittest.IsolatedAsyncioTestCase):
         async def denied(scope, receive, send):
             await send({"type": "http.response.start", "status": 400, "headers": [(b"x", b"private")]})
 
-        spec = dict(revision="r1", bundle_sha256="a"*64, expires="2027-01-01")
+        spec = dict(owner="ops", reviewer="risk", revision="r1", bundle_sha256="a"*64, expires="2027-01-01")
         for day, app, expected in [(date(2026, 12, 31), denied, 400), (date(2027, 1, 1), forbidden, 503)]:
             output = io.StringIO()
             with patch("stream_dlp_adapter.approval.today", return_value=day), redirect_stderr(output):

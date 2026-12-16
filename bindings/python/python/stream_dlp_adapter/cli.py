@@ -1,5 +1,6 @@
 """Inspect files and evaluate agent policies locally.
 
+    stream-dlp redact (--pattern REGEX | --preset NAME | --policy FILE)
     stream-dlp evaluate (--demo | --policy FILE CASES) [--json]
     stream-dlp presets [NAME]
     stream-dlp scan [--preset NAME]... [--policy FILE] [--json] [PATH ...]
@@ -113,6 +114,10 @@ def main(argv=None, out=None, err=None):
     err = err or sys.stderr
     parser = argparse.ArgumentParser(prog="stream-dlp", description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
+    redact = sub.add_parser("redact", help="delete matches from one binary stdin field to stdout")
+    redact.add_argument("--pattern", action="append", default=[], help="bounded byte regex (repeatable)")
+    redact.add_argument("--preset", action="append", default=[], help="built-in preset (repeatable)")
+    redact.add_argument("--policy", help="JSON rules file instead of inline rules")
     scan = sub.add_parser("scan", help="scan files, directories or standard input")
     scan.add_argument("--preset", action="append", default=[], metavar="NAME",
                       help=f"built-in rule pack ({', '.join(preset_names())}); repeatable")
@@ -129,6 +134,32 @@ def main(argv=None, out=None, err=None):
     evaluate.add_argument("cases", nargs="?", metavar="CASES", help="labeled JSONL file, or '-' for stdin")
     evaluate.add_argument("--json", action="store_true", help="write one aggregate JSON report")
     args = parser.parse_args(argv)
+    if args.command == "redact":
+        try:
+            if args.policy is not None:
+                if args.pattern or args.preset:
+                    raise ValueError
+                settings = read_policy(args.policy)
+            else:
+                settings = {"dlp_patterns": args.pattern, "dlp_presets": args.preset}
+            if set(settings) - {"dlp_patterns", "dlp_presets", "dlp_proximity", "dlp_luhn"}:
+                raise ValueError
+            stream = NamedRules(settings).scanner.redactor()
+        except (ValueError, TypeError, OverflowError):
+            print("redact requires valid bounded rules or presets. See stream-dlp redact --help.", file=err)
+            return 2
+        try:
+            while chunk := sys.stdin.buffer.read1(65536):
+                data = stream.push(chunk)
+                if data:
+                    out.buffer.write(data)
+                    out.buffer.flush()
+            out.buffer.write(stream.finish())
+            out.buffer.flush()
+        except OSError:
+            print("redact stopped after an I/O error", file=err)
+            return 2
+        return 0
     if args.command == "evaluate":
         from .evaluate import run
         return run(args, out, err)

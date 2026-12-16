@@ -261,3 +261,15 @@ By default the LiteLLM adapter checks UTF-8 message content and rejects tool pay
 Verify a deny case when deploying. LiteLLM can continue starting when custom guardrail initialization fails, so check both that the proxy loaded the guardrail and that denied requests stay out of the provider. The example rules use synthetic values.
 
 The Rust regex engine defaults to ASCII case-insensitive matching. A pattern must consume between 1 and 1,024 bytes, and assertions are limited to ASCII word boundaries and their negation. A proximity rule matches two whole ASCII words in either order. The gap counts bytes, including punctuation and newlines. The policy supports up to 128 rules. Each regex pattern source is limited to 4,096 bytes.
+
+## Filter a byte stream
+
+Run `printf 'a DEMO-123456!' | stream-dlp redact --pattern 'DEMO-[0-9]{6}'` to get `a !`. Repeat `--pattern`, add `--preset`, or use a JSON `--policy FILE` containing patterns, presets, proximity and Luhn settings. The CLI compiles before reading stdin and returns 2 for invalid policies. It treats the entire pipe as one binary field.
+
+```python
+from stream_dlp import Redactor
+r = Redactor(patterns=[r"DEMO-[0-9]{6}"])
+assert r.push(b"a DEM") + r.push(b"O-123456!") + r.finish() == b"a !"
+```
+
+For many fields, create a `Scanner(patterns, [])` once and call its `redactor()` for each field. Pass bytes, keep all returned bytes in order and finish exactly once. Deletion may join unrelated fragments and release earlier output. Parse structured data first. Use whole-request blocking when the provider must receive zero bytes on denial.

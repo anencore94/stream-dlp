@@ -163,8 +163,11 @@ impl Probe {
 /// union, including overlapping ranges. The output is never scanned again.
 /// This byte API does not parse JSON, preserve Unicode scalars or undo writes.
 /// Use [Policy::scan] with a separate hold buffer for all-or-nothing denial.
-pub struct Redactor<'a> {
-    policy: &'a Policy,
+pub type Redactor<'a> = StreamRedactor<&'a Policy>;
+
+/// Single-field state with either a borrowed or a shared compiled policy.
+pub struct StreamRedactor<P> {
+    policy: P,
     buffer: Vec<u8>,
     // One original byte before the first undecided position, for ASCII boundaries.
     context: usize,
@@ -205,9 +208,21 @@ impl Policy {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn redactor(&self) -> Redactor<'_> {
-        Redactor {
-            policy: self,
-            buffer: Vec::with_capacity((self.overlap + 1) + JOIN.max(self.overlap + 1)),
+        StreamRedactor::new(self)
+    }
+
+    /// Start an independent field that owns a reference to this policy.
+    pub fn redactor_shared(self: &std::sync::Arc<Self>) -> StreamRedactor<std::sync::Arc<Self>> {
+        StreamRedactor::new(self.clone())
+    }
+}
+
+impl<P: std::ops::Deref<Target = Policy>> StreamRedactor<P> {
+    fn new(policy: P) -> Self {
+        let width = policy.overlap;
+        Self {
+            policy,
+            buffer: Vec::with_capacity((width + 1) + JOIN.max(width + 1)),
             context: 0,
             covered: 0,
             failed: false,
@@ -225,7 +240,8 @@ impl Policy {
             window_len: 0,
         }
     }
-
+}
+impl Policy {
     // The regular scanner resolves ties by rule number. For deletion another
     // rule beginning at the same offset may cover more bytes. Restrict tie
     // checks to a single maximum match and one byte of following context.
@@ -300,7 +316,7 @@ impl Policy {
     }
 }
 
-impl Redactor<'_> {
+impl<P: std::ops::Deref<Target = crate::Policy>> StreamRedactor<P> {
     /// Bytes held between calls, including up to one left-context byte.
     pub fn retained_bytes(&self) -> usize {
         #[cfg(all(
@@ -381,7 +397,7 @@ impl Redactor<'_> {
             if data.len() > JOIN {
                 if self.covered == 0
                     && pending <= probe.offset
-                    && probe.absent_large(self.policy, data)
+                    && probe.absent_large(&self.policy, data)
                 {
                     self.clean(probe.offset, data, out)?;
                     self.failed = false;

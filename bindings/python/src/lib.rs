@@ -50,6 +50,11 @@ impl Scanner {
             .map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
+    /// Reuse this compiled policy for one independent deletion stream.
+    fn redactor(&self) -> Redactor {
+        Redactor(Some(self.0.redactor_shared()))
+    }
+
     /// Start an independent, incremental scan for one field.
     fn scan(&self) -> FieldScan {
         FieldScan(Some(ActiveScan::Rules(self.0.scan_shared())))
@@ -225,6 +230,44 @@ impl ChatStream {
     }
 }
 
+/// Delete matches across immutable byte chunks of one field. Always call finish.
+#[pyclass(module = "stream_dlp_native")]
+struct Redactor(Option<stream_dlp::StreamRedactor<Arc<Policy>>>);
+
+#[pymethods]
+impl Redactor {
+    #[new]
+    fn new(patterns: Vec<String>) -> PyResult<Self> {
+        if patterns.is_empty() {
+            return Err(PyValueError::new_err("expected at least one pattern"));
+        }
+        Ok(Scanner::new(patterns, vec![], false, None)?.redactor())
+    }
+    /// Return settled bytes, possibly empty. Keep using the same output sink.
+    fn push<'py>(
+        &mut self,
+        py: Python<'py>,
+        chunk: &Bound<'_, PyBytes>,
+    ) -> PyResult<Bound<'py, PyBytes>> {
+        let stream = self.0.as_mut().ok_or_else(finished_scan)?;
+        let data = chunk.as_bytes();
+        let mut out = Vec::with_capacity(data.len());
+        py.detach(|| stream.push(data, &mut out))?;
+        Ok(PyBytes::new(py, &out))
+    }
+    /// Release the remaining bytes and close the field.
+    fn finish<'py>(&mut self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+        let stream = self.0.take().ok_or_else(finished_scan)?;
+        let mut out = Vec::new();
+        py.detach(|| stream.finish(&mut out))?;
+        Ok(PyBytes::new(py, &out))
+    }
+    #[getter]
+    fn retained_bytes(&self) -> PyResult<usize> {
+        Ok(self.0.as_ref().ok_or_else(finished_scan)?.retained_bytes())
+    }
+}
+
 fn finished_scan() -> PyErr {
     PyRuntimeError::new_err("scan has already finished")
 }
@@ -265,6 +308,7 @@ fn stream_dlp_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(preset_names, module)?)?;
     module.add_function(wrap_pyfunction!(preset_rules, module)?)?;
     module.add_class::<Scanner>()?;
+    module.add_class::<Redactor>()?;
     module.add_class::<TurnScan>()?;
     module.add_class::<CodeIndex>()?;
     module.add_class::<RenameIndex>()?;

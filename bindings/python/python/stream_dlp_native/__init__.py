@@ -3,6 +3,7 @@
 from .stream_dlp_native import (
     ChatStream,
     CodeIndex,
+    Redactor,
     RenameIndex,
     Scan,
     Scanner,
@@ -13,6 +14,6 @@ from .stream_dlp_native import (
 )
 
 __all__ = [
-    "ChatStream", "CodeIndex", "RenameIndex", "Scan", "Scanner", "TurnScan", "normalize_for_match",
+    "ChatStream", "CodeIndex", "Redactor", "RenameIndex", "Scan", "Scanner", "TurnScan", "normalize_for_match",
     "preset_names", "preset_rules",
 ]

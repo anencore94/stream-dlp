@@ -25,7 +25,7 @@ substrate = ["grpcio>=1.74,<2", "xds-protos>=1.74,<2"]
 [tool.maturin]
 python-source = "python"
 module-name = "stream_dlp_native.stream_dlp_native"
-python-packages = ["stream_dlp_adapter"]
+python-packages = ["stream_dlp_adapter", "stream_dlp"]
 bindings = "pyo3"
 exclude = ["**/__pycache__/**", "**/*.pyc"]
 

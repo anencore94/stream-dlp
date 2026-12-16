@@ -5,11 +5,13 @@
 - **Filter a stream** to delete matches or replace them with a marker. Earlier bytes can leave immediately and cannot be recalled.
 - **Block a request** when denial must mean zero provider bytes. Hold the entire request, scan it and only connect or send after an allow decision.
 
-[Download the offline demo](https://github.com/anencore94/streamredact/releases/download/v0.2.1/stream-lab.html) · [Demo walkthrough](docs/stream-lab.md) · [README for coding agents](README.agent.md) · [Rust API](docs/stream-redaction.md) · MIT
+**[Try it in your browser](https://anencore94.github.io/streamredact/)** · [Download offline (0.2.1)](https://github.com/anencore94/streamredact/releases/download/v0.2.1/stream-lab.html) · [Demo walkthrough](docs/stream-lab.md) · [README for coding agents](README.agent.md) · [Rust API](docs/stream-redaction.md) · MIT
 
 **0.2.1** · [PyPI](https://pypi.org/project/streamredact/0.2.1/) · [crates.io](https://crates.io/crates/streamredact/0.2.1) · [Changelog](CHANGELOG.md) · [Run a three-route LiteLLM pilot](docs/rollout.md#repeat-a-local-rollout)
 
 ## Quickstart
+
+Try **Log line** in the [interactive lab](https://anencore94.github.io/streamredact/). Press **Previous** to rewind, then **Next** to follow each read. Choose **Block request** to see zero bytes sent. **Copy code** gives you the equivalent Python example.
 
 Use Python 3.10+ in a virtual environment. For Rust, run `cargo add streamredact@0.2.1` in your project.
 
@@ -43,7 +45,7 @@ Try `python -I examples/streaming/recipes.py` for log pipes, model text deltas, 
 | Send zero bytes on denial | [Hold the whole request until the verdict](integration/gateways.md) |
 | Stop a tool or inspect protected code | [Local agent pilot](docs/pilot.md) |
 
-[![Replay an ID split between two chunks in the offline byte lab](docs/stream-lab.png)](docs/stream-lab.md)
+[![Replay an ID split between two chunks in the offline byte lab](docs/stream-lab.png)](https://anencore94.github.io/streamredact/)
 
 ## Performance
 

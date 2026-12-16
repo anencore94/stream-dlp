@@ -94,7 +94,8 @@ async def measure(size, delta, clients, rounds, guard):
     with patch("httpx.AsyncHTTPTransport", return_value=httpx.MockTransport(respond)):
         app = create_gateway(AgentPolicy(Scanner([r"DEMO-[0-9]{6}"], [])), gateway="litellm",
                              base_url="https://mock.test", model="demo", token="upstream",
-                             client_token="client", inspect_output=guard, max_in_flight=clients)
+                             client_token="client", inspect_output=guard,
+                             max_in_flight=clients + 1, max_streams=clients)
     if guard:
         denied = True
         await call(app, denied=True)

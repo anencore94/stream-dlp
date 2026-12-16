@@ -12,6 +12,25 @@ class EvaluateTests(unittest.TestCase):
         return subprocess.run([sys.executable, "-I", "-m", "stream_dlp_adapter.cli", "evaluate", *args],
                               input=data, capture_output=True, timeout=15)
 
+    def test_evidence_hashes_input_bytes_and_requires_approved_policy(self):
+        from hashlib import sha256
+        data = b'{"expect":"block","result":"ORION"}\r\n'
+        digest = sha256(self.policy.read_bytes()).hexdigest()
+        args = ("--policy", self.policy, "-", "--evidence", "--expected-policy-sha256", digest)
+        result = self.run_cli(*args, data=data)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["policy_sha256"], digest)
+        self.assertEqual(report["cases_sha256"], sha256(data).hexdigest())
+        self.assertTrue(report["tool_version"])
+        self.assertTrue(report["timestamp_utc"].endswith("+00:00"))
+        self.assertNotIn(b"ORION", result.stdout)
+        self.policy.write_bytes(self.policy.read_bytes() + b" ")
+        result = self.run_cli(*args, data=b"invalid")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(b"digest mismatch", result.stderr)
+        self.assertFalse(result.stdout)
+
     def test_packaged_demo(self):
         result = self.run_cli("--demo", "--json")
         self.assertEqual(result.returncode, 0, result.stderr)

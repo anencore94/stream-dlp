@@ -12,13 +12,15 @@ _FIELDS = {"dlp_patterns", "dlp_presets", "dlp_proximity", "dlp_code_files", "dl
            "dlp_cross_turn", "dlp_luhn", "dlp_rename_tokens", "dlp_signals"}
 
 
-def load_agent_policy(path) -> AgentPolicy:
+def load_agent_policy(path, *, digest=None) -> AgentPolicy:
     """Read a strict JSON policy. Omitted rule families are disabled."""
     try:
         with Path(path).open("rb") as file:
             raw = file.read(1024 * 1024 + 1)
         if len(raw) > 1024 * 1024:
             raise ValueError
+        if digest is not None:
+            digest.update(raw)
         data = _load_json(raw.decode("utf-8"))
     except (OSError, ValueError):
         raise ValueError("expected a readable UTF-8 JSON policy up to 1 MiB") from None

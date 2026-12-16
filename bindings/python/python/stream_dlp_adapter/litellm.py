@@ -119,22 +119,11 @@ class StreamDlpGuardrail(CustomGuardrail):
     streaming_hold_tool_calls = True
 
     def __init__(self, **kwargs):
-        from .findings import NamedRules, read_policy
+        from .findings import unified_rules
 
         settings = {name: kwargs.pop(name) for name in list(kwargs) if name.startswith("dlp_")}
-        action = settings.pop("dlp_action", "block")
-        if action not in ("block", "mask"):
-            raise ValueError("dlp_action must be 'block' or 'mask'")
-        if "dlp_policy_file" in settings:
-            path = settings.pop("dlp_policy_file")
-            if settings:
-                raise ValueError("use dlp_policy_file alone or use inline rules")
-            if not isinstance(path, str) or not Path(path).is_absolute():
-                raise ValueError("dlp_policy_file must be an absolute path")
-            settings = read_policy(path)
         super().__init__(**kwargs)
-        self.rules = NamedRules(settings)
-        self.action = action
+        self.rules, self.action = unified_rules(settings)
 
     @classmethod
     def get_supported_event_hooks(cls):

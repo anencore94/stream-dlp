@@ -1,0 +1,28 @@
+# Run a synthetic pilot
+
+Start with an integration owner and a reviewer. Record their names, a policy revision, approved routes and an expiry date. Keep real customer data out of the trial.
+
+| Placement | What is held | What to verify |
+| --- | --- | --- |
+| In-process log or trace filter | A bounded suffix per active field plus caller buffers | Parse frames, filter the decoded field, rebuild lengths and checksums. Stop reading when the sink is full. Deletion and replacement can emit early. |
+| Agent before dispatch and after tool return | Application-owned request and history | Inspect the final rewritten object before dispatch. Keep sessions separate. Strict Chat tool results require strings. Responses and Anthropic text parts in one tool result are checked individually and joined, including decoded JSON. Separate results stay separate. |
+| Unified LiteLLM guardrail | Parsed requests and buffered moderated replies | Check Chat, Messages and Responses independently. Validate streaming and non-streaming replies. The provider has already received the request when a reply is blocked. |
+| Dedicated front proxy | Request body in RAM plus parsed objects and output | Place behind trusted TLS termination. Default 4 MiB × 8 slots is 32 MiB of request bodies alone. Allow extra memory for decoded copies. Upload deadline is 30 seconds. Long SSE streams occupy slots. [Timeouts and capacity](../integration/gateways.md#start-the-front-proxy) |
+
+## Verify the policy inputs
+
+```sh
+stream-dlp evaluate --demo --evidence
+stream-dlp evaluate --policy policy.json cases.jsonl --expected-policy-sha256 "$APPROVED_SHA256" --evidence > report.json
+```
+
+Obtain the approved digest from the reviewed policy revision. A changed policy exits 2 before case replay. Exit 1 means a label mismatch. Require both allowed and blocked controls and check the exit code before accepting a report. SHA-256 covers the exact policy and JSONL bytes including newlines. Record the wheel checksum, checkout revision and referenced source file digests separately. This evaluates [agent cases](pilot.md). It does not test a running gateway.
+
+Keep policy files, case files and reference sources in access-controlled storage. The JSON report includes counts, mismatch line numbers, digests, UTC time and installed version. Restrict it too. Assign an owner and deletion date. The CLI writes to stdout and supplies no signing, immutable storage or delivery guarantee. Configure retention and body logging separately for LiteLLM, callbacks, ingress and traces.
+
+## Canary and rollback for LiteLLM
+
+1. Install the [tested gateway dependencies](../integration/gateways.md#litellm-on-every-route) including LiteLLM 1.113.0. Run `stream-dlp validate-litellm integration/litellm-unified.example.yaml`. The core wheel needs PyYAML for this command. It compiles one standalone stream-dlp entry with both modes and default_on enabled. Includes and duplicate keys are rejected. Model routes, other guardrails and live hook registration require separate checks.
+2. Use the [sample](../integration/litellm-unified.example.yaml) on a synthetic tenant with a loopback provider. Start in block mode. Restrict direct provider access. Confirm one provider POST for clean input and zero connections, body bytes and POSTs for denied requests on each route. Verify a blocked reply sends no matched text to the client. Use the [live tests](../integration/test_litellm_unified.py) as the reference.
+3. For optional mask mode confirm the downstream request contains the expected marker. Replies, tool arguments and code-reference matches still block. Record per-route counts, latency and configuration digest without request bodies.
+4. Stop admission on any unexpected provider traffic, missing hook or unexplained denial. Restore the previously verified gateway image and policy together. Restart and repeat both controls before reopening. Keep unverified routes closed.

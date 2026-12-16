@@ -1,5 +1,6 @@
 """A stalled uploader, gateway error or client disconnect must release its slot."""
 import asyncio
+import contextlib
 import json
 import tempfile
 import unittest
@@ -129,6 +130,12 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("private", repr(result))
 
     async def test_default_reservation_under_live_sse_saturation(self):
+        cycles = self.saturation_cycles()
+        async with contextlib.aclosing(cycles):
+            for _ in range(2):
+                await anext(cycles)
+
+    async def saturation_cycles(self):
         active = 0
         ready, stop = asyncio.Event(), asyncio.Event()
 
@@ -151,7 +158,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
 
         streaming = json.dumps(dict(json.loads(BODY), stream=True)).encode()
         app = self.guard(target, max_in_flight=8)
-        for _ in range(2):
+        while True:
             ready.clear()
             stop.clear()
             jobs = [asyncio.create_task(self.exchange(app, body=streaming, disconnect=stop)) for _ in range(7)]
@@ -161,6 +168,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             stop.set()
             await asyncio.gather(*jobs)
             self.assertEqual(active, 0)
+            yield
 
     async def test_stream_reservation_and_deadline(self):
         ready = asyncio.Event()

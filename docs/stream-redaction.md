@@ -100,3 +100,17 @@ See the [32-byte comparison and longer checks](../benchmarks/results/redact-32/R
 A forwarder can run `stream-dlp redact --pattern 'DEMO-[0-9]{6}'` on a binary pipe. Treat stdin as one field. To keep separate messages independent, create a fresh `Redactor` for each message. Use [the Python API](../bindings/python/README.md#filter-a-byte-stream) or run `python -I examples/streaming/recipes.py` after installing the wheel. The five examples cover binary logs, model text deltas, a JSON tool message, trace attributes and a whole-field dispatch decision. Use an incremental decoder for text output. A byte regex can cut a multi-byte character.
 
 With the candidate wheel installed, `python -I integration/test_stream_filter.py -v` passed three scenarios including a marker across a 64 KiB read boundary. All five recipe checks passed. `cargo test --locked --release -p stream-dlp --test redact` passed 33 cases, including independent streams that outlive the original policy handle.
+
+## Visible markers and framed data
+
+```python
+from stream_dlp import Scanner
+policy = Scanner(patterns=["DEMO-[0-9]{6}"], presets=["pii-kr"])
+r = policy.redactor(replacement=b"[ID]")
+assert r.push(memoryview(b"DEMO-12")) + r.push(b"3456") + r.finish() == b"[ID]"
+assert (r.replacements, r.retained_bytes) == (1, 0)
+```
+
+Rust callers use `Arc<Policy>::replacer_shared` via `policy.replacer_shared(b"[ID]")`. Overlapping matches yield one literal marker, adjacent matches yield separate markers. Output is never rescanned. Python markers take up to 128 bytes. Buffer inputs such as bytearrays are copied before scanning. Omitting the marker keeps the optimized deletion path and returns `None` for the replacement count. Deletion benchmark results apply only to that path.
+
+See [shared Rust streams](../examples/redact_streams.rs) and [length and CRC32 framing](../examples/streaming/frames.py). For async sinks, push into a reusable Vec, await write_all and clear the Vec before reading more. Drain finish the same way. Abort the field on write failure. Decode protocol fields before filtering and rebuild lengths and checksums afterward. Earlier writes cannot be recalled. Hold the whole request for zero-byte denial.

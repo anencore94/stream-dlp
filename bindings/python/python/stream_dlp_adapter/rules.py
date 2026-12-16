@@ -10,7 +10,7 @@ from .agent import AgentPolicy, _load_json
 from .sessions import SignalPolicy
 
 _FIELDS = {"dlp_patterns", "dlp_presets", "dlp_proximity", "dlp_code_files", "dlp_code_width", "dlp_normalize",
-           "dlp_cross_turn", "dlp_luhn", "dlp_rename_tokens", "dlp_signals"}
+           "dlp_cross_turn", "dlp_join_tool_results", "dlp_luhn", "dlp_rename_tokens", "dlp_signals"}
 
 
 def load_agent_policy(path, *, digest=None, sources=None) -> AgentPolicy:
@@ -90,6 +90,9 @@ def _compile_rules(params, *, sources=None):
     cross_turn = params.get("dlp_cross_turn", False)
     if type(cross_turn) is not bool or (cross_turn and not agent):
         raise ValueError("dlp_cross_turn requires agent mode and a boolean")
+    join = params.get("dlp_join_tool_results", False)
+    if type(join) is not bool or (join and not agent):
+        raise ValueError("dlp_join_tool_results requires agent mode and a boolean")
     signal_policy = None
     if "dlp_signals" in params:
         settings = params["dlp_signals"]
@@ -125,7 +128,7 @@ def _compile_rules(params, *, sources=None):
     if not agent:
         return scanner
     return AgentPolicy(scanner, code_index=code_index, rename_index=rename_index,
-                       normalize=normalize, cross_turn=cross_turn, signal_policy=signal_policy)
+                       normalize=normalize, cross_turn=cross_turn, signal_policy=signal_policy, join_tool_results=join)
 
 
 def expand_presets(presets, patterns, luhn=()):

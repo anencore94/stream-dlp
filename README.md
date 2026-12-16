@@ -4,6 +4,8 @@
 
 [Byte lab](docs/stream-lab.md) · [Five runnable examples](examples/streaming/recipes.py) · [Rust API](docs/stream-redaction.md) · [415 benchmarks](benchmarks/results/redact-32/README.md) · [Jaeyeon Kim](https://github.com/anencore94) · MIT
 
+**0.2.0 release candidate** · Use this checkout or its matching wheel. The older registry packages do not include the streaming examples below. [Run a three-route LiteLLM pilot](docs/rollout.md#repeat-a-local-rollout).
+
 ## Quickstart
 
 From the 0.2.0 candidate checkout with Python 3.10+ and Rust installed, run the following commands. The new APIs require this checkout or its candidate wheel.

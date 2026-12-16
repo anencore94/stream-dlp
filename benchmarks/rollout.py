@@ -70,9 +70,25 @@ def measure(clients, waves):
                         if status != (400 if text in rules else 200):
                             raise RuntimeError(f"{phase} {name} control failed")
                         verify(before, provider.snapshot(), text in rules, 1)
-                        record["controls"].append([name, text, status])
+                        record["controls"].append([name, hashlib.sha256(text.encode()).hexdigest(), status])
+                        if text in rules:
+                            before = provider.snapshot()
+                            code, _ = call(port, path, body(text) | {"stream": True})
+                            if code != 400:
+                                raise RuntimeError("streaming request was not denied")
+                            verify(before, provider.snapshot(), True, 1)
                 record["ready_and_verified_s"] = time.perf_counter() - start
                 if phase == "canary":
+                    provider.reply = "DEMO-123456"
+                    for path, body in ROUTES.values():
+                        for streaming in (False, True):
+                            before = provider.snapshot()
+                            _, reply = call(port, path, body("hello") | {"stream": streaming})
+                            verify(before, provider.snapshot(), False, 1)
+                            if b"pattern/0" not in reply or b"DEMO-" in reply or b"123456" in reply:
+                                raise RuntimeError("expected a withheld reply")
+                    provider.reply = "ok"
+                    record["withheld_reply_checks"] = 6
                     record["load"] = [batch(pool, port, provider, child, name, blocked, clients, waves)
                                       for name in ROUTES for blocked in (False, True)]
                 results.append(record)

@@ -43,12 +43,14 @@ def _content(content, kind, *, result=False):
         else:
             yield content
         return
-    for block in _items(content):
-        text = _text_block(block, kind)
-        if result:
-            yield from _result_fields(text)
-        else:
-            yield text
+    parts = [_text_block(block, kind) for block in _items(content)]
+    if result:
+        for part in parts:
+            yield from _result_fields(part)
+        if len(parts) > 1:
+            yield from _result_fields("".join(parts))
+    else:
+        yield from parts
 
 
 def _responses(data):

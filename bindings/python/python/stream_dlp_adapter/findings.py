@@ -112,3 +112,18 @@ class NamedRules:
             cursor = end
         out += data[cursor:]
         return out.decode("utf-8", errors="replace"), [rule for rule, _, _ in spans]
+
+
+def unified_rules(settings):
+    settings = dict(settings)
+    action = settings.pop("dlp_action", "block")
+    if action not in ("block", "mask"):
+        raise ValueError("dlp_action must be 'block' or 'mask'")
+    if "dlp_policy_file" in settings:
+        path = settings.pop("dlp_policy_file")
+        if settings:
+            raise ValueError("use dlp_policy_file alone or use inline rules")
+        if not isinstance(path, str) or not Path(path).is_absolute():
+            raise ValueError("dlp_policy_file must be an absolute path")
+        settings = read_policy(path)
+    return NamedRules(settings), action

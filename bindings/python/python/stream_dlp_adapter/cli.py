@@ -137,7 +137,23 @@ def main(argv=None, out=None, err=None):
     source.add_argument("--policy", metavar="FILE", help="load a local agent policy")
     evaluate.add_argument("cases", nargs="?", metavar="CASES", help="labeled JSONL file, or '-' for stdin")
     evaluate.add_argument("--json", action="store_true", help="write one aggregate JSON report")
+    evaluate.add_argument("--evidence", action="store_true", help="include file hashes, UTC time and version in JSON")
+    evaluate.add_argument("--expected-policy-sha256", help="require this policy digest before reading cases")
+    validate = sub.add_parser("validate-litellm", help="check the unified guardrail YAML offline")
+    validate.add_argument("config")
     args = parser.parse_args(argv)
+    if args.command == "validate-litellm":
+        from .preflight import validate_config
+        try:
+            action = validate_config(args.config)
+        except ImportError:
+            print("stream-dlp: install PyYAML or the litellm extra", file=err)
+            return 2
+        except (ValueError, OSError, TypeError, OverflowError, RecursionError):
+            print("stream-dlp: invalid unified configuration or rules (check modes and default_on)", file=err)
+            return 2
+        print(f"Unified policy compiled offline (request action {action}). Verify live routes separately.", file=out)
+        return 0
     if args.command == "redact":
         try:
             if args.policy is not None:

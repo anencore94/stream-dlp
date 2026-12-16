@@ -1,0 +1,8 @@
+guardrails:
+  - guardrail_name: stream-dlp
+    litellm_params:
+      guardrail: stream_dlp_adapter.litellm.StreamDlpGuardrail
+      mode: [pre_call, post_call]
+      default_on: true
+      dlp_patterns: ['DEMO-[0-9]{6}']
+      dlp_action: block

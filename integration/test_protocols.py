@@ -58,6 +58,19 @@ class ProtocolTests(unittest.TestCase):
                     result[key] = value
                     self.assertTrue(inspect_request(self.policy, protocol, body))
 
+    def test_multipart_tool_result_at_every_split(self):
+        for protocol, body, result, key, kind in (
+            ("responses", (r := responses()), r["input"][-1], "output", "input_text"),
+            ("anthropic", (a := anthropic()), a["messages"][-1]["content"][0], "content", "text"),
+        ):
+            for text, blocked in (("DEMO-123456", True), (r'{"line":"D\u0045MO-123456"}', True),
+                                  ("DEMO-12345", False)):
+                for i in range(len(text) + 1):
+                    result[key] = [{"type": kind, "text": t} for t in (text[:i], text[i:])]
+                    self.assertEqual(inspect_request(self.policy, protocol, body), blocked)
+            result[key] = [{"type": kind, "text": "DEMO-123456"}, {"type": kind, "text": "x"}]
+            self.assertTrue(inspect_request(self.policy, protocol, body))
+
     def test_text_only_requests_and_code_index(self):
         source = b"return unit_price * count - private_discount"
         index = CodeIndex([source], width=len(source.replace(b" ", b"")))

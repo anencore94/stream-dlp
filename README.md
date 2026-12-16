@@ -88,7 +88,7 @@ guardrails:
 | Go agent, Bifrost Go SDK, kagent model or JavaScript runtime | [WebAssembly](docs/go-wasm.md) or [native Rust via cgo](docs/go-native.md) for Go |
 | Bifrost HTTP gateway | [Run the front proxy](integration/gateways.md#start-the-front-proxy) with a scoped virtual key |
 | MCP tool service, kagent or Agent Substrate | [Service wrappers, network policy examples and Envoy processor](integration/agent-egress.md) |
-| Teams evaluating adoption | [Coverage, alternatives and gaps](docs/scope.md) · [Threat model](docs/threat-model.md) · [Benchmark scorecard](benchmarks/SCORECARD.md) · [Security policy](SECURITY.md) |
+| Teams evaluating adoption | [Pilot evidence and rollback](docs/rollout.md) · [Coverage, alternatives and gaps](docs/scope.md) · [Threat model](docs/threat-model.md) · [Benchmark scorecard](benchmarks/SCORECARD.md) · [Security policy](SECURITY.md) |
 
 For agents running on Kubernetes, see [kagent and Agent Substrate](integration/agent-egress.md). Use the platform to restrict destinations and apply the rules at the egress gateway, the MCP service and the model service.
 

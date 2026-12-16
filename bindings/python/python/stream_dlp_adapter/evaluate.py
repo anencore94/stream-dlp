@@ -1,6 +1,9 @@
 """Replay labeled agent inputs locally. Reports contain counts and line numbers only."""
 
 import json
+from hashlib import sha256
+from datetime import datetime, timezone
+from importlib.metadata import version
 import sys
 from contextlib import nullcontext
 from pathlib import Path
@@ -25,10 +28,12 @@ def _inspect(policy, row):
     raise ValueError
 
 
-def evaluate(policy, stream):
+def evaluate(policy, stream, *, digest=None):
     correct_blocks = correct_allows = misses = false_alarms = count = 0
     mismatch_lines = []
     while raw := stream.readline(_MAX_LINE + 1):
+        if digest is not None:
+            digest.update(raw)
         count += 1
         try:
             if len(raw) > _MAX_LINE:
@@ -65,22 +70,29 @@ def run(args, out, err):
     if (args.demo and args.cases is not None) or (args.policy is not None and not args.cases):
         print("stream-dlp: use --demo alone or --policy FILE with a JSONL path or '-'", file=err)
         return 2
+    policy_hash = sha256()
+    cases_hash = sha256() if args.evidence else None
     try:
         if args.demo:
-            settings = json.loads((_DEMO / "policy.json").read_text(encoding="utf-8"))
+            raw = (_DEMO / "policy.json").read_bytes()
+            policy_hash.update(raw)
+            settings = json.loads(raw)
             settings["dlp_code_files"] = [str(_DEMO / name) for name in settings["dlp_code_files"]]
             policy = _compile_rules({**settings, "dlp_agent_mode": True})
             path = _DEMO / "cases.jsonl"
         else:
-            policy = load_agent_policy(args.policy)
+            policy = load_agent_policy(args.policy, digest=policy_hash)
             path = args.cases
     except (OSError, ValueError, TypeError, OverflowError):
         print("stream-dlp: could not load the evaluation policy", file=err)
         return 2
+    if args.expected_policy_sha256 is not None and args.expected_policy_sha256.lower() != policy_hash.hexdigest():
+        print("stream-dlp: policy digest mismatch", file=err)
+        return 2
     try:
         source = nullcontext(sys.stdin.buffer) if path == "-" else open(path, "rb")
         with source as stream:
-            report = evaluate(policy, stream)
+            report = evaluate(policy, stream, digest=cases_hash)
     except OSError:
         print("stream-dlp: could not read the cases file", file=err)
         return 2
@@ -88,7 +100,10 @@ def run(args, out, err):
         print(f"stream-dlp: {exc}", file=err)
         return 2
 
-    if args.json:
+    if args.evidence:
+        report.update(policy_sha256=policy_hash.hexdigest(), cases_sha256=cases_hash.hexdigest(),
+                      tool_version=version("stream-dlp"), timestamp_utc=datetime.now(timezone.utc).isoformat())
+    if args.json or args.evidence:
         print(json.dumps(report), file=out)
     else:
         print("Stream DLP · " + ("synthetic demo" if args.demo else "local policy evaluation"), file=out)

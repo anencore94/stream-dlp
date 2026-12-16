@@ -1,5 +1,5 @@
 //! Scan one 32-byte fragment at a time.
-use super::{Probe, Redactor};
+use super::{Probe, StreamRedactor};
 use std::io::{self, Write};
 
 impl Probe {
@@ -48,7 +48,7 @@ impl Probe {
     }
 }
 
-impl Redactor<'_> {
+impl<P: std::ops::Deref<Target = crate::Policy>> StreamRedactor<P> {
     #[inline(always)]
     pub(super) fn close_window(&mut self) {
         if self.window_len != 0 {

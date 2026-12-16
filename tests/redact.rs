@@ -1008,3 +1008,18 @@ fn column_windows_validate_every_position_and_alternative() {
         }
     }
 }
+
+#[test]
+fn separate_deletion_streams_outlive_the_policy_handle() {
+    let policy = std::sync::Arc::new(Policy::compile(&["abc", "bcd"], &[]).unwrap());
+    let (mut first, mut second) = (policy.redactor_shared(), policy.redactor_shared());
+    drop(policy);
+    let (mut a, mut b) = (vec![], vec![]);
+    first.push(b"1ab", &mut a).unwrap();
+    second.push(b"2ab", &mut b).unwrap();
+    first.push(b"cd!", &mut a).unwrap();
+    second.finish(&mut b).unwrap();
+    first.finish(&mut a).unwrap();
+    assert_eq!(a, b"1!");
+    assert_eq!(b, b"2ab");
+}

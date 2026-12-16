@@ -1,0 +1,76 @@
+"""Five local examples. Use one field per stream and compile rules once."""
+import asyncio
+import io
+import json
+
+from stream_dlp import Scanner
+
+policy = Scanner([r"DEMO-[0-9]{6}"], [])
+
+
+def log_pipe(source, sink):
+    """Filter a binary log stream without loading the whole file."""
+    field = policy.redactor()
+    while chunk := source.read1(65536):
+        sink.write(field.push(chunk))
+    sink.write(field.finish())
+
+
+async def model_text(deltas):
+    """Apply after extracting text deltas from one response, before framing."""
+    field = policy.redactor()
+    async for part in deltas:
+        if clean := field.push(part.encode()):
+            yield clean
+    if tail := field.finish():
+        yield tail
+
+
+def tool_result(payload):
+    """Edit only the message field of a JSON tool result."""
+    result = json.loads(payload)
+    field = policy.redactor()
+    clean = field.push(result["message"].encode()) + field.finish()
+    result["message"] = clean.decode()
+    return json.dumps(result)
+
+
+def trace_attributes(attributes):
+    """Preserve independent field boundaries on each span."""
+    result = {}
+    for name, value in attributes.items():
+        if isinstance(value, str):
+            field = policy.redactor()
+            value = (field.push(value.encode()) + field.finish()).decode()
+        result[name] = value
+    return result
+
+
+def forward_if_clean(body, send):
+    """Check one complete plain-text payload before dispatch."""
+    if policy.scan_chunks([body]) is None:
+        send(body)
+
+
+async def demo():
+    sink = io.BytesIO()
+    log_pipe(io.BytesIO(b"job DEMO-123456 done"), sink)
+    assert sink.getvalue() == b"job  done"
+
+    async def chunks():
+        for part in ["Hello DEM", "O-123", "456!"]:
+            yield part
+
+    assert b"".join([part async for part in model_text(chunks())]) == b"Hello !"
+    assert json.loads(tool_result('{"message":"DEMO-123456","ok":true}')) == {"message": "", "ok": True}
+    assert trace_attributes({"id": "DEMO-123456", "n": 4}) == {"id": "", "n": 4}
+    sent = []
+    forward_if_clean(b"late DEMO-123456", sent.append)
+    assert not sent
+    forward_if_clean(b"safe", sent.append)
+    assert sent == [b"safe"]
+    print("5 examples passed")
+
+
+if __name__ == "__main__":
+    asyncio.run(demo())

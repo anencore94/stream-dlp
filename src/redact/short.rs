@@ -1,5 +1,5 @@
 //! Exact trigger positions for small fragments on little-endian NEON.
-use super::{Probe, Redactor};
+use super::{Probe, StreamRedactor};
 use std::io::{self, Write};
 
 impl Probe {
@@ -96,7 +96,7 @@ impl Probe {
     }
 }
 
-impl Redactor<'_> {
+impl<P: std::ops::Deref<Target = crate::Policy>> StreamRedactor<P> {
     #[inline(always)]
     // The undecided length is either the trigger offset or the full
     // match width. For both layouts one trigger per new byte covers all

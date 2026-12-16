@@ -35,7 +35,7 @@ pub mod presets;
 mod redact;
 mod renames;
 pub use code::{CodeIndex, CodeScan};
-pub use redact::Redactor;
+pub use redact::{Redactor, StreamRedactor};
 pub use renames::{RenameIndex, RenameScan};
 
 use regex::bytes::{Regex, RegexBuilder};

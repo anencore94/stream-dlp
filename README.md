@@ -1,31 +1,46 @@
 # Stream DLP
 
-Stream DLP checks what a coding agent sends to tools and what tool results enter model context. A file reader can return a private pricing function with renamed variables. Stream DLP matches it against a local reference and gives the application a verdict before the next model call.
+**Remove matching bytes from a live stream, even when a match crosses reads.** Feed the Rust engine one chunk at a time from Python, Rust or a command-line pipe. It forwards settled bytes and keeps a bounded suffix for the next read.
 
-Built by [Jaeyeon Kim](https://github.com/anencore94) · MIT · [Try the offline demo](docs/pilot.md#try-the-offline-demo) · [Run a local pilot](docs/pilot.md) · [Tested boundaries](docs/scope.md)
-
-[![A renamed pricing function is blocked in the offline Stream DLP demo](docs/playground.png)](docs/pilot.md#try-the-offline-demo)
-
-**What sets it apart**
-
-- **Protected code, not just patterns.** Index your own source files. A copied excerpt is caught even after its indentation and whitespace change, and the report names the file and byte range.
-- **Streaming-safe.** Any split of the input gives the same verdict. A key divided across two streamed chunks is held until the verdict instead of half-released. Randomized property tests and fuzz targets check this in CI.
-- **Fast enough to sit inline.** In a LiteLLM callback, 64 rules added a median of about 19 µs on 64 KiB of clean text, with bounded memory per field. Dense matches cost more; see the [scorecard](benchmarks/SCORECARD.md).
-
-## Remove matching bytes as a log arrives
-
-Use the Rust [streaming redactor](docs/stream-redaction.md) to delete matched ranges across chunk boundaries while forwarding settled bytes. For a blocked request that must send zero bytes, retain the complete request until the final verdict.
-
-In a [415-case comparison](benchmarks/results/redact-32/README.md) on one Apple M2 thread, the 20 workloads with frequent matches reached 5.10–6.21 GiB/s at 32 bytes per read and 5.79–8.33 GiB/s at 256 bytes. With 64 rules combining alternatives, character classes and bounded repetition, throughput at 32 bytes rose from 2.23 to 5.33 GiB/s. These are pooled medians for synthetic fields, including output copies to a reused vector. Individual runs varied.
+[Byte lab](docs/stream-lab.md) · [Five runnable examples](examples/streaming/recipes.py) · [Rust API](docs/stream-redaction.md) · [415 benchmarks](benchmarks/results/redact-32/README.md) · [Jaeyeon Kim](https://github.com/anencore94) · MIT
 
 ## Quickstart
 
-With Python 3.10+ and Rust, run the offline example from the 0.2.0 checkout. The base package includes the Rust scanner and the example data.
+From the 0.2.0 candidate checkout with Python 3.10+ and Rust installed, run the following commands. The new APIs require this checkout or its candidate wheel.
 
 ```sh
 python -m pip install ./bindings/python
-stream-dlp evaluate --demo
+printf 'ticket DEMO-123456 closed' | stream-dlp redact --pattern 'DEMO-[0-9]{6}'
+# ticket  closed
 ```
+
+In Python, feed the same ID in two pieces. Append every return value in order, including the final bytes from `finish()`.
+
+```python
+from stream_dlp import Redactor
+r = Redactor(patterns=[r"DEMO-[0-9]{6}"])
+output = r.push(b"ticket DEMO-12") + r.push(b"3456 closed") + r.finish()
+assert output == b"ticket  closed"
+```
+
+Try `python -I examples/streaming/recipes.py` for log pipes, model text deltas, JSON tool results, trace attributes and pre-dispatch checks. Parse structured protocols first. Use a fresh redactor per decoded field.
+
+| Goal | Where to start |
+| --- | --- |
+| Remove matches while forwarding earlier bytes | [Streaming deletion](docs/stream-redaction.md) |
+| Replace sensitive values in supported requests | [Gateway masking](integration/gateways.md) |
+| Send zero bytes on denial | [Hold the whole request until the verdict](integration/gateways.md) |
+| Stop a tool or inspect protected code | [Local agent pilot](docs/pilot.md) |
+
+[![Replay an ID split between two chunks in the offline byte lab](docs/stream-lab.png)](docs/stream-lab.md)
+
+## Performance
+
+In a [415-case comparison](benchmarks/results/redact-32/README.md) on one Apple M2 thread, 20 frequent-match workloads reached 5.10–6.21 GiB/s at 32 bytes per read. These are pooled medians for the native Rust engine on synthetic fields with a reused output vector. Individual runs varied. Python, WebAssembly and network overhead are outside this measurement.
+
+## Check a coding agent
+
+Inspect tool calls before dispatch or tool results before they enter model context. The [offline agent demo](docs/pilot.md#try-the-offline-demo) includes a renamed pricing function checked against a local code reference. To run the labeled cases, use `stream-dlp evaluate --demo`.
 
 Expect **4 correct blocks, 4 correct allows, 0 misses and 0 false alarms** across eight synthetic cases. Try the [team pilot](docs/pilot.md) to score your own labeled cases locally and export counts and mismatched line numbers.
 

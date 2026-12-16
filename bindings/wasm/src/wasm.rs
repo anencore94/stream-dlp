@@ -97,3 +97,39 @@ pub extern "C" fn dlp_result(index: u32) -> i32 {
         None => ERROR,
     })
 }
+
+/// Offline lab only. The first 4096 bytes hold one field. Each push
+/// records two little-endian u16 values (written so far, retained).
+/// The return value includes finish. The trace never leaves the browser.
+#[cfg(feature = "lab")]
+#[unsafe(no_mangle)]
+pub extern "C" fn dlp_preview(len: usize, chunk: usize) -> i32 {
+    if len > 4096 || !(1..=4096).contains(&chunk) {
+        return ERROR;
+    }
+    STATE.with_borrow(|s| {
+        let Some(rules) = &s.rules else { return ERROR };
+        if s.field.is_some() || rules.exact.is_some() || rules.renamed.is_some() {
+            return ERROR;
+        }
+        BUFFER.with_borrow_mut(|buf| {
+            let (field, trace) = buf.split_at_mut(4096);
+            let mut stream = rules.patterns.redactor();
+            let mut out = Vec::with_capacity(len);
+            trace.fill(0);
+            for (part, row) in field[..len].chunks(chunk).zip(trace.chunks_mut(4)) {
+                if stream.push(part, &mut out).is_err() {
+                    return ERROR;
+                }
+                row[..2].copy_from_slice(&(out.len() as u16).to_le_bytes());
+                row[2..].copy_from_slice(&(stream.retained_bytes() as u16).to_le_bytes());
+            }
+            if stream.finish(&mut out).is_err() {
+                return ERROR;
+            }
+            field.fill(0);
+            field[..out.len()].copy_from_slice(&out);
+            out.len() as i32
+        })
+    })
+}

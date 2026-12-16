@@ -9,7 +9,7 @@ from statistics import median
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from summarize import matrix, read, results
+from summarize import matrix, paired_runs, results
 
 
 def by_case(directory):
@@ -22,11 +22,11 @@ def by_case(directory):
 
 
 def previous_runs(directory):
-    runs = [read(directory / f"previous-{letter}.csv") for letter in "ab"]
+    runs = paired_runs(directory, "previous")
     expected = {(*case, "stream-dlp") for case in matrix()}
     assert all(set(run) == expected for run in runs)
     for key in sorted(expected):
-        samples = runs[0][key][1] + runs[1][key][1]
+        samples = (t for run in runs for t in run[key][1])
         yield key[:-1], round(262144e9 / (1024**3 * median(samples)), 4)
 
 

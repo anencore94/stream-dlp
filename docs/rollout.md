@@ -54,4 +54,20 @@ Run `stream-dlp evaluate --policy policy.json cases.jsonl --evidence` on the fin
 
 Add `--approval review.json` to the existing `stream-dlp-gateway` command. Use distinct owner and reviewer labels. Routes are chat, responses and anthropic. Missing fields, extra fields, changed references, wrong routes and expired approvals stop startup. The expiry date is exclusive at 00:00 UTC. Subsequent HTTP requests receive 503 from that date. Already admitted work can finish. Restart after changing policy or approval files. Omitting the flag leaves the existing mode unchanged.
 
-The optional wrapper writes HTTP response start time, status, protocol, revision and bundle digest to stderr. It does not log bodies, reference paths, identifiers from requests or headers. Status alone cannot identify the rule or establish downstream delivery. An operator must collect and protect these events separately. A digest cannot authenticate the reviewer or provide immutable storage.
+The approval wrapper writes JSON to stderr by default. It does not log bodies, reference paths, identifiers from requests or headers. An operator must collect and protect these events separately. A digest cannot authenticate the reviewer or provide immutable storage.
+
+### Verify reviewer signatures and record local events
+
+For a signed pilot install the `signed-approval` extra on the proxy. Require all three flags in the deployment configuration.
+
+```sh
+--approval /srv/approved/review.json \
+--reviewer-keys /srv/trust/reviewers.json \
+--audit-file /srv/audit/decisions.jsonl
+```
+
+The reviewer signs the exact review JSON bytes with Ed25519 outside the gateway. Write the 64 raw signature bytes next to the JSON as `review.json.sig`. The trusted key map is a separate JSON object mapping reviewer labels to 32-byte public keys in hex. Mount it read-only under separate administrative control. Never place signing keys on the proxy. Passing the key map makes signature verification mandatory at startup. A missing signature, wrong public key or changed JSON stops startup. Without the key-map flag approval checks are unsigned. Restart to reload approvals or trust settings.
+
+Each response start gets a fresh request ID, owner and reviewer labels, signature mode, expiry, protocol, decision and optional rule ID as well as the status, revision, bundle digest and UTC time. Numeric rule IDs refer to the compiled rule order for that revision. No matched field is included. A rule ID can be null for expiry, unsupported input and denials outside the individual field matcher. Treat HTTP acceptance as a response-start observation only.
+
+Use a dedicated local path with a trusted parent directory. The optional file sink opens in append mode and syncs each event before passing on the response start. This has a latency cost. File creation is checked at startup. A later I/O failure interrupts delivery and cannot undo an upstream request. The file is neither an immutable archive nor a record of disconnects before response headers. Protect, rotate and export it separately. These options belong to the dedicated front proxy. For a shared LiteLLM installation enforce them at that proxy and restrict direct access to LiteLLM.

@@ -1,6 +1,14 @@
 # Stream DLP
 
-Stream DLP checks AI agent tool arguments and results locally before they leave your runtime. It scans bytes for bounded regular expressions, nearby keywords and excerpts of protected source code. The optional LiteLLM adapters cover strict Chat transcripts and unified Chat, Messages and Responses checks. It requires CPython 3.10 or later. Wheels are available for macOS arm64 and Linux x86_64 with glibc. Building from source requires a compatible Rust toolchain. The macOS wheel targets Apple Silicon on macOS 11 or later. The Linux wheel targets x86_64 with glibc 2.17 or later.
+Remove matching bytes across chunk boundaries or replace each overlapping group with a marker. This page describes the 0.2.0 candidate. Install from a matching wheel or source checkout.
+
+```sh
+printf 'ticket DEMO-123456 closed' | stream-dlp redact --pattern 'DEMO-[0-9]{6}' --replacement '[ID]' --count
+```
+
+Expect `ticket [ID] closed` on stdout and a group count of 1 on stderr. A streaming filter can emit early. For zero provider bytes on denial, hold the request until inspection finishes.
+
+Stream DLP checks AI agent tool arguments and results locally before they leave your runtime. It scans bytes for bounded regular expressions, nearby keywords and excerpts of protected source code. The optional LiteLLM adapters cover strict Chat transcripts and unified Chat, Messages and Responses checks. It requires CPython 3.10 or later. The build workflow targets macOS arm64 and Linux x86_64 with glibc. Building from source requires a compatible Rust toolchain. The macOS wheel targets Apple Silicon on macOS 11 or later. The Linux wheel targets x86_64 with glibc 2.17 or later.
 
 ## Quickstart
 

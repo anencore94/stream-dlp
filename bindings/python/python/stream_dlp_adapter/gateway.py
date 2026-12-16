@@ -357,6 +357,8 @@ def main():
     parser.add_argument("--base-url", required=True, help="Upstream origin without /v1")
     parser.add_argument("--model", required=True)
     parser.add_argument("--policy", required=True, help="Path to a local JSON rule file")
+    parser.add_argument("--reviewer-keys", help="Require Ed25519 approval using a trusted reviewer map")
+    parser.add_argument("--audit-file", help="Append and sync approval events to a local JSONL file")
     parser.add_argument("--approval", help="Require reviewed policy bundle, route and UTC expiry")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", default=8787, type=int)
@@ -381,8 +383,12 @@ def main():
         from .approval import load_approved, audit_app
         path = args.pop("policy")
         approval = args.pop("approval")
+        keys = args.pop("reviewer_keys")
+        audit_file = args.pop("audit_file")
+        if approval is None and (keys is not None or audit_file is not None):
+            parser.error("--reviewer-keys and --audit-file require --approval")
         if approval is not None:
-            policy, spec = load_approved(path, approval, args["protocol"])
+            policy, spec = load_approved(path, approval, args["protocol"], keys)
         else:
             policy = load_agent_policy(path)
         app = create_gateway(policy, token=os.getenv("STREAM_DLP_UPSTREAM_TOKEN"),
@@ -392,7 +398,10 @@ def main():
     except ValueError as exc:
         parser.error(str(exc))
     if approval is not None:
-        app = audit_app(app, spec, args["protocol"])
+        try:
+            app = audit_app(app, spec, args["protocol"], audit_file=audit_file, signed=keys is not None)
+        except (OSError, ValueError):
+            parser.error("failed to open approval audit file")
     uvicorn.run(app, host=host, port=port, access_log=False, proxy_headers=False)
 
 

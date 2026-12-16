@@ -46,6 +46,8 @@ def _verify_signature(path, raw, reviewer, reviewers):
 
 
 def load_approved(policy_path, approval_path, protocol, reviewers=None):
+    if reviewers is None:
+        raise ValueError("approval requires a trusted reviewer key map")
     digest, sources = sha256(), []
     policy = load_agent_policy(policy_path, digest=digest, sources=sources)
     expected = bundle_digest(digest.hexdigest(), sources)
@@ -68,8 +70,7 @@ def load_approved(policy_path, approval_path, protocol, reviewers=None):
                 or len(set(routes)) != len(routes) or set(routes) - {"chat", "responses", "anthropic"}
                 or spec["bundle_sha256"] != expected):
             raise ValueError
-        if reviewers is not None:
-            _verify_signature(approval_path, raw, spec["reviewer"], reviewers)
+        _verify_signature(approval_path, raw, spec["reviewer"], reviewers)
         expires = date.fromisoformat(spec["expires"])
         if expires.isoformat() != spec["expires"] or today() >= expires:
             raise ValueError
@@ -103,30 +104,62 @@ def audit_app(app, approval, protocol, *, audit_file=None, signed=False):
         if scope["type"] != "http":
             return await app(scope, receive, send)
         expired = today().isoformat() >= approval["expires"]
+        request_id = uuid.uuid4().hex
+        started = disconnected = False
         context = {"rule_id": None}
-        token = _audit_context.set(context)
+
+        async def record(event, decision, status=None):
+            fields = dict(timestamp_utc=datetime.now(timezone.utc).isoformat(),
+                          revision=approval["revision"], bundle_sha256=approval["bundle_sha256"],
+                          protocol=protocol, status=status, request_id=request_id,
+                          event=event, decision=decision, rule_id=context["rule_id"], signed=signed,
+                          reviewer=approval["reviewer"], owner=approval["owner"], expires=approval["expires"])
+            line = json.dumps(fields)
+            if audit_file is None:
+                print(line, file=sys.stderr, flush=True)
+            else:
+                # Complete any write already started before reporting a disconnect.
+                write = asyncio.create_task(asyncio.to_thread(_append, audit_file, (line + "\n").encode()))
+                try:
+                    await asyncio.shield(write)
+                except asyncio.CancelledError:
+                    await write
+                    raise
+
+        async def observed():
+            nonlocal disconnected
+            event = await receive()
+            if event.get("type") == "http.disconnect":
+                disconnected = True
+            return event
 
         async def audited(event):
+            nonlocal started, disconnected
             if event["type"] == "http.response.start":
                 status = event["status"]
                 outcome = ("expired" if expired else "blocked" if context["rule_id"] is not None
                            else "accepted" if 200 <= status < 300 else "rejected")
-                record = dict(timestamp_utc=datetime.now(timezone.utc).isoformat(),
-                              revision=approval["revision"], bundle_sha256=approval["bundle_sha256"],
-                              protocol=protocol, status=status, request_id=uuid.uuid4().hex,
-                              decision=outcome, rule_id=context["rule_id"], signed=signed,
-                              reviewer=approval["reviewer"], owner=approval["owner"], expires=approval["expires"])
-                line = json.dumps(record)
-                if audit_file is None:
-                    print(line, file=sys.stderr, flush=True)
-                else:
-                    await asyncio.to_thread(_append, audit_file, (line + "\n").encode())
-            await send(event)
+                await record("response_start", outcome, status)
+                try:
+                    await send(event)
+                except OSError:
+                    disconnected = True
+                    raise
+                started = True
+            else:
+                await send(event)
 
+        context["record"] = record
+        token = _audit_context.set(context)
         try:
             if expired:
                 return await _reject(audited, "Policy approval expired", 503)
-            await app(scope, receive, audited)
+            await app(scope, observed, audited)
+        except asyncio.CancelledError:
+            disconnected = True
+            raise
         finally:
             _audit_context.reset(token)
+            if not started and disconnected:
+                await record("disconnect", "aborted")
     return wrapped

@@ -15,7 +15,9 @@ from stream_dlp_adapter.approval import audit_app, load_approved
 
 
 class ApprovalTests(unittest.IsolatedAsyncioTestCase):
+    @unittest.skipUnless(importlib.util.find_spec("cryptography"), "signed approval extra required")
     def test_bundle_and_approval(self):
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source, policy, approval = root / "private", root / "rules", root / "review"
@@ -29,16 +31,27 @@ class ApprovalTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(report["reference_count"], 1)
             spec = dict(owner="ops", reviewer="risk", revision="r1", routes=["chat"],
                         expires="2099-01-01", bundle_sha256=report["bundle_sha256"])
+            signer = Ed25519PrivateKey.generate()
+            keys = root / "trusted"
+            keys.write_text(json.dumps({"risk": signer.public_key().public_bytes_raw().hex()}))
+
+            def sign(value):
+                raw = json.dumps(value).encode()
+                approval.write_bytes(raw)
+                (root / "review.sig").write_bytes(signer.sign(raw))
+
             for update in ({"reviewer": "OPS"}, {"routes": ["responses"]}, {"revision": ""},
                            {"expires": "2000-01-01"}, {"extra": "foo"}, {"bundle_sha256": "0"*64}):
-                approval.write_text(json.dumps(spec | update))
+                sign(spec | update)
                 with self.assertRaises(ValueError):
-                    load_approved(policy, approval, "chat")
-            approval.write_text(json.dumps(spec))
-            load_approved(policy, approval, "chat")
-            source.write_bytes(b"b" * 90)
+                    load_approved(policy, approval, "chat", keys)
+            sign(spec)
             with self.assertRaises(ValueError):
                 load_approved(policy, approval, "chat")
+            load_approved(policy, approval, "chat", keys)
+            source.write_bytes(b"b" * 90)
+            with self.assertRaises(ValueError):
+                load_approved(policy, approval, "chat", keys)
 
     @unittest.skipUnless(importlib.util.find_spec("cryptography"), "signed approval extra required")
     def test_signed_review_exact_file_and_pinned_reviewer(self):

@@ -11,7 +11,7 @@ from threading import BoundedSemaphore
 from time import monotonic
 from urllib.parse import urlsplit
 
-from .agent import _load_json
+from .agent import _audit_context, _load_json
 from .ingress import _declared_over_limit, _reject
 from .model import _ModelPolicy, _Rejected, _request_headers
 from .output import inspect_completion
@@ -209,6 +209,9 @@ def create_gateway(policy, *, gateway, base_url, model, token, client_token,
         )
 
     async def attempt(request, send, streaming):
+        audit = _audit_context.get()
+        if audit is not None:
+            await audit["record"]("dispatch", "forward")
         try:
             response = await transport.handle_async_request(request)
         except httpx.TimeoutException:
@@ -386,6 +389,8 @@ def main():
         if approval is None and (keys is not None or audit_file is not None):
             parser.error("--reviewer-keys and --audit-file require --approval")
         if approval is not None:
+            if keys is None:
+                parser.error("--approval requires --reviewer-keys")
             policy, spec = load_approved(path, approval, args["protocol"], keys)
         else:
             policy = load_agent_policy(path)

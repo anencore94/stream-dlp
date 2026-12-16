@@ -94,6 +94,49 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("private", repr(events))
             self.assertNotIn("elsewhere", repr(events))
 
+    async def test_ordinary_slot_cannot_turn_into_an_unbounded_stream(self):
+        async def target(request):
+            return httpx.Response(200, headers={"content-type": "text/event-stream"},
+                                  stream=httpx.ByteStream(b"data: private"))
+
+        result = await self.exchange(self.guard(target))
+        self.assertEqual(result[0]["status"], 502)
+        self.assertNotIn("private", repr(result))
+
+    async def test_default_reservation_under_live_sse_saturation(self):
+        active = 0
+        ready, stop = asyncio.Event(), asyncio.Event()
+
+        class Events(httpx.AsyncByteStream):
+            async def __aiter__(self):
+                nonlocal active
+                active += 1
+                if active == 7:
+                    ready.set()
+                try:
+                    yield b"data: hello\n\n"
+                    await asyncio.Event().wait()
+                finally:
+                    active -= 1
+
+        async def target(request):
+            if json.loads(request.content).get("stream"):
+                return httpx.Response(200, headers={"content-type": "text/event-stream"}, stream=Events())
+            return httpx.Response(200, headers={"content-type": "application/json"}, stream=httpx.ByteStream(b"{}"))
+
+        streaming = json.dumps(dict(json.loads(BODY), stream=True)).encode()
+        app = self.guard(target, max_in_flight=8)
+        for _ in range(2):
+            ready.clear()
+            stop.clear()
+            jobs = [asyncio.create_task(self.exchange(app, body=streaming, disconnect=stop)) for _ in range(7)]
+            await asyncio.wait_for(ready.wait(), 2)
+            self.assertEqual((await self.exchange(app, body=streaming))[0]["status"], 429)
+            self.assertEqual((await self.exchange(app))[0]["status"], 200)
+            stop.set()
+            await asyncio.gather(*jobs)
+            self.assertEqual(active, 0)
+
     async def test_stream_reservation_and_deadline(self):
         ready = asyncio.Event()
         count = 0
@@ -161,7 +204,8 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             return httpx.Response(200, headers={"content-type": "text/event-stream"}, stream=HeldStream())
 
         app = self.guard(target, upload_timeout=0.05)
-        task = asyncio.create_task(self.exchange(app, disconnect=disconnected))
+        task = asyncio.create_task(self.exchange(app, disconnect=disconnected,
+                                                body=json.dumps(dict(json.loads(BODY), stream=True)).encode()))
         await asyncio.wait_for(ready.wait(), 1)
         await asyncio.sleep(0.08)
         self.assertFalse(task.done())

@@ -37,3 +37,9 @@ python -I benchmarks/rollout.py --clients 4 --waves 32 > rollout.json
 ```
 
 Each fresh LiteLLM process checks three routes against an allowed value, an always-blocked value and a rule added only in the middle phase. The middle process runs a warmup and separate allowed and blocked loads per route. A blocked connection, body byte or POST fails the run, including during warmup. Provider deltas are connections, bytes and POSTs in that order. Increase waves for longer tests. Compare p95 and p99 in milliseconds with your own budget. RSS is sampled after each wave for the whole proxy. The first and last samples are not a leak test. Restore time covers local startup and nine controls. It excludes shutdown, orchestration and network recovery. This harness exits on failure and never changes a deployed policy.
+
+### Reserve capacity for short requests
+
+On the dedicated front proxy use `--max-in-flight 9 --max-streams 8 --stream-timeout 120` to keep at most eight verified streams open within nine total slots. Plan for nine buffered uploads. Until parsing finishes every upload uses a total slot. This is not a separate queue for ordinary uploads. The ninth verified stream gets 429 before any provider request. A blocked request is checked before taking a stream slot. The deadline starts after verification and includes upstream waits and downstream writes. Expiry before headers returns 504. Expiry after headers aborts the connection. Treat truncated output as incomplete. Both options are opt-in. Enabling either requires the upstream media type to agree with the stream flag.
+
+The rollout harness checks blocked streaming requests for zero provider traffic. It checks replies separately on all three routes, both streamed and buffered. Each reply test requires an actual provider request, a rejection marker and no synthetic protected text in the client response. Controls store digests of the synthetic strings.

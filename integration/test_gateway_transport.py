@@ -22,9 +22,9 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         with patch("httpx.AsyncHTTPTransport", return_value=httpx.MockTransport(handler)):
             return create_gateway(policy, gateway="bifrost", base_url="https://gateway.test",
                                   model="demo", token="operator", client_token="local",
-                                  max_in_flight=1, **options)
+                                  max_in_flight=options.pop('max_in_flight', 1), **options)
 
-    async def exchange(self, app, *, partial=False, disconnect=None):
+    async def exchange(self, app, *, partial=False, disconnect=None, body=BODY):
         sent = []
         first = True
 
@@ -32,7 +32,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             nonlocal first
             if first:
                 first = False
-                return {"type": "http.request", "body": BODY, "more_body": partial}
+                return {"type": "http.request", "body": body, "more_body": partial}
             await (disconnect or asyncio.Event()).wait()
             return {"type": "http.disconnect"}
 
@@ -93,6 +93,57 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(calls), 1)
             self.assertNotIn("private", repr(events))
             self.assertNotIn("elsewhere", repr(events))
+
+    async def test_stream_reservation_and_deadline(self):
+        ready = asyncio.Event()
+        count = 0
+        streaming = json.dumps(dict(json.loads(BODY), stream=True)).encode()
+
+        async def target(request):
+            nonlocal count
+            if json.loads(request.content).get("stream"):
+                count += 1
+                if count == 8:
+                    ready.set()
+                await asyncio.Event().wait()
+            return httpx.Response(200, headers={"content-type": "application/json"},
+                                  stream=httpx.ByteStream(b"{}"))
+
+        for invalid in ({"max_streams": 0}, {"max_streams": 2}, {"stream_timeout": float("nan")}):
+            with self.assertRaises(ValueError):
+                self.guard(target, **invalid)
+        app = self.guard(target, max_in_flight=9, max_streams=8, stream_timeout=0.6)
+        jobs = [asyncio.create_task(self.exchange(app, body=streaming)) for _ in range(8)]
+        await asyncio.wait_for(ready.wait(), 1)
+        self.assertEqual((await self.exchange(app, body=streaming))[0]["status"], 429)
+        self.assertEqual((await self.exchange(app))[0]["status"], 200)
+        denied = streaming.replace(b"safe", b"DEMO-123456")
+        self.assertEqual((await self.exchange(app, body=denied))[0]["status"], 400)
+        self.assertEqual(count, 8)
+        for events in await asyncio.gather(*jobs):
+            self.assertEqual(events[0]["status"], 504)
+        self.assertEqual((await self.exchange(app, body=streaming))[0]["status"], 504)
+        self.assertEqual(count, 9)
+
+    async def test_deadline_after_headers_closes_source_and_restores_slot(self):
+        closed = asyncio.Event()
+
+        class Slow(httpx.AsyncByteStream):
+            async def __aiter__(self):
+                yield b"data: partial\n\n"
+                await asyncio.Event().wait()
+
+            async def aclose(self):
+                closed.set()
+
+        async def target(request):
+            return httpx.Response(200, headers={"content-type": "text/event-stream"}, stream=Slow())
+
+        app = self.guard(target, stream_timeout=0.05, upload_timeout=0.05)
+        with self.assertRaises(asyncio.TimeoutError):
+            await self.exchange(app, body=json.dumps(dict(json.loads(BODY), stream=True)).encode())
+        self.assertTrue(closed.is_set())
+        self.assertEqual((await self.exchange(app, partial=True))[0]["status"], 408)
 
     async def test_disconnect_cancels_stream_and_releases_capacity(self):
         ready, disconnected, closed = asyncio.Event(), asyncio.Event(), asyncio.Event()

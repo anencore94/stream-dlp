@@ -8,6 +8,8 @@ The first release for coding agents and multi-protocol gateways. 0.1.x covered s
 
 ### Added
 
+- **Streaming deletion.** Remove matched byte ranges with Rust, Python `Redactor` or `stream-dlp redact`. Reuse one compiled policy across independent fields. See the [byte lab](docs/stream-lab.md) and [runnable examples](examples/streaming/recipes.py).
+
 - **Built-in presets.** `secrets` (14 vendor-prefixed keys, tokens, private key headers and JWTs) and `pii-kr` (resident registration, mobile, driver licence and Luhn-checked card numbers) in the Rust core as `stream_dlp::presets`. Policies select them with `dlp_presets` in Python, LiteLLM, the standalone gateway, the tool hook and the Go and JavaScript engines. See [docs/presets.md](docs/presets.md).
 - **Offline evaluation.** `stream-dlp evaluate --demo` replays eight synthetic cases. [Evaluate a local policy](docs/pilot.md) on labeled calls, results or Chat transcripts and gate CI on misses and false alarms.
 - **`stream-dlp` command.** `stream-dlp scan` checks files, directories or standard input and reports rule, line, column and byte range without printing the matched bytes. `stream-dlp presets` lists the rules. Exit status 1 means findings.

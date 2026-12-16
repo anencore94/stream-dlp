@@ -6,6 +6,8 @@ These measurements cover the scanner and ASGI service on one Apple Silicon Mac w
 
 [Driver](stream_output.py) · [0.2.0.dev5 baseline](results/agent-runtime/dev5.json) · [0.2.0.dev6](results/agent-runtime/dev6.json)
 
+The current [CI check](stream_output.py) gives each streaming client a slot and reserves one additional request slot for ordinary traffic. All eight concurrent streams must finish without capacity errors. The gateway defaults are unchanged.
+
 Each row uses a fresh process per version, one clean warm-up and 64 clean requests in fixed-size concurrent groups. The scripted transport yields 128 SSE data events per reply with an event-loop yield between events. The 32 KiB case uses 256-byte deltas and the 1 MiB case uses 8 KiB deltas. All guarded cells first reject a synthetic identifier split across the last two deltas. The checker aborts on leaked success headers or content. One ASCII regex is enabled. The client counts markers and checks completion.
 
 | Text | Clients | First body p95 ms, old → new | Complete p95 ms, old → new | Requests/s, old → new | CPU ms/request, old → new | Peak RSS MiB, old → new |

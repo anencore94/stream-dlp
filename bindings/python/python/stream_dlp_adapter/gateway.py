@@ -357,6 +357,7 @@ def main():
     parser.add_argument("--base-url", required=True, help="Upstream origin without /v1")
     parser.add_argument("--model", required=True)
     parser.add_argument("--policy", required=True, help="Path to a local JSON rule file")
+    parser.add_argument("--approval", help="Require reviewed policy bundle, route and UTC expiry")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", default=8787, type=int)
     parser.add_argument("--max-body-bytes", default=4 * 1024 * 1024, type=int)
@@ -377,13 +378,21 @@ def main():
         import uvicorn
 
         host, port = args.pop("host"), args.pop("port")
-        policy = load_agent_policy(args.pop("policy"))
+        from .approval import load_approved, audit_app
+        path = args.pop("policy")
+        approval = args.pop("approval")
+        if approval is not None:
+            policy, spec = load_approved(path, approval, args["protocol"])
+        else:
+            policy = load_agent_policy(path)
         app = create_gateway(policy, token=os.getenv("STREAM_DLP_UPSTREAM_TOKEN"),
                              client_token=os.getenv("STREAM_DLP_CLIENT_TOKEN"), **args)
     except ImportError:
         parser.error("install stream-dlp with the gateway extra")
     except ValueError as exc:
         parser.error(str(exc))
+    if approval is not None:
+        app = audit_app(app, spec, args["protocol"])
     uvicorn.run(app, host=host, port=port, access_log=False, proxy_headers=False)
 
 

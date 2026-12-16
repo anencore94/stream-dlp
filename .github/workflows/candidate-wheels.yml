@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
@@ -49,7 +49,7 @@ jobs:
             python -m pip install -q 'ziglang==0.17.1' 'auditwheel==6.8.2'
             ln -s "$(python -c 'from pathlib import Path; import ziglang; print(Path(ziglang.__file__).parent / "zig")')" "$VIRTUAL_ENV/bin/zig"
             zig version
-            maturin build "${args[@]}" --zig --target x86_64-unknown-linux-gnu --compatibility manylinux_2_17
+            maturin build "${args[@]}" --zig --target "$(uname -m)-unknown-linux-gnu" --compatibility manylinux_2_17
             auditwheel show dist/candidate/*.whl
           else
             export MACOSX_DEPLOYMENT_TARGET=11.0
@@ -70,8 +70,9 @@ jobs:
           "$py" -I integration/test_chat_decoder.py -v
           "$py" -I integration/test_code.py -v
           "$py" -I integration/test_agent.py -v
+          "$py" -I integration/test_evaluate.py -v
           wheels=("$GITHUB_WORKSPACE"/dist/candidate/*.whl)
-          "$py" -I -m pip install -q "${wheels[0]}[litellm,gateway]" 'litellm[proxy]==1.113.0'
+          "$py" -I -m pip install -q "${wheels[0]}[litellm,gateway,signed-approval]" 'litellm[proxy]==1.113.0'
           scripts/check-installed-scenarios.sh "$py"
       - name: Exercise the installed wheel with LiteLLM
         shell: bash
@@ -79,7 +80,7 @@ jobs:
           python -m venv "$RUNNER_TEMP/wheel"
           py="$RUNNER_TEMP/wheel/bin/python"
           wheels=("$GITHUB_WORKSPACE"/dist/candidate/*.whl)
-          "$py" -I -m pip install -q --report "$RUNNER_TEMP/install.json" "${wheels[0]}[litellm,gateway]" 'litellm[proxy]==1.113.0'
+          "$py" -I -m pip install -q --report "$RUNNER_TEMP/install.json" "${wheels[0]}[litellm,gateway,signed-approval]" 'litellm[proxy]==1.113.0'
           "$py" -I - "${wheels[0]}" "$RUNNER_TEMP/install.json" <<'PY'
           import hashlib, json, pathlib, sys
           wheel, report = map(pathlib.Path, sys.argv[1:])
@@ -88,6 +89,33 @@ jobs:
           assert row["download_info"]["archive_info"]["hashes"]["sha256"] == hashlib.sha256(wheel.read_bytes()).hexdigest()
           PY
           scripts/check-installed-scenarios.sh "$py"
+      - name: Test synthetic policy rollout and restore
+        shell: bash
+        run: |
+          py="$RUNNER_TEMP/wheel/bin/python"
+          "$py" -I -m pip install -q psutil
+          cargo run --locked --release --example redact_streams
+          "$py" -I benchmarks/stream_counts.py > "$RUNNER_TEMP/counts.json"
+          "$py" -E -s benchmarks/test_rollout.py
+          "$py" -I benchmarks/rollout.py --waves 4 > "$RUNNER_TEMP/rollout.json"
+      - name: Exercise Linux streaming and gateway endurance harnesses
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          py="$RUNNER_TEMP/wheel/bin/python"
+          cargo test --locked --release -p stream-dlp
+          cargo run --locked --release --example soak -- 3
+          "$py" -E -s benchmarks/test_check_soak.py
+          "$py" -I benchmarks/slot_soak.py --seconds 3
+          "$py" -I benchmarks/gateway_soak.py --seconds 6
+      - name: Save rollout counters
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: rollout-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/rollout.json
+            ${{ runner.temp }}/counts.json
+          if-no-files-found: error
       - name: Load a separately built private extension into the installed wheel
         shell: bash
         run: |
@@ -107,11 +135,12 @@ jobs:
           "$py" -I "$GITHUB_WORKSPACE/integration/test_chat_decoder.py" -v
           "$py" -I "$GITHUB_WORKSPACE/integration/test_code.py" -v
           "$py" -I "$GITHUB_WORKSPACE/integration/test_agent.py" -v
+          "$py" -I "$GITHUB_WORKSPACE/integration/test_evaluate.py" -v
           "$py" -I "$GITHUB_WORKSPACE/integration/test_ingress_asgi.py" -v
       - name: Retain tested distributions
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: python-candidate-${{ runner.os }}-${{ github.sha }}
+          name: python-candidate-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
           path: dist/candidate/*
           if-no-files-found: error
           retention-days: 30

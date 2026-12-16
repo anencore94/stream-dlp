@@ -16,25 +16,37 @@ fn hit_tuple(hit: Hit) -> HitTuple {
     (hit.rule, hit.start, hit.end)
 }
 
+/// Compile ASCII case-insensitive bounded patterns once. Optional proximity
+/// entries are (first word, second word, maximum byte gap). Create a scan
+/// or redactor per field. Presets follow custom patterns in rule order.
 #[pyclass(frozen)]
 struct Scanner(Arc<Policy>);
 
 #[pymethods]
 impl Scanner {
     #[new]
-    #[pyo3(signature = (patterns, proximity, *, reference = false, luhn = None))]
+    #[pyo3(signature = (patterns=Vec::new(), proximity=Vec::new(), *, reference=false, luhn=None, presets=Vec::new()))]
     fn new(
         patterns: Vec<String>,
         proximity: Vec<(String, String, usize)>,
         reference: bool,
         luhn: Option<Vec<usize>>,
+        presets: Vec<String>,
     ) -> PyResult<Self> {
         let patterns: Vec<_> = patterns.iter().map(String::as_str).collect();
         let proximity: Vec<_> = proximity
             .iter()
             .map(|(a, b, gap)| (a.as_str(), b.as_str(), *gap))
             .collect();
-        let indices = luhn.unwrap_or_default();
+        let packs: Vec<_> = presets.iter().map(String::as_str).collect();
+        let expanded = stream_dlp::presets::expand(&packs, &patterns)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let mut indices = luhn.unwrap_or_default();
+        if indices.iter().any(|&i| i >= patterns.len()) {
+            return Err(PyValueError::new_err("invalid Luhn pattern index"));
+        }
+        indices.extend_from_slice(&expanded.luhn);
+        let patterns = expanded.patterns();
         if reference && !indices.is_empty() {
             return Err(PyValueError::new_err(
                 "Luhn validation requires the production matcher",
@@ -48,6 +60,24 @@ impl Scanner {
         policy
             .map(|policy| Self(Arc::new(policy)))
             .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    /// Reuse this compiled policy for one independent deletion stream.
+    #[pyo3(signature=(*,replacement=None,count=false))]
+    fn redactor(&self, replacement: Option<&[u8]>, count: bool) -> PyResult<Redactor> {
+        let marker = replacement.unwrap_or_default();
+        if marker.len() > 128 {
+            return Err(PyValueError::new_err("replacement exceeds 128 bytes"));
+        }
+        let field = if marker.is_empty() && !count {
+            Field::Delete(self.0.redactor_shared())
+        } else {
+            Field::Mark(self.0.replacer_shared(marker))
+        };
+        Ok(Redactor {
+            field: Some(field),
+            replacements: (count || !marker.is_empty()).then_some(0),
+        })
     }
 
     /// Start an independent, incremental scan for one field.
@@ -225,6 +255,87 @@ impl ChatStream {
     }
 }
 
+enum Field {
+    Delete(stream_dlp::StreamRedactor<Arc<Policy>>),
+    Mark(stream_dlp::Replacer),
+}
+
+/// Filter one field of bytes. Default deletion joins the surrounding bytes.
+/// Set replacement to a fixed bytes marker to mark overlapping groups once.
+/// Set count=True to count deleted groups using the general matcher.
+/// Keep every push result in order and finish exactly once.
+#[pyclass(module = "stream_dlp_native")]
+struct Redactor {
+    field: Option<Field>,
+    #[pyo3(get)]
+    replacements: Option<u64>,
+}
+
+#[pymethods]
+impl Redactor {
+    #[new]
+    #[pyo3(signature=(patterns=Vec::new(), *, presets=Vec::new(), replacement=None, count=false))]
+    fn new(
+        patterns: Vec<String>,
+        presets: Vec<String>,
+        replacement: Option<&[u8]>,
+        count: bool,
+    ) -> PyResult<Self> {
+        if patterns.is_empty() && presets.is_empty() {
+            return Err(PyValueError::new_err("expected patterns or presets"));
+        }
+        Scanner::new(patterns, vec![], false, None, presets)?.redactor(replacement, count)
+    }
+
+    /// Return settled bytes. Mutable buffers are copied before releasing the GIL.
+    fn push<'py>(
+        &mut self,
+        py: Python<'py>,
+        chunk: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyBytes>> {
+        let stream = self.field.as_mut().ok_or_else(finished_scan)?;
+        let owned;
+        let data = if let Ok(bytes) = chunk.cast::<PyBytes>() {
+            bytes.as_bytes()
+        } else {
+            owned = py
+                .import("builtins")?
+                .getattr("memoryview")?
+                .call1((chunk,))?
+                .call_method0("tobytes")?;
+            owned.cast::<PyBytes>()?.as_bytes()
+        };
+        let mut out = Vec::with_capacity(data.len());
+        py.detach(|| match stream {
+            Field::Delete(r) => r.push(data, &mut out),
+            Field::Mark(r) => r.push(data, &mut out),
+        })?;
+        if let Field::Mark(r) = stream {
+            self.replacements = Some(r.replacements());
+        }
+        Ok(PyBytes::new(py, &out))
+    }
+
+    /// Release the tail and permanently close this field.
+    fn finish<'py>(&mut self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+        let stream = self.field.take().ok_or_else(finished_scan)?;
+        let mut out = Vec::new();
+        self.replacements = py.detach(|| match stream {
+            Field::Delete(r) => r.finish(&mut out).map(|()| None),
+            Field::Mark(r) => r.finish(&mut out).map(Some),
+        })?;
+        Ok(PyBytes::new(py, &out))
+    }
+    #[getter]
+    fn retained_bytes(&self) -> usize {
+        match &self.field {
+            Some(Field::Delete(r)) => r.retained_bytes(),
+            Some(Field::Mark(r)) => r.retained_bytes(),
+            None => 0,
+        }
+    }
+}
+
 fn finished_scan() -> PyErr {
     PyRuntimeError::new_err("scan has already finished")
 }
@@ -233,6 +344,20 @@ fn finished_scan() -> PyErr {
 #[pyfunction]
 fn normalize_for_match(py: Python<'_>, text: &str) -> String {
     py.detach(|| stream_dlp::normalize_for_match(text))
+}
+
+/// Names of the built-in rule packs.
+#[pyfunction]
+fn preset_names() -> Vec<&'static str> {
+    stream_dlp::presets::NAMES.to_vec()
+}
+
+/// Rules in a built-in pack as `(name, pattern, luhn)` tuples.
+#[pyfunction]
+fn preset_rules(name: &str) -> PyResult<Vec<(&'static str, &'static str, bool)>> {
+    stream_dlp::presets::rules(name)
+        .map(|rules| rules.iter().map(|r| (r.name, r.pattern, r.luhn)).collect())
+        .ok_or_else(|| PyValueError::new_err("unknown preset name"))
 }
 
 /// Ordered keys and values, or None when the full Python JSON decoder is needed.
@@ -248,7 +373,10 @@ fn _tool_string_fields<'a>(
 fn stream_dlp_native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(normalize_for_match, module)?)?;
     module.add_function(wrap_pyfunction!(_tool_string_fields, module)?)?;
+    module.add_function(wrap_pyfunction!(preset_names, module)?)?;
+    module.add_function(wrap_pyfunction!(preset_rules, module)?)?;
     module.add_class::<Scanner>()?;
+    module.add_class::<Redactor>()?;
     module.add_class::<TurnScan>()?;
     module.add_class::<CodeIndex>()?;
     module.add_class::<RenameIndex>()?;

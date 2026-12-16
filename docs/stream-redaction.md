@@ -1,0 +1,135 @@
+# Delete matches from a stream
+
+A log forwarder needs to release ordinary bytes while withholding matching fields, even if a record is split inside an identifier. Compile one Rust `Policy`, create a `Redactor` for each decoded field, and send every chunk to `push`. Call `finish` at the field boundary. Pass the same writer to every call.
+
+```rust
+use stream_dlp::Policy;
+let p = Policy::compile(&[r"\bDEMO-[0-9]{6}\b"], &[])?;
+let mut output = Vec::new();
+let mut r = p.redactor();
+r.push(b"completed DEM", &mut output)?;
+r.push(b"O-123456 at noon", &mut output)?;
+r.finish(&mut output)?;
+assert_eq!(output, b"completed  at noon");
+```
+
+## Contract
+
+- For each rule and original byte offset, use the match chosen by the regex at that start, including greediness and alternative order. Delete the union of these ranges, so a second overlapping rule can extend a deletion. Only original bytes are inspected. Deletion can join unrelated fragments into new text.
+- A rule matching a bounded expression, a proximity pair or a checksum-validated number participates in deletion. Standalone code and rename indexes and normalized comparison views have separate APIs. Never use offsets from a normalized view to edit original data.
+- One push can write multiple slices or none. Retained data between calls is bounded by the maximum match width plus one original byte for word boundaries. Release depends on input progress. Callers own backpressure and framing. A write error is terminal and previous writes cannot be recalled. Finish does not flush the sink.
+- The output is arbitrary bytes. Decode and re-encode structured fields outside the engine. For an all-or-nothing decision, keep the existing whole-request hold and `Policy::scan` path. A streaming writer cannot guarantee zero total bytes on a later denial.
+
+## When bytes leave the stream
+
+Let `W` be the largest possible match in the policy. With no other information, a start is safe to decide once `W` bytes and the next byte for a possible word boundary are available. A short push can join the entire new fragment to the previous tail. For larger inputs only a prefix is copied. The stream reserves `(W + 1) + max(384, W + 1)` scratch bytes once. For a 12-byte rule the reservation grows from 26 to 397 bytes and at most 13 original bytes remain pending. On a 64-bit build with 56 bytes of inline state, a 1,024-byte rule needs 2,106 bytes including scratch and can retain 1,025 original bytes between calls.
+
+If every rule requires one of a few literal bytes at a known offset, the engine can emit earlier when those bytes are absent. Short, compatible ASCII keys and bounded decimal suffixes can also use a packed lookup followed by exact verification. Other patterns use the policy matcher. A long chunk with many matches can make many writes. Use a buffered writer for a socket or file.
+
+Keep removal and denial separate. A service requiring a final block decision must withhold the complete request, including any rewritten bytes, until approval. The Rust deletion API is opt-in and leaves the HTTP adapters' existing block behavior intact.
+
+## Dense fixed-width regexes
+
+The redactor can compile equal-width byte expressions with alternatives, bounded exact repetitions and disjoint character classes into per-position lookup tables. A bitmap stores the accepted combinations. For example, `(?:AB|CD)[:;][0-9]{2}` can delete `AB:12` and `CD;34` while preserving `AD:12`. Each candidate is checked against the complete combination and applicable ASCII word boundaries. The original block scanner is unchanged.
+
+The plan accepts at most 16 positions, 512 expanded alternatives and a 16-bit combination index. It needs a position with one or two possible bytes. Incompatible rules, ambiguous classes, varying widths and checksums keep the existing matching paths. The lookup tables are shared by streams. Each scan uses a temporary batch of up to 32 candidate offsets on the stack. No offset is retained after that scan. On little-endian AArch64 with NEON, the screen processes 64 starts together. An eight-byte implementation and a scalar tail cover shorter ranges and other machines.
+
+### CPU profile
+
+The [general workload](../benchmarks/redact/src/main.rs) uses alternatives, character classes and repetition. A focused local runner repeated the same `Fixture::make("general", 64, "dense")` and `Engine::run` in batches of eight for 4.2 seconds with 4 KiB chunks and a reused output vector, then compared the output with the fixture. macOS `sample` recorded the main thread at 1 ms intervals for three seconds on an M2. These are leaf samples, not exclusive stage timings.
+
+| Build | Samples | Most common leaf functions | Throughput during sampling |
+| --- | ---: | --- | ---: |
+| Initial redactor optimizations at `4b3b404` | 2,212 | Teddy candidate search 1,150, forward and reverse regex searches 373, memmove 200 | 0.65 GiB/s |
+| Batched column verification | 2,292 | Column emission and verification 1,884, memmove 287 | 6.90 GiB/s |
+
+The [redaction tests](../tests/redact.rs) compare candidate order against scalar filtering and final output against independent whole-field regex searches. Use the full benchmark for unsampled comparisons.
+
+## Negative matches and noisy logs
+
+For short decimal identifiers, the redactor can discard a candidate if the required digit is already known to be invalid or the initial letter is wrong. A candidate with an incomplete ending still waits for more input. This lets a small chunk following an almost-matching identifier skip the join buffer. Long stretches of punctuation use the same two-position screen as the regex plan. The full verifier still decides every deletion.
+
+On AArch64 with NEON, long single-byte probes compare 256 bytes per iteration. Other platforms and short tails use the portable byte search. The redaction tests include a marker shifted through every lane and valid IDs immediately following dense near misses. Large fragments with repeated delimiters are filtered in batches by checking the delimiter and a second mandatory position. A valid match crossing the last lane or the next chunk still reaches the exact matcher.
+
+## Short fragments
+
+Consider a log forwarder receiving 256 bytes per read. A marker may start in the previous read and another may start in the middle of the current one. The redactor can resolve both in one pass. It never waits to assemble a larger batch.
+
+On little-endian AArch64 with NEON, a fragment of 16–32 bytes or one to six complete 64-byte blocks can use exact trigger positions. For a 16–32 byte read the first and last vectors can overlap. Combining the two bitmaps at their original offsets visits each candidate only once. If the previous tail ends just before the required trigger, the scan runs directly on the incoming bytes. With a full tail, the scan starts inside the joined buffer. The redactor stores up to 32 positions as 16-bit offsets into the fragment and sends them to the existing key or column verifier. When a late candidate still needs context, the redactor settles earlier starts and retains a full tail. A 33rd position, a trigger table collision or a read too short to settle any start sends the original bytes to the normal scanner before any writes. Other chunk sizes and platforms also use the portable join. Decimal runs of up to eight digits can be checked with integer operations on independent byte lanes.
+
+The log tests cover every trigger position for reads of 16 through 32 bytes and switch repeatedly between one-byte, short and large reads. Coverage includes arbitrary byte values in decimal runs, changing chunk sizes, overlapping matches, incomplete suffixes and writer failure after partial output.
+
+### Consecutive 32-byte reads
+
+A log forwarder that receives 32 bytes per call can release the safe prefix on each call, even if an ID straddles two reads. On little-endian AArch64 with NEON, policies with one to four distinct trigger bytes at the same offset below eight can use a precomputed lookup table. The low nibbles must be distinct. The scan compares all 32 original bytes and returns a bitmap of candidate locations. Verification still uses the full key or the compiled regex columns.
+
+For nonzero offsets, the redactor reuses 40 bytes of its existing allocation. Only the prefix through the preceding context and pending bytes is live between calls. A change of read size, multiple possible matches, or missing right context can hand the original suffix back to the regular scanner. For a literal starting with its trigger, a single late start can be saved and checked directly on the next read. If that read contains no other trigger, the redactor can release all remaining settled bytes immediately. No call waits to collect a batch of reads.
+
+The [public API tests](../tests/redact.rs) move matches through every lane, switch from 32 bytes to other read sizes, and test an output failure while the window is active. The literal test checks every width from one to eight, valid and invalid completions and end of field before the next read.
+
+## Clean reads and log traffic
+
+A forwarder reading a quiet stream should avoid repeated small writes. For a short, clean read with up to seven pending bytes plus left context, the writer can receive the settled bytes in one call. The next read still sees the exact original suffix. A one-byte read can advance that suffix in place. For four to eight pending bytes, the redactor reads both ends of the old suffix before shifting them. This preserves the left context used by word boundaries even when the two reads overlap.
+
+For large clean reads with three or four possible separators, the little-endian AArch64 NEON path can reuse the fixed policy's lookup table. It scans 256 bytes per iteration, compares full byte values and checks the remaining bytes separately. If two separators have the same low nibble, the scanner uses the regular search. The `wide_clean_reads_detect_each_separator_at_block_edges` test compares both paths with the whole-field oracle.
+
+A character class may allow two separators while another position in the pattern requires one exact byte. The compiler selects a probe for large reads once per policy. It can use the single mandatory byte to rule out a clean read. A switch between probes is safe only when the undecided tail is short enough, or the regular scanner handles the join. The short scanner can reject a batch of false candidates when every one has an invalid required digit. For a fixed decimal run followed by a required ASCII letter or underscore, the scanner also checks whether the byte after the digits could belong to that class. For reads up to 32 bytes it can also reject a candidate by its initial letter. Missing input alone never rules out a candidate.
+
+For clean reads of at least 256 bytes, the redactor writes any pending prefix separately and then forwards the settled part of the incoming slice. This avoids copying a whole clean chunk through the join buffer. Use a buffered writer if a second write would mean another system call. A failure in either write permanently stops the stream.
+
+The `clean_reads_and_punctuation_bursts_preserve_left_context` integration test moves a marker through each split next to a word, a space or a non-ASCII byte. It also checks read sizes from one to 1,024 bytes. The `punctuation_bursts_keep_valid_suffixes_across_the_candidate_limit` test places valid IDs in positions 31, 32 and 33, including across read boundaries.
+
+## Packed keys and large logs
+
+When multiple packed keys land in the same slot the compiler tries up to 64 other multipliers. It installs a replacement only when all distinct keys fit without collisions. Otherwise it keeps the original table and linear probing. Every lookup still compares the complete key. The extra table exists only during compilation. A log router can compile 128 prefixes with several separators and remove matching IDs while retaining records with a different separator or an invalid suffix. The [mixed prefix test](../tests/redact.rs) checks every prefix against independent regex searches across eight read sizes.
+
+For a long log containing frequent punctuation, the first candidate can indicate whether a second mandatory byte would rule out false matches cheaply. The choice between one-byte search and the two-column filter affects the amount of work. Both paths check every surviving start. Short tails that fit in a machine word share the same copy routine for matching and clean reads.
+
+The packed-key test exercises 16, 64 and 128 rules on both sides of the short read cutoff and compares the output with independent searches over the original field.
+
+The column verifier checks widths from 8 through 16 in fixed groups. It can read the same position twice because combining its code with itself leaves the result unchanged. The `column_windows_validate_every_position_and_alternative` test corrupts each byte in turn and checks that mixing two alternatives cannot produce a match. It also covers shorter widths and reads from 8 to 1,024 bytes.
+
+## Reproduce
+
+`cargo test --locked --release -p stream-dlp --lib --test redact` passed 4 unit and 32 integration tests on Rust 1.85.0 and 1.100.0. They cover split points, greedy expressions, binary data, overlapping matches, errors and independent whole-field comparisons.
+
+See the [32-byte comparison and longer checks](../benchmarks/results/redact-32/README.md) for all 415 cases and individual run variation. See the [earlier comparison and profiles](../benchmarks/results/redact-small/README.md) for the effect of short reads, repeated delimiters and chunk size. Run `cargo run --release --locked --manifest-path benchmarks/redact/Cargo.toml --features pcre2 -- --full` to compare equivalent output on literals, fixed and variable IDs and mixed regexes. See the [256-byte results and reproduction steps](../benchmarks/results/redact-256/README.md), the [previous comparison](../benchmarks/results/redact-followup/README.md) and the [original baseline](../benchmarks/results/stream-redaction/README.md) for engine versions, per-workload results and the distinction between push latency and throughput.
+
+## Python and command-line use
+
+A forwarder can run `stream-dlp redact --pattern 'DEMO-[0-9]{6}'` on a binary pipe. Treat stdin as one field. To keep separate messages independent, create a fresh `Redactor` for each message. Use [the Python API](../bindings/python/README.md#filter-a-byte-stream) or run `python -I examples/streaming/recipes.py` after installing the wheel. The five examples cover binary logs, model text deltas, a JSON tool message, trace attributes and a whole-field dispatch decision. Use an incremental decoder for text output. A byte regex can cut a multi-byte character.
+
+With the candidate wheel installed, `python -I integration/test_stream_filter.py -v` passed three scenarios including a marker across a 64 KiB read boundary. All five recipe checks passed. `cargo test --locked --release -p stream-dlp --test redact` passed 33 cases, including independent streams that outlive the original policy handle.
+
+## Visible markers and framed data
+
+```python
+from stream_dlp import Scanner
+policy = Scanner(patterns=["DEMO-[0-9]{6}"], presets=["pii-kr"])
+r = policy.redactor(replacement=b"[ID]")
+assert r.push(memoryview(b"DEMO-12")) + r.push(b"3456") + r.finish() == b"[ID]"
+assert (r.replacements, r.retained_bytes) == (1, 0)
+```
+
+Rust callers use `Arc<Policy>::replacer_shared` via `policy.replacer_shared(b"[ID]")`. Overlapping matches yield one literal marker, adjacent matches yield separate markers. Output is never rescanned. Python markers take up to 128 bytes. Buffer inputs such as bytearrays are copied before scanning. Omitting the marker keeps the optimized deletion path and returns `None` for the replacement count. Deletion benchmark results apply only to that path.
+
+See [shared Rust streams](../examples/redact_streams.rs) and [length and CRC32 framing](../examples/streaming/frames.py). For async sinks, push into a reusable Vec, await write_all and clear the Vec before reading more. Drain finish the same way. Abort the field on write failure. Decode protocol fields before filtering and rebuild lengths and checksums afterward. Earlier writes cannot be recalled. Hold the whole request for zero-byte denial.
+
+## Count deleted groups
+
+Use `Scanner(["abc", "bcd"]).redactor(count=True)` or `Redactor(["abc", "bcd"], count=True)`. After `push(b"abcd")` and `finish()`, the combined output is empty and `replacements` is 1. In Rust use `policy.replacer_shared(b"")` and read the count returned by finish. The general matcher counts overlapping groups. The default fast deletion path still skips counting. Run `python -I benchmarks/stream_counts.py` to compare deletion, counted deletion and markers including Python output assembly on 1 MiB synthetic fields.
+
+```sh
+printf 'abc abc' | stream-dlp redact --pattern abc --count
+```
+
+Stdout contains a single space. Stderr reports two groups in JSON after successful completion. For a nonblocking writer, pass a staging Vec to push and finish. Track the offset accepted by the sink and retry only the unsent bytes after readiness. Drain before reading another bounded chunk. Passing a failing writer directly makes the stream terminal, including WouldBlock. Replaying input after a partial write can duplicate output.
+
+## Nonblocking sinks
+
+`PendingOutput` tracks accepted bytes for a single field. Stage one bounded input chunk with `pending.stage(|buf| field.push(chunk, buf))?`. Call `pending.drain_to(&mut socket)`. On WouldBlock, wait for writable readiness and retry only drain_to. A busy stage returns WouldBlock without calling the closure. Stage `field.finish(buf)` once after the last successful drain and drain the tail too. Flush the socket separately. Other errors end the field. This adapter stores the output of one operation, so size chunks for possible marker expansion. The [1,000-field test](../tests/redact.rs) varies partial writes, interruptions and WouldBlock.
+
+After a completed drain, `PendingOutput` releases allocations larger than 64 KiB.
+This limits retained capacity between chunks, not the size of one expanded
+output. A staging closure error permanently invalidates that instance.
+WouldBlock from the downstream writer remains retryable via `drain_to`.

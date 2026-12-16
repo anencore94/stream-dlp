@@ -1,0 +1,2 @@
+def quote_cents(units):
+    return units * 137 + 2500

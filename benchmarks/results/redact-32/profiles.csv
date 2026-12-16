@@ -1,0 +1,11 @@
+revision,family,rules,load,chunk,fields,sampled_gib_s,main_thread_samples,emit_and_callback,probe_absent,redactor_push,runner,vec_extend,platform_memmove,main_including_inlined_code,trim,short,positions,memchr
+c6b57c6,literal,64,dense,32,24944,1.4497,2421,0,127,1096,0,172,683,29,0,56,0,0
+cbeb82a,literal,64,dense,32,127568,7.4153,2128,0,0,0,0,0,0,2044,0,0,0,0
+c6b57c6,id,64,dense,32,33568,1.951,2446,0,0,1609,0,176,361,57,0,115,0,0
+cbeb82a,id,64,dense,32,80032,4.652,2206,0,0,0,0,0,288,1892,0,0,0,0
+c6b57c6,variable,64,dense,32,28320,1.6458,2389,0,0,1344,0,185,617,47,0,88,0,0
+cbeb82a,variable,64,dense,32,79224,4.6049,2183,0,0,0,0,0,356,1800,0,0,0,0
+c6b57c6,mixed,64,dense,32,25096,1.4585,2380,0,0,1618,0,161,339,49,0,94,0,0
+cbeb82a,mixed,64,dense,32,81840,4.7569,2203,0,0,0,0,0,246,1892,0,0,0,0
+c6b57c6,general,64,dense,32,33584,1.9518,2456,0,0,1638,0,196,401,64,0,0,0,0
+cbeb82a,general,64,dense,32,82232,4.7799,2222,0,0,0,0,0,179,2023,0,0,0,0

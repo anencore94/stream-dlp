@@ -3,7 +3,6 @@
 from email.parser import BytesParser
 from hashlib import sha256
 from pathlib import Path
-import platform
 import sys
 from tarfile import open as open_tar
 import tomllib
@@ -18,13 +17,18 @@ def check_archive(path, project):
     version = project["version"]
     prefix = f"stream_dlp-{version}"
     if path.suffix == ".whl":
-        platforms = {"Darwin": "macosx_11_0_arm64", "Linux": "manylinux2014_x86_64.manylinux_2_17_x86_64"}
-        expected = f"{prefix}-cp310-abi3-{platforms[platform.system()]}.whl"
-        if path.name != expected:
-            raise ValueError(f"expected {expected}, found {path.name}")
+        platforms = ["macosx_11_0_arm64"] + [
+            f"manylinux2014_{arch}.manylinux_2_17_{arch}" for arch in ("x86_64", "aarch64")
+        ]
+        expected = {f"{prefix}-cp310-abi3-{tags}.whl": tags for tags in platforms}
+        if path.name not in expected:
+            raise ValueError(f"unexpected wheel {path.name}")
         with ZipFile(path) as wheel:
             entries = {name: wheel.read(name) for name in wheel.namelist()}
         base = f"{prefix}.dist-info/"
+        tags = BytesParser().parsebytes(entries[base + "WHEEL"]).get_all("Tag", [])
+        if sorted(tags) != sorted("cp310-abi3-" + t for t in expected[path.name].split(".")):
+            raise ValueError(f"wrong wheel tags in {path.name}")
         metadata, licenses, sources = base + "METADATA", base + "licenses/", ""
     else:
         if path.name != f"{prefix}.tar.gz":
@@ -34,6 +38,10 @@ def check_archive(path, project):
         metadata, licenses, sources = f"{prefix}/PKG-INFO", f"{prefix}/", f"{prefix}/python/"
         if entries[f"{prefix}/Cargo.lock"] != (ROOT / "Cargo.lock").read_bytes():
             raise ValueError("sdist lockfile differs from the checkout")
+
+    for name in entries:
+        if any(part.startswith("._") or part in (".DS_Store", "__MACOSX") for part in Path(name).parts):
+            raise ValueError(f"unexpected filesystem metadata in {name}")
 
     meta = BytesParser().parsebytes(entries[metadata])
     if (meta["Name"], meta["Version"], meta["License-Expression"]) != (project["name"], version, "MIT"):
@@ -47,6 +55,10 @@ def check_archive(path, project):
         name = source.relative_to(BINDING / "python").as_posix()
         if entries[sources + name] != source.read_bytes():
             raise ValueError(f"packaged module differs from source: {name}")
+    for name in ("policy.json", "cases.jsonl", "pricing.txt"):
+        fixture = "stream_dlp_adapter/pilot/" + name
+        if entries[sources + fixture] != (BINDING / "python" / fixture).read_bytes():
+            raise ValueError(f"packaged example differs from source: {fixture}")
     forbidden = [str(ROOT).encode(), str(Path.home()).encode(), b"/Users/", b"/home/runner/", b"/var/folders/"]
     for name, data in entries.items():
         if any(part in data for part in forbidden):

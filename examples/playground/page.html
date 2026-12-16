@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Stream DLP · What reaches the model?</title>
+<style>
+:root{--ink:#152337;--muted:#54657b;--blue:#2053cd;--rule:#d9e1ed;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6fa;color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button,textarea{font:inherit;color:inherit}
+a{color:var(--blue);text-decoration-thickness:1px;text-underline-offset:3px}
+button{cursor:pointer;border:none;background:transparent;padding:0}
+button:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid #5486ff;outline-offset:4px}
+main,nav,footer{max-width:1120px;margin:auto;width:91%}
+nav,footer,.row,.brand,.tabs,.tab,.line,.action{display:flex;align-items:center}
+nav,footer,.row{justify-content:space-between;gap:14px}
+nav{height:82px;border-bottom:1px solid var(--rule)}
+.brand{gap:10px;font-size:21px;letter-spacing:-.8px;font-weight:740}
+.action{gap:13px;background:var(--ink);padding:10px 18px;color:#fff;border-radius:9px;font-weight:590;font-size:14px}
+.action:hover{background:var(--blue)}
+h1,h2,h3,p,pre{margin:0}
+h1{font-size:clamp(36px,5vw,60px);letter-spacing:-.054em;line-height:1.1;font-weight:690}
+header{padding:clamp(32px,5vh,68px) 0 30px}
+header p{font-size:18px;line-height:1.5;color:var(--muted);margin-top:12px}
+.tabs{gap:9px;flex-wrap:wrap;margin-bottom:18px}
+.tab{background:white;border:1px solid var(--rule);border-radius:24px;font-size:14px;font-weight:540;padding:8px 15px;gap:8px}
+.tab:hover{border-color:#7797d3}
+.tab[aria-pressed=true]{background:#e3edff;color:#1541aa;border-color:#83aaf6}
+.workspace{display:grid;grid-template-columns:1.05fr 1fr;box-shadow:0 13px 38px -20px #1b334f36;border-radius:20px;background:#fff;overflow:hidden;border:1px solid var(--rule)}
+section{min-width:0;padding:clamp(22px,3vw,36px)}
+h2{font-size:18px;font-weight:660;letter-spacing:-.025em}
+.subtle{color:var(--muted);font-size:14px}
+.reset{font-size:14px;color:var(--blue);font-weight:550}
+.reset:hover{text-decoration:underline}
+textarea,pre,code,.metric,.label{font-family:var(--mono)}
+textarea,pre{display:block;width:100%;padding:16px;font-size:14px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4;border-radius:10px}
+textarea{margin-top:16px;resize:vertical;min-height:102px;border:1px solid #bccadb;box-shadow:inset 0 2px 5px #17263907;background:#fcfdff;caret-color:var(--blue)}
+.helper{margin:10px 0 26px;color:var(--muted);font-size:13px}
+.label{font-size:11px;line-height:1.5;letter-spacing:.075em;font-weight:650;text-transform:uppercase}
+.reference{border-top:1px solid var(--rule);padding-top:21px}
+.reference pre{background:#f1f5fa;margin-top:12px;color:#354762}
+.verdict{background:#102039;color:#fff;display:flex;flex-direction:column;--tone:#ffad8d;--trail:#4b5a71}
+.verdict[data-state=allow]{--tone:#83edc5;--trail:#83edc5}
+.verdict[data-state=error]{--tone:#e5eafb}
+.verdict .label{color:#afc2df}
+.verdict h2{font-size:clamp(35px,4vw,47px);color:var(--tone);letter-spacing:-.048em;line-height:1.12;margin:8px 0 12px}
+#why{color:#d9e3f3;max-width:43ch;font-size:16px;min-height:3em}
+.figure{margin:auto 0 22px;padding-top:20px}
+.flow{display:block;width:100%;max-height:104px;color:var(--tone);background-image:radial-gradient(#41506a 0.8px,transparent 0.8px);background-size:14px 14px}
+.pass,.verdict[data-state=allow] .stop{display:none}
+.verdict[data-state=allow] .pass{display:block}
+.measure{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #314461;padding-top:18px;gap:10px}
+.metric{display:block;font-size:23px;line-height:1.2;letter-spacing:-.04em;margin-top:6px}
+.measure div+div{text-align:right}
+#released{color:var(--tone)}
+footer{padding:24px 0 40px;font-size:13px;color:var(--muted);flex-wrap:wrap}
+footer .line{gap:7px}
+footer a,footer button{color:inherit}
+footer button{text-decoration:underline;text-underline-offset:3px}
+dialog{max-width:520px;width:92%;border:0;border-radius:18px;color:var(--ink);padding:30px;box-shadow:0 18px 50px #0f1f3533}
+dialog::backdrop{background:#0b192e82}
+dialog p{margin:18px 0}
+dialog pre{background:#f1f5fa}
+dialog a{display:block;overflow-wrap:anywhere;margin-top:12px;font-family:var(--mono);font-size:13px}
+dialog h2{font-size:23px}
+@media(max-width:760px){
+  nav{height:68px}.brand{font-size:18px}.action{padding:9px 12px;font-size:13px}
+  header{padding:32px 0 23px}header p{font-size:16px}.tab{font-size:13px;padding:7px 11px}
+  .workspace{grid-template-columns:1fr}.reference pre,textarea{font-size:13px}
+  .verdict{grid-row:2}.figure{padding-top:12px;margin-bottom:14px}.helper{margin-bottom:18px}
+  .measure .label{font-size:10px}.metric{font-size:20px}footer{align-items:flex-start;flex-direction:column}
+}
+</style>
+</head>
+<body>
+<nav>
+  <div class="brand">
+    <svg width="35" height="35" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+      <rect width="36" height="36" rx="10" fill="#2053cd"/>
+      <path d="M7 12h11l-3 6h7l-3 6h10M8 18h3m14 0h3M7 24h7m9-12h6" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    Stream DLP
+  </div>
+  <button class="action" data-dialog="guide">Try the CLI <span aria-hidden="true">↗</span></button>
+</nav>
+<main>
+  <header>
+    <h1>What reaches the model?</h1>
+    <p>Edit a tool result and see which bytes a coding agent would add to its next prompt.</p>
+  </header>
+  <div class="tabs" role="group" aria-label="Synthetic tool results">
+    <button class="tab" data-sample="0" aria-pressed="true">Renamed code</button>
+    <button class="tab" data-sample="1" aria-pressed="false">Reformatted code</button>
+    <button class="tab" data-sample="2" aria-pressed="false">Test card</button>
+    <button class="tab" data-sample="3" aria-pressed="false">Near miss</button>
+    <button class="tab" data-sample="5" aria-pressed="false">Clean output</button>
+  </div>
+  <div class="workspace">
+    <section>
+      <div class="row"><h2><label for="input">Tool result</label></h2><button id="reset" class="reset">Reset sample</button></div>
+      <textarea id="input" spellcheck="false" autocomplete="off" autocapitalize="off" rows="3" aria-describedby="hint" disabled></textarea>
+      <p class="helper" id="hint">Use synthetic data. Changes run locally as you type.</p>
+      <div class="reference">
+        <div class="row"><h2 id="rule">Protected reference</h2><span class="subtle" id="kind"></span></div>
+        <pre id="reference"></pre>
+      </div>
+    </section>
+    <section class="verdict" id="panel" role="status" aria-live="polite">
+      <div class="label">Local policy decision</div>
+      <h2 id="status">Loading…</h2>
+      <p id="why">Starting the Rust scanner in this browser.</p>
+      <div class="figure" aria-hidden="true">
+        <svg class="flow" viewBox="0 0 420 92" fill="none">
+          <path d="M12 46H408" stroke="#364b68" stroke-width="2"/>
+          <g stroke="#99baf7" stroke-width="2">
+            <path d="M12 15h45c55 0 62 31 113 31h10"/>
+            <path d="M12 31h45c50 0 62 15 113 15h10"/>
+            <path d="M12 46h168M12 61h45c50 0 62-15 113-15h10"/>
+            <path d="M12 77h45c55 0 62-31 113-31h10"/>
+          </g>
+          <path d="M237 46H405" stroke="var(--trail)" stroke-dasharray="7 6" stroke-width="2.5"/>
+          <path d="M395 39l10 7-10 7" stroke="var(--trail)" stroke-width="2.5" stroke-linecap="round"/>
+          <rect x="180" y="16" width="60" height="60" rx="17" fill="#102039" stroke="currentColor" stroke-width="2"/>
+          <path class="stop" d="M202 36v20m16-20v20" stroke="currentColor" stroke-width="6" stroke-linecap="round"/>
+          <path class="pass" d="M197 47l9 9 17-21" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div class="measure">
+        <div><span class="label">Tool output</span><strong class="metric" id="size">—</strong></div>
+        <div><span class="label">Simulated context</span><strong class="metric" id="released">—</strong></div>
+      </div>
+    </section>
+  </div>
+</main>
+<footer>
+  <span class="line"><svg width="15" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5 7V5a3 3 0 016 0v2"/></svg> Offline · Rust / WebAssembly · No model calls</span>
+  <span>Built by <a href="https://github.com/anencore94" rel="noreferrer" target="_blank">Jaeyeon Kim</a> · <button data-dialog="licenses">Licenses</button></span>
+</footer>
+<dialog id="guide" aria-labelledby="guide-title">
+  <div class="row"><h2 id="guide-title">Test an agent policy</h2><form method="dialog"><button class="reset">Close</button></form></div>
+  <p>Install the Stream DLP 0.2.0 candidate from the supplied pilot kit. Then run the offline example in your terminal.</p>
+  <pre>stream-dlp evaluate --demo</pre>
+  <p>For a team trial, use the sample files in the kit. Replace the cases locally with labeled calls, results or Chat requests.</p>
+  <pre>stream-dlp evaluate --policy policy.json cases.jsonl --json</pre>
+  <p class="subtle">The report includes counts, rates and mismatch line numbers. This browser demo checks a single text field against the bundled reference, the pii-kr preset and the project label PROJECT-ORION.</p>
+</dialog>
+<dialog id="licenses" aria-labelledby="license-title">
+  <div class="row"><h2 id="license-title">Download notices</h2><form method="dialog"><button class="reset">Close</button></form></div>
+  <!--NOTICES-->
+</dialog>
+<script type="module">
+/*SCANNER*/
+const data = /*SAMPLES*/;
+const element = id => document.getElementById(id);
+const input = element("input");
+const buttons = document.querySelectorAll("[data-sample]");
+const encoder = new TextEncoder();
+let selected = 0;
+let scanner;
+
+function verdict(state, title, detail, sent) {
+  element("panel").dataset.state = state;
+  element("status").textContent = title;
+  element("why").textContent = detail;
+  element("released").textContent = sent + " B";
+}
+
+function inspect() {
+  const bytes = encoder.encode(input.value);
+  element("size").textContent = bytes.length + " B";
+  if (bytes.length > 16 * 1024) {
+    verdict("error", "Too large", "The demo accepts up to 16 KiB. Shorten the text to scan it.", 0);
+    return;
+  }
+  if (!bytes.length || !scanner) {
+    verdict("error", "Waiting", "Enter a synthetic tool result to check the policy.", 0);
+    return;
+  }
+  try {
+    scanner.begin();
+    scanner.push(bytes);
+    const hit = scanner.finish();
+    if (!hit) {
+      verdict("allow", "Allowed", "No configured rule matched. The entire result would enter the next prompt.", bytes.length);
+      return;
+    }
+    const reason = hit.family === 2 ? "The token sequence matches protected code after renaming identifiers."
+      : hit.family === 1 ? "This excerpt matches the protected source after whitespace is removed."
+      : hit.rule === 0 ? "This text includes the restricted project label."
+      : "This text matches a personal data rule in the pii-kr preset.";
+    verdict("block", "Blocked", reason + " Matched bytes [" + hit.start + ", " + hit.end + ").", 0);
+  } catch {
+    unavailable();
+  }
+}
+
+function unavailable() {
+  scanner = null;
+  input.disabled = true;
+  verdict("error", "Unavailable", "Use a browser with WebAssembly SIMD support to run this example.", 0);
+}
+
+function select(index) {
+  selected = index;
+  for (const button of buttons) button.setAttribute("aria-pressed", String(Number(button.dataset.sample) === index));
+  const card = index === 2 || index === 3;
+  element("kind").textContent = card ? "pii-kr" : "pricing.txt";
+  element("rule").textContent = card ? "Payment card rule" : "Protected reference";
+  element("reference").textContent = card
+    ? "Match 13–19 digits with a valid Luhn checksum.\nSpaces and hyphens are accepted."
+    : data.policy.dlp_code_sources[0].trimEnd();
+  input.value = data.samples[index];
+  inspect();
+}
+
+for (const button of document.querySelectorAll("[data-dialog]")) {
+  button.addEventListener("click", () => element(button.dataset.dialog).showModal());
+}
+try {
+  scanner = await createScanner(Uint8Array.from(atob(data.wasm), c => c.charCodeAt(0)), data.policy);
+  input.disabled = false;
+  for (const button of buttons) button.addEventListener("click", () => select(Number(button.dataset.sample)));
+  element("reset").addEventListener("click", () => select(selected));
+  input.addEventListener("input", inspect);
+  select(0);
+} catch {
+  unavailable();
+}
+</script>
+</body>
+</html>

@@ -1,30 +1,104 @@
 # Stream DLP
 
-Stream DLP is a local data loss prevention engine for AI agents. Its first users are teams running coding agents that read repositories, call tools and send selected context to external models. The Rust core and its Python, Go and JavaScript bindings let a runtime check bytes at the tool boundary. A gateway can enforce the same rules on the assembled request before the provider sees it.
+**Remove matching bytes from a live stream, even when a match crosses reads.** Feed the Rust engine one chunk at a time from Python, Rust or a command-line pipe. It forwards settled bytes and keeps a bounded suffix for the next read.
 
-For example, an agent reads a file to debug a build. A public example can go into the next model request. If the tool returns a protected implementation with different indentation, the runtime can stop the upload and report the matching source number and byte range without logging the excerpt.
+[Byte lab](docs/stream-lab.md) · [Five runnable examples](examples/streaming/recipes.py) · [Rust API](docs/stream-redaction.md) · [415 benchmarks](benchmarks/results/redact-32/README.md) · [Jaeyeon Kim](https://github.com/anencore94) · MIT
 
-For agents running on Kubernetes, see [kagent and Agent Substrate](integration/agent-egress.md). Use the platform to restrict destinations. Apply the Rust rules to HTTP headers at the egress gateway, tool arguments and results at the MCP service, and the final Chat Completions transcript at the model service.
+**0.2.0 release candidate** · Use this checkout or its matching wheel. The older registry packages do not include the streaming examples below. [Run a three-route LiteLLM pilot](docs/rollout.md#repeat-a-local-rollout).
+
+## Quickstart
+
+From the 0.2.0 candidate checkout with Python 3.10+ and Rust installed, run the following commands. The new APIs require this checkout or its candidate wheel.
+
+```sh
+python -m pip install ./bindings/python
+printf 'ticket DEMO-123456 closed' | stream-dlp redact --pattern 'DEMO-[0-9]{6}'
+# ticket  closed
+```
+
+For a visible marker add `--replacement '[ID]'` or pass `replacement=b"[ID]"` in Python. Patterns ignore ASCII case by default. Use `(?-i:DEMO-[0-9]{6})` for exact case.
+
+In Python, feed the same ID in two pieces. Append every return value in order, including the final bytes from `finish()`.
+
+```python
+from stream_dlp import Redactor
+r = Redactor(patterns=[r"DEMO-[0-9]{6}"])
+output = r.push(b"ticket DEMO-12") + r.push(b"3456 closed") + r.finish()
+assert output == b"ticket  closed"
+```
+
+Try `python -I examples/streaming/recipes.py` for log pipes, model text deltas, JSON tool results, trace attributes and pre-dispatch checks. Parse structured protocols first. Use a fresh redactor per decoded field.
+
+| Goal | Where to start |
+| --- | --- |
+| Remove matches while forwarding earlier bytes | [Streaming deletion](docs/stream-redaction.md) |
+| Replace sensitive values in supported requests | [Gateway masking](integration/gateways.md) |
+| Send zero bytes on denial | [Hold the whole request until the verdict](integration/gateways.md) |
+| Stop a tool or inspect protected code | [Local agent pilot](docs/pilot.md) |
+
+[![Replay an ID split between two chunks in the offline byte lab](docs/stream-lab.png)](docs/stream-lab.md)
+
+## Performance
+
+In a [415-case comparison](benchmarks/results/redact-32/README.md) on one Apple M2 thread, 20 frequent-match workloads reached 5.10–6.21 GiB/s at 32 bytes per read. These are pooled medians for the native Rust engine on synthetic fields with a reused output vector. Individual runs varied. Python, WebAssembly and network overhead are outside this measurement.
+
+## Check a coding agent
+
+Inspect tool calls before dispatch or tool results before they enter model context. The [offline agent demo](docs/pilot.md#try-the-offline-demo) includes a renamed pricing function checked against a local code reference. To run the labeled cases, use `stream-dlp evaluate --demo`.
+
+Expect **4 correct blocks, 4 correct allows, 0 misses and 0 false alarms** across eight synthetic cases. Try the [team pilot](docs/pilot.md) to score your own labeled cases locally and export counts and mismatched line numbers.
+
+**1. Scan a repository before an agent reads it.** Built-in [presets](docs/presets.md) cover common API keys, private keys, JWTs and Korean personal data. Findings show the rule and position, never the value. The exit status is 1 when anything matches.
+
+```sh
+stream-dlp scan --preset secrets --preset pii-kr .
+# app/settings.py:2:8: secrets/aws-access-key-id (bytes 20-40)
+```
+
+**2. Stop a Claude Code or Codex tool call.** Write a policy, then print a `PreToolUse` hook to merge into your settings ([guide](integration/tool-hooks.md)).
+
+```sh
+mkdir -p .stream-dlp
+echo '{"dlp_presets": ["secrets", "pii-kr"]}' > .stream-dlp/example.json
+stream-dlp-tool-hook --print-config .stream-dlp/example.json
+```
+
+**3. Install the optional proxy adapter** with `python -m pip install './bindings/python[litellm]'`. It checks Chat Completions, Anthropic Messages and Responses requests and replies, including streams ([guide](integration/gateways.md#litellm-on-every-route)).
+
+```yaml
+guardrails:
+  - guardrail_name: stream-dlp
+    litellm_params:
+      guardrail: stream_dlp_adapter.litellm.StreamDlpGuardrail
+      mode: [pre_call, post_call]
+      default_on: true
+      dlp_presets: [secrets, pii-kr]
+```
 
 ## Choose an integration
 
 | Where you can enforce policy | Start here |
 | --- | --- |
+| A repository, CI job or pre-commit hook | `stream-dlp scan` and the [built-in presets](docs/presets.md) |
 | Pi, Claude Code and Codex CLI | [Block a tool before execution](integration/tool-hooks.md) |
 | Multi-turn agent | [Inspect ordered text fragments and signal combinations](integration/turns.md) · [Measured costs](benchmarks/agent-runtime.md) |
 | Local Pi CLI | [Check file uploads and hold Chat replies until inspected](integration/local-agents.md) |
 | Korean financial assistant | [Run the synthetic request, translation, trace and audit scenarios](integration/financial-assistant.md) |
 | Private Rust checks and transforms | [Build a separate Rust hook](docs/native-hooks.md) · [Python vs Rust callback measurements](benchmarks/native-hooks.md) |
 | Python or Rust agent runtime | [Local tool checks](#try-a-coding-agent-locally) and [incremental Rust scans](#protect-an-excerpt-in-rust) |
-| LiteLLM proxy | [Install the pre-call hook](integration/gateways.md#litellm-in-process) or run the front proxy |
+| LiteLLM proxy | [Guard every route](integration/gateways.md#litellm-on-every-route), the [strict Chat agent hook](integration/gateways.md#litellm-in-process) or the front proxy |
 | Go agent, Bifrost Go SDK, kagent model or JavaScript runtime | [WebAssembly](docs/go-wasm.md) or [native Rust via cgo](docs/go-native.md) for Go |
 | Bifrost HTTP gateway | [Run the front proxy](integration/gateways.md#start-the-front-proxy) with a scoped virtual key |
 | MCP tool service, kagent or Agent Substrate | [Service wrappers, network policy examples and Envoy processor](integration/agent-egress.md) |
-| Teams evaluating adoption | [Coverage, alternatives and gaps](docs/scope.md) · [Benchmark scorecard](benchmarks/SCORECARD.md) · [Automatic review](docs/review.md) |
+| Teams evaluating adoption | [Pilot evidence and rollback](docs/rollout.md) · [Coverage, alternatives and gaps](docs/scope.md) · [Threat model](docs/threat-model.md) · [Benchmark scorecard](benchmarks/SCORECARD.md) · [Security policy](SECURITY.md) |
 
-**Development preview.** This checkout builds Python `0.2.0.dev7` with pre-tool hooks, bounded cross-turn checks, Rust comparison normalization, optional Chat output inspection and separately installed Rust hooks. The published Python `0.1.3` and Rust `0.1.1` releases cover earlier scanner APIs. Build the current checkout or use a tested private wheel. The CI builds do not publish to a registry.
+For agents running on Kubernetes, see [kagent and Agent Substrate](integration/agent-egress.md). Use the platform to restrict destinations and apply the rules at the egress gateway, the MCP service and the model service.
 
-For an existing gateway, set distinct `STREAM_DLP_CLIENT_TOKEN` and `STREAM_DLP_UPSTREAM_TOKEN` secrets. Run one command below after installing the extra. Clients use the exact configured model, the client token and base URL `http://127.0.0.1:8787/v1`. The example policy contains synthetic patterns.
+**Release status.** This checkout is version `0.2.0`; see the [changelog](CHANGELOG.md). Until 0.2.0 appears on PyPI and crates.io, build from source. The published Python `0.1.3` and Rust `0.1.1` releases cover the earlier scanner APIs.
+
+### Run the standalone gateway
+
+For an existing gateway, set distinct `STREAM_DLP_CLIENT_TOKEN` and `STREAM_DLP_UPSTREAM_TOKEN` secrets. Clients use the exact configured model, the client token and base URL `http://127.0.0.1:8787/v1`. The example policy contains synthetic patterns.
 
 ```sh
 python -m pip install './bindings/python[gateway]'
@@ -33,9 +107,7 @@ stream-dlp-gateway --gateway bifrost --base-url http://127.0.0.1:8080 --model op
 stream-dlp-gateway --gateway litellm --base-url http://127.0.0.1:4000 --model demo --policy integration/gateway-policy.json
 ```
 
-The default is Chat Completions. Choose `--protocol responses` or `--protocol anthropic` for a dedicated [text and function route](docs/protocols.md). Use the [private Python hooks](docs/private-hooks.md) to rewrite a body or veto a request after inspection. Restrict bypass routes and follow the [credential, verification and rollout guide](integration/gateways.md). A separate hop checks the request before it enters the gateway. Place an additional check after downstream rewrites where needed.
-
-[Admission measurements](benchmarks/admission.md) separate work before the first upstream call from the extra HTTP round trip. [Agent session results](benchmarks/agent-sessions.md) show which protected examples slipped through and which safe inputs were blocked.
+The default is Chat Completions. Choose `--protocol responses` or `--protocol anthropic` for a dedicated [text and function route](docs/protocols.md). Use the [private Python hooks](docs/private-hooks.md) to rewrite a body or veto a request after inspection. Restrict bypass routes and follow the [credential, verification and rollout guide](integration/gateways.md). [Admission measurements](benchmarks/admission.md) separate work before the first upstream call from the extra HTTP round trip. [Agent session results](benchmarks/agent-sessions.md) show which protected examples slipped through and which safe inputs were blocked.
 
 ## Project goals
 
@@ -51,11 +123,11 @@ The goal is a small, embeddable inspection engine that a coding agent, an MCP se
 
 Operators own identity management, routing, policy authoring and the decision to release or retain a request. The standalone proxy authenticates one client credential and uses a fixed credential per approved origin. An optional Chat quality rule can select one preconfigured alternate. Migrating an organization's proprietary callbacks, operating a hosted inspection service and certifying regulatory compliance are outside this project. A clear scan means that the configured rules found no match in the inspected field.
 
-The host controls tool permissions, sandboxing, destination policy and network access. Stream DLP only sees data passed to it. General prompt-injection detection, semantic code equivalence, arbitrary response transforms, built-in redaction, images and audio are outside the current scope.
+The host controls tool permissions, sandboxing, destination policy and network access. Stream DLP only sees data passed to it. General prompt-injection detection, semantic code equivalence, arbitrary response transforms, images and audio are outside the current scope.
 
 ## Try a coding agent locally
 
-The agent APIs are in the development checkout (Python `0.2.0.dev7`, Rust `0.2.0-dev.5`). Build the extension from this repository with Rust and Python 3.10+ in a virtual environment.
+The agent APIs ship in Python and Rust `0.2.0`. Build the extension from this repository with Rust and Python 3.10+ in a virtual environment.
 
 ```sh
 python -m pip install ./bindings/python
@@ -100,16 +172,9 @@ fn main() -> Result<(), stream_dlp::PolicyError> {
 
 The index compares contiguous windows after removing ASCII whitespace, including whitespace inside comments and string literals. It verifies candidate fingerprints against the normalized source held in memory. A match reports the source index and original byte range. Common imports can match multiple projects. Renames, other edits and excerpts shorter than the chosen width can evade detection. Select distinctive references and evaluate the width against your own allowed and restricted samples.
 
-## Install the released Rust scanner
+## Use Rust from this checkout
 
-The Rust crate uses the MIT license. For registry installations of version 0.1.1, use `stream-dlp = "0.1.1"` in `[dependencies]`.
-
-With read access to the private repository, add this dependency to your application's `Cargo.toml`. Cargo can use your existing Git credential helper with `CARGO_NET_GIT_FETCH_WITH_CLI=true`.
-
-```toml
-[dependencies]
-stream-dlp = { git = "https://github.com/anencore94/stream-dlp.git", tag = "v0.1.1" }
-```
+With Rust 1.85+ run `cargo run --locked --release --example redact_streams` to share one policy across 1,000 streams on eight threads. For a sibling project add `stream-dlp = { path = "../stream-dlp" }` under `[dependencies]`, adjusting the checkout path.
 
 ```rust
 use stream_dlp::{Hit, Policy};
@@ -144,19 +209,7 @@ The development `CodeIndex` accepts 32–1,024 non-whitespace bytes per window (
 
 ## Use with LiteLLM
 
-The Python wheel includes the Rust scanner and a LiteLLM pre-call adapter. Install the wheel in the proxy's Python environment. For each plain Chat Completions message, the adapter scans the decoded content as UTF-8 before the provider call. Place it after any hook that rewrites text. The public adapter rejects tool calls and multipart content. For function tools, build from source and enable [agent mode](integration/README.md#coding-agent-transcripts). Other API routes, output streams and cross-turn state remain outside this integration's coverage.
-
-Install the LiteLLM extra into the proxy environment.
-
-```sh
-python -m pip install 'stream-dlp[litellm]==0.1.3'
-```
-
-[LiteLLM CI and weekly benchmarks](benchmarks/litellm/README.md) exercise the published and development hooks, supervised Python fallback and a front proxy before standalone Rust. Each run checks actual provider receipts and compares guarded and unguarded latency, throughput, CPU and memory.
-
-Configure `stream_dlp_adapter.litellm.StreamDlp` with `mode: pre_call` and `default_on: true`. The [Python package guide](bindings/python/README.md) includes a complete proxy configuration and a request to verify blocking.
-
-The [streaming ingress](integration/README.md#inspect-chat-completions-during-upload) decodes JSON message text inside the Rust binding as ASGI receives each chunk. It holds the request until the final verdict. The public PyPI version is 0.1.3. The 0.1.4rc1 candidate adds the ingress, optional limits for upload size and concurrency, and a shared policy file for the ingress and pre-call hook. See the [package guide](bindings/python/README.md) to start a gateway or [install and verify the candidate without a checkout](integration/README.md#verify-a-candidate-without-a-checkout).
+Install `python -m pip install './bindings/python[litellm]'` from this checkout. Follow the [gateway guide](integration/gateways.md#litellm-on-every-route) for unified rules with LiteLLM 1.113.0. The [strict upload ingress](integration/README.md#inspect-chat-completions-during-upload) handles Chat Completions only. Blocked requests send zero provider bytes. A blocked reply has already reached the gateway from the provider.
 
 ## Performance and verification
 
@@ -180,6 +233,7 @@ Rust 1.85 or newer is required for the core. Run `cargo test --locked --release 
 
 | Usage scenario | Expected outcome | Executable test |
 | --- | --- | --- |
+| A team replays labeled tool calls, results and Chat inputs before enabling a policy. | The CLI emits counts and mismatched line numbers, exits 1 for a mismatch and rejects invalid rows with exit 2. | [Pilot](docs/pilot.md) · [Installed CLI tests](integration/test_evaluate.py) |
 | A coding agent streams a large public file, then sends a protected excerpt split across two reads. | The scanner skips only regions that cannot match. Exact and renamed code retain the same verdict, rule and original byte range across reads. | [Differential tests](tests/fast_paths.rs) · [Load and allocation measurements](benchmarks/embedding.md) |
 | A Bifrost or kagent Go client sends a large file, an escaped tool result or metadata that triggers a rule. | The SDK view visits the same ordered fields as serialized JSON. Unsupported shapes use the original serializer. A failed check never dispatches. | [Bifrost](bindings/go/bifrost/fields_test.go) · [kagent](bindings/go/kagent/fields_test.go) · [Workload and costs](benchmarks/go-sdk.md) |
 | A Go agent inspects a 1 MiB tool result and JSON-encoded arguments before model dispatch. | Plain strings and number lexemes borrow the input on the fast path. Escaped names, duplicate keys, nested IDs and late hits have the same verdict on the compatibility reader. | [JSON scenarios and fuzz seeds](bindings/go/json_test.go) · [Storage check](bindings/go/internal/inspect/json_borrow_test.go) · [Paired costs](benchmarks/go-json.md) |
@@ -249,10 +303,12 @@ To run it locally, put Rust and Python 3.12 on your PATH. Set `STREAM_DLP_TEST_P
 1. **P0 · baseline, implemented.** [Synthetic comparison and CI](benchmarks/peers/README.md) cover field classification, session splits and resource costs. Keep these fixtures public-safe. Operators should replay representative private traces locally before adopting a policy.
 2. **P1 · precision and cost, implemented in development.** [Opt-in checksum checks, renamed code and recent signal groups](docs/precision.md) run through installed bindings and live gateway scenarios. The [paired measurements](benchmarks/peers/precision.md) cover near misses, session memory and extra code inspection cost. Test representative private traces before enforcing these controls.
 3. **P2 · Go and WebAssembly, development preview.** [Embed a field scanner](docs/go-wasm.md) in Go or JavaScript. Go applications with a C toolchain can [link Rust directly](docs/go-native.md). Bifrost and kagent Go clients can inspect text and tools before dispatch. CI checks byte ranges, limits and failure handling. Session tracking and normalization remain outside this ABI.
+4. **P3 · first-run experience and every LiteLLM route, in 0.2.0.** [Built-in presets](docs/presets.md), the `stream-dlp scan` command and [`StreamDlpGuardrail`](integration/gateways.md#litellm-on-every-route) for Chat, Messages and Responses with streams held until the verdict. Live proxy tests, [randomized properties](tests/properties.rs) and fuzz targets run in CI.
+5. **Next.** Publish 0.2.0 to PyPI and crates.io from verified CI wheels. Reload policies without a restart. Export decision counts and latency as OpenTelemetry metrics from the standalone gateway. Add a `pii-global` preset (email, IBAN, international phone numbers) with labeled near misses. Propose `StreamDlpGuardrail` for LiteLLM's guardrail documentation.
 
 ### Phase status
 
-Phases 1 and 2 are released. Phase 3 is in Python release candidate 0.1.4rc1. Phase 4 is a development preview for coding agents. Its first release gate is a reproducible agent run with clean, blocked and unsupported tool inputs on both supported platforms. Phase 5 has a local protocol preview. Cluster rollout remains unverified. Later phases are proposals.
+Phases 1 and 2 are released. This checkout includes Phase 3. Phase 4 is a development preview for coding agents. Its first release gate is a reproducible agent run with clean, blocked and unsupported tool inputs on both supported platforms. Phase 5 has a local protocol preview. Cluster rollout remains unverified. Later phases are proposals.
 
 | Phase and status | Use case | Completion evidence |
 | --- | --- | --- |

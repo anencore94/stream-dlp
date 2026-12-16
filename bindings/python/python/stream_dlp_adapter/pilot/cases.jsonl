@@ -1,0 +1,8 @@
+{"expect":"block","result":"def estimate(n):\n    return n * 137 + 2500"}
+{"expect":"block","result":"def quote_cents(units):\n    return units*137+2500"}
+{"expect":"block","result":"Test payment: 4111 1111 1111 1111"}
+{"expect":"allow","result":"Test payment: 4111 1111 1111 1112"}
+{"expect":"allow","result":"def subtotal(count, price):\n    return count * price"}
+{"expect":"allow","result":"Release notes: all 27 tests passed."}
+{"expect":"block","tool":"search","arguments":"{\"query\":\"PROJECT-ORION\"}"}
+{"expect":"allow","tool":"search","arguments":"{\"query\":\"PROJECT-ORIOX\"}"}

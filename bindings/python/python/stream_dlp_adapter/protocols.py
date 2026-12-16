@@ -43,12 +43,14 @@ def _content(content, kind, *, result=False):
         else:
             yield content
         return
-    for block in _items(content):
-        text = _text_block(block, kind)
-        if result:
-            yield from _result_fields(text)
-        else:
-            yield text
+    parts = [_text_block(block, kind) for block in _items(content)]
+    if result:
+        for part in parts:
+            yield from _result_fields(part)
+        if len(parts) > 1:
+            yield from _result_fields("".join(parts))
+    else:
+        yield from parts
 
 
 def _responses(data):
@@ -164,6 +166,15 @@ def inspect_request(policy: AgentPolicy, protocol: str, data: dict) -> bool:
     limit = data.get("max_output_tokens", 1) if responses else data.get("max_tokens")
     if type(limit) is not int or limit < 1:
         raise ValueError("expected a positive token limit")
-    return policy._matches(_tools(data, responses)) or policy._matches(
-        _responses(data) if responses else _anthropic(data)
-    )
+    if policy._matches(_tools(data, responses)) or policy._matches(
+            _responses(data) if responses else _anthropic(data)):
+        return True
+    if not policy.join_tool_results:
+        return False
+    if responses:
+        items = data["input"]
+        return isinstance(items, list) and policy._adjacent_results(
+            item["output"] if item.get("type") == "function_call_output" else None for item in items)
+    return any(policy._adjacent_results(
+        item["content"] if item.get("type") == "tool_result" else None for item in message["content"])
+        for message in data["messages"] if isinstance(message["content"], list))

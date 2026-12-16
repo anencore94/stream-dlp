@@ -9,6 +9,7 @@ publish = false
 
 [features]
 native = []
+lab = []
 
 [lib]
 crate-type = ["cdylib"]

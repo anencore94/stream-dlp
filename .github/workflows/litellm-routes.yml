@@ -10,6 +10,7 @@ on:
       - 'integration/verify.py'
       - 'integration/test_agent*.py'
       - 'integration/test_chat_ingress.py'
+      - 'integration/test_litellm_unified.py'
       - 'src/**'
       - 'bindings/python/**'
       - 'Cargo.*'
@@ -77,6 +78,11 @@ jobs:
         run: |
           python -E -s benchmarks/litellm/hooks.py --package "$PACKAGE" --profile "$PROFILE" \
             --output dist/litellm-routes/hook.json
+      - name: Verify the unified guardrail and measure extracted tool arguments
+        if: matrix.package == 'checkout' && matrix.route == 'python'
+        run: |
+          python -E -s integration/test_litellm_unified.py -v
+          python -I benchmarks/litellm/unified.py --profile "$PROFILE" --output dist/litellm-routes/unified.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: litellm-${{ matrix.package }}-${{ matrix.route }}-${{ env.PROFILE }}

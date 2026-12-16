@@ -11,7 +11,7 @@ from threading import BoundedSemaphore
 from time import monotonic
 from urllib.parse import urlsplit
 
-from .agent import _load_json
+from .agent import _audit_context, _load_json
 from .ingress import _declared_over_limit, _reject
 from .model import _ModelPolicy, _Rejected, _request_headers
 from .output import inspect_completion
@@ -134,7 +134,7 @@ def _valid_token(value):
 
 def create_gateway(policy, *, gateway, base_url, model, token, client_token,
                    max_body_bytes=4 * 1024 * 1024, max_in_flight=8, upload_timeout=30.0,
-                   protocol="chat", rewrite=None, allow_if=None, native_hook=None, hook_timeout=5.0,
+                   max_streams=None, stream_timeout=120.0, protocol="chat", rewrite=None, allow_if=None, native_hook=None, hook_timeout=5.0,
                    inspect_output=False, max_response_bytes=4 * 1024 * 1024, response_timeout=120.0,
                    quality_patterns=(), fallback_base_url=None, fallback_token=None, cooldown_seconds=30.0):
     """Build an ASGI service for one protocol and model with fixed upstream credentials.
@@ -209,6 +209,9 @@ def create_gateway(policy, *, gateway, base_url, model, token, client_token,
         )
 
     async def attempt(request, send, streaming):
+        audit = _audit_context.get()
+        if audit is not None:
+            await audit["record"]("dispatch", "forward")
         try:
             response = await transport.handle_async_request(request)
         except httpx.TimeoutException:
@@ -222,7 +225,7 @@ def create_gateway(policy, *, gateway, base_url, model, token, client_token,
                 raise _Rejected("Gateway rejected the request", status)
             if (media not in ("application/json", "text/event-stream")
                     or response.headers.get("content-encoding", "identity").lower() != "identity"
-                    or (inspect_output and streaming != (media == "text/event-stream"))):
+                    or streaming != (media == "text/event-stream")):
                 raise _Rejected("Unsupported gateway response", 502)
             if inspect_output:
                 return await inspect_completion(response, policy=policy, model=model, streaming=streaming,
@@ -238,8 +241,40 @@ def create_gateway(policy, *, gateway, base_url, model, token, client_token,
         await send({"type": "http.response.start", "status": 200,
                     "headers": [(b"content-type", media.encode()), (b"cache-control", b"no-store")]})
 
+    if max_streams is None:
+        max_streams = max(1, max_in_flight - 1)
+    if type(max_streams) is not int or not 1 <= max_streams <= max_in_flight:
+        raise ValueError("max_streams must be between 1 and max_in_flight")
+    if type(stream_timeout) not in (int, float) or not math.isfinite(stream_timeout) or stream_timeout <= 0:
+        raise ValueError("stream_timeout must be positive and finite")
+    streams = BoundedSemaphore(max_streams)
+
     async def forward(body, send):
         body, streaming = await _verified(body, guard, max_body_bytes, rewrite, allow_if, native_hook, hook_timeout)
+        if not streaming:
+            return await dispatch(body, send, streaming)
+        if not streams.acquire(blocking=False):
+            raise _Rejected("Stream capacity reached", 429)
+        try:
+            started = False
+
+            async def tracked(event):
+                nonlocal started
+                if event["type"] == "http.response.start":
+                    started = True
+                await send(event)
+
+            try:
+                return await asyncio.wait_for(dispatch(body, tracked, streaming), stream_timeout)
+            except asyncio.TimeoutError:
+                if started:
+                    # The HTTP status is committed. Abort instead of sending a second response.
+                    raise
+                raise _Rejected("Stream deadline exceeded", 504) from None
+        finally:
+            streams.release()
+
+    async def dispatch(body, send, streaming):
         attempted = False
         for target, credential in targets:
             if target in cooling and cooling[target] > monotonic():
@@ -323,10 +358,15 @@ def main():
     parser.add_argument("--base-url", required=True, help="Upstream origin without /v1")
     parser.add_argument("--model", required=True)
     parser.add_argument("--policy", required=True, help="Path to a local JSON rule file")
+    parser.add_argument("--reviewer-keys", help="Require Ed25519 approval using a trusted reviewer map")
+    parser.add_argument("--audit-file", help="Append and sync approval events to a local JSONL file")
+    parser.add_argument("--approval", help="Require reviewed policy bundle, route and UTC expiry")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", default=8787, type=int)
     parser.add_argument("--max-body-bytes", default=4 * 1024 * 1024, type=int)
     parser.add_argument("--upload-timeout", type=float, default=30.0, help="Upload deadline in seconds")
+    parser.add_argument("--max-streams", type=int, help="Max concurrent streams (default max-in-flight minus one, minimum one)")
+    parser.add_argument("--stream-timeout", type=float, default=120.0, help="Absolute stream deadline in seconds (default 120)")
     parser.add_argument("--max-in-flight", default=8, type=int)
     parser.add_argument("--inspect-output", action="store_true", help="Hold Chat text until inspected")
     parser.add_argument("--max-response-bytes", type=int, default=4 * 1024 * 1024)
@@ -341,13 +381,30 @@ def main():
         import uvicorn
 
         host, port = args.pop("host"), args.pop("port")
-        policy = load_agent_policy(args.pop("policy"))
+        from .approval import load_approved, audit_app
+        path = args.pop("policy")
+        approval = args.pop("approval")
+        keys = args.pop("reviewer_keys")
+        audit_file = args.pop("audit_file")
+        if approval is None and (keys is not None or audit_file is not None):
+            parser.error("--reviewer-keys and --audit-file require --approval")
+        if approval is not None:
+            if keys is None:
+                parser.error("--approval requires --reviewer-keys")
+            policy, spec = load_approved(path, approval, args["protocol"], keys)
+        else:
+            policy = load_agent_policy(path)
         app = create_gateway(policy, token=os.getenv("STREAM_DLP_UPSTREAM_TOKEN"),
                              client_token=os.getenv("STREAM_DLP_CLIENT_TOKEN"), **args)
     except ImportError:
         parser.error("install stream-dlp with the gateway extra")
     except ValueError as exc:
         parser.error(str(exc))
+    if approval is not None:
+        try:
+            app = audit_app(app, spec, args["protocol"], audit_file=audit_file, signed=keys is not None)
+        except (OSError, ValueError):
+            parser.error("failed to open approval audit file")
     uvicorn.run(app, host=host, port=port, access_log=False, proxy_headers=False)
 
 

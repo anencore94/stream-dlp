@@ -1,6 +1,6 @@
 # Precision controls for coding agents
 
-These controls are available in the development checkout (Rust 0.2.0-dev.5 and Python 0.2.0.dev7). They are opt-in. Existing policies keep their decisions. The identifier optimization selects compatible layouts automatically.
+These controls ship in Rust and Python 0.2.0. They are opt-in. Existing policies keep their decisions. The identifier optimization selects compatible layouts automatically.
 
 ## A file reader sends a log to a model
 

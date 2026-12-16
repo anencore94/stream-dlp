@@ -64,4 +64,34 @@ for (const { padding, text, hit } of reference.cases) {
       [hit.family, hit.rule, hit.start, hit.end]);
   }
 }
+// Built-in presets: a JavaScript host loads the same named rules as Rust and Python.
+const presets = await createScanner(wasm, {dlp_presets: ["secrets", "pii-kr"]});
+const key = Buffer.from("upload key " + ["AKIA", "Q7ZK3M2PLX4WN8RT"].join(""));
+for (let cut = 0; cut <= key.length; cut++) {
+  presets.begin();
+  presets.push(key.subarray(0, cut));
+  presets.push(key.subarray(cut));
+  assert.deepEqual(presets.finish(), {family: 0, rule: 0, start: 11, end: 31});
+}
+for (const [text, expected] of [["card 4111 1111 1111 1111", true], ["card 4111 1111 1111 1112", false],
+                                ["plain release notes", false]]) {
+  presets.begin();
+  presets.push(Buffer.from(text));
+  assert.equal(presets.finish() !== null, expected, text);
+}
+await assert.rejects(createScanner(wasm, {dlp_presets: ["unknown"]}));
 console.log(count, "native Rust / JavaScript decisions and byte ranges matched");
+
+// The optional byte lab keeps split identifiers out of every emitted prefix.
+if (abi.dlp_preview) {
+  const stage = text => {
+    const bytes = Buffer.from(text);
+    new Uint8Array(abi.memory.buffer, abi.dlp_buffer(), bytes.length).set(bytes);
+    return bytes.length;
+  };
+  assert.equal(abi.dlp_configure(stage('{"dlp_patterns":["DEMO-[0-9]{6}"]}')), 0);
+  const size = abi.dlp_preview(stage("a DEMO-123456!"), 4);
+  assert.equal(Buffer.from(abi.memory.buffer, abi.dlp_buffer(), size).toString(), "a !");
+  const trace = new DataView(abi.memory.buffer, abi.dlp_buffer() + 4096);
+  for (const i of [0, 4, 8]) assert(trace.getUint16(i, true) <= 2);
+}

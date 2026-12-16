@@ -2,6 +2,7 @@
 import asyncio
 import json
 import unittest
+import tempfile
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -25,17 +26,24 @@ def payload(proto, text):
 
 
 class ProtocolTests(unittest.IsolatedAsyncioTestCase):
-    async def call(self, proto, raw, *, gateway="litellm", headers=None, path=None, **options):
+    async def call(self, proto, raw, *, gateway="litellm", headers=None, path=None, audit=None, **options):
         seen, sent = [], []
 
         async def target(request):
             seen.append(request)
+            if not json.loads(request.content).get("stream"):
+                return httpx.Response(200, headers={"content-type": "application/json"},
+                                      stream=httpx.ByteStream(b"{}"))
             return httpx.Response(200, headers={"content-type": "text/event-stream"},
                                   stream=httpx.ByteStream(b"data: stream\n\n"))
 
         with patch("httpx.AsyncHTTPTransport", return_value=httpx.MockTransport(target)):
             app = create_gateway(POLICY, gateway=gateway, base_url="https://test.invalid", model="demo",
                                  token="upstream", client_token="local", protocol=proto, **options)
+        if audit:
+            from stream_dlp_adapter.approval import audit_app
+            app = audit_app(app, dict(revision="r7", bundle_sha256="0"*64, reviewer="risk",
+                                     owner="ops", expires="2099-01-01"), proto, audit_file=audit)
         if headers is None:
             headers = ([(b"x-api-key", b"local"), (b"anthropic-version", b"2023-06-01")]
                        if proto == "anthropic" else [(b"authorization", b"Bearer local")])
@@ -59,11 +67,33 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
         status = sent[0]["status"]
         if status == 200:
             self.assertEqual(len(seen), 1)
-            self.assertEqual(sent[1]["body"], b"data: stream\n\n")
+            expected = b"data: stream\n\n" if json.loads(seen[0].content).get("stream") else b"{}"
+            self.assertEqual(sent[1]["body"], expected)
         else:
             self.assertEqual(seen, [])
             self.assertNotIn("DEMO-", repr(sent))
         return status, seen
+
+    async def test_audit_concurrent_routes_do_not_share_decisions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "audit.jsonl"
+            results = await asyncio.gather(*(self.call(proto, payload(proto, value), audit=path)
+                                           for proto in PATHS for value in ("clean", "DEMO-123456")))
+            self.assertEqual([status for status, _ in results], [200, 400] * 3)
+            raw = path.read_text()
+            self.assertNotIn("DEMO", raw)
+            self.assertNotIn("Bearer", raw)
+            rows = [json.loads(line) for line in raw.splitlines()]
+            self.assertEqual(len({row["request_id"] for row in rows}), 6)
+            self.assertEqual(len(rows), 9)
+            for proto in PATHS:
+                events = [r for r in rows if r["protocol"] == proto]
+                self.assertEqual([r["request_id"] for r in events if r["event"] == "dispatch"],
+                                 [r["request_id"] for r in events if r["decision"] == "accepted"])
+            rows = [r for r in rows if r["event"] == "response_start"]
+            for proto in PATHS:
+                self.assertCountEqual([(r["decision"], r["rule_id"]) for r in rows if r["protocol"] == proto],
+                                      [("accepted", None), ("blocked", "rule/0")])
 
     async def test_one_fixed_route_and_fresh_credentials(self):
         for proto, path in PATHS.items():

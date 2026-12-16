@@ -31,8 +31,11 @@ mod checksum;
 mod code;
 pub mod hooks;
 mod identifiers;
+pub mod presets;
+mod redact;
 mod renames;
 pub use code::{CodeIndex, CodeScan};
+pub use redact::{PendingOutput, Redactor, Replacer, StreamRedactor};
 pub use renames::{RenameIndex, RenameScan};
 
 use regex::bytes::{Regex, RegexBuilder};
@@ -91,11 +94,21 @@ pub struct Policy {
     candidates: Option<Box<candidates::Filter>>,
     checked: Option<Box<checksum::Checked>>,
     overlap: usize,
+    probe: Option<redact::Probe>,
+    long_probe: Option<redact::Probe>,
+    #[cfg(all(
+        target_arch = "aarch64",
+        target_feature = "neon",
+        target_endian = "little"
+    ))]
+    block: Option<(usize, [u8; 16])>,
+    fixed: Option<Box<redact::Fixed>>,
+    columns: Option<Box<redact::Columns>>,
 }
 
 enum Matcher {
     Identifiers(identifiers::Identifiers),
-    Multiple(Box<MultiRegex>),
+    Multiple(Box<MultiRegex>, Vec<Regex>),
     Separate(Vec<Regex>),
 }
 
@@ -103,7 +116,7 @@ impl Matcher {
     fn find(&self, bytes: &[u8], cursor: usize) -> Option<Hit> {
         match self {
             Matcher::Identifiers(ids) => ids.find(bytes, cursor),
-            Matcher::Multiple(regex) => {
+            Matcher::Multiple(regex, _) => {
                 let m = regex.find(Input::new(bytes).range(cursor..))?;
                 Some(Hit {
                     rule: m.pattern().as_usize(),
@@ -187,6 +200,9 @@ impl Policy {
         }
         let mut rules = Vec::new();
         let mut overlap = 1;
+        let mut shortest = usize::MAX;
+        let mut probe = None;
+        let mut shapes = Vec::new();
         let mut sources = Vec::new();
         for pattern in patterns.iter().copied().map(|p| Ok(p.to_owned())).chain(
             proximity
@@ -227,10 +243,42 @@ impl Policy {
                 .size_limit(256 * 1024)
                 .build()
                 .map_err(|_| PolicyError("regex compilation exceeded limits or failed"))?;
+            if combine {
+                let next = redact::Probe::from_hir(&hir);
+                if rules.is_empty() {
+                    probe = next;
+                } else {
+                    probe = probe.and_then(|p| p.merge(next?));
+                }
+            }
+            shortest = shortest.min(props.minimum_len().unwrap());
             overlap = overlap.max(width);
+            if combine && mask == 0 && width <= redact::MAX_COLUMN_WIDTH {
+                shapes.push(hir);
+            }
             rules.push(rule);
             sources.push(pattern);
         }
+        let fixed = if mask == 0 {
+            redact::Fixed::compile(&sources, probe)
+        } else {
+            None
+        };
+        let columns = if fixed.is_none() && shortest == overlap && shapes.len() == rules.len() {
+            redact::Columns::compile(&shapes, overlap)
+        } else {
+            None
+        };
+        if let Some(plan) = &columns {
+            probe = Some(plan.probe);
+        }
+        let long_probe = columns.as_ref().and_then(|c| c.single).or(probe);
+        #[cfg(all(
+            target_arch = "aarch64",
+            target_feature = "neon",
+            target_endian = "little"
+        ))]
+        let block = probe.and_then(|p| p.block());
         let checked = (mask != 0).then(|| {
             Box::new(checksum::Checked {
                 rules: rules.clone(),
@@ -244,6 +292,16 @@ impl Policy {
                     candidates: None,
                     checked,
                     overlap,
+                    probe,
+                    long_probe,
+                    #[cfg(all(
+                        target_arch = "aarch64",
+                        target_feature = "neon",
+                        target_endian = "little"
+                    ))]
+                    block,
+                    fixed,
+                    columns,
                 });
             }
         }
@@ -262,7 +320,16 @@ impl Policy {
             None
         };
         let matcher = match combined {
-            Some(regex) => Matcher::Multiple(Box::new(regex)),
+            Some(regex) => {
+                // Every tied hit has the same end for fixed-width policies.
+                // The checked matcher already retains its own rule list.
+                let ties = if shortest == overlap || checked.is_some() || fixed.is_some() {
+                    Vec::new()
+                } else {
+                    rules
+                };
+                Matcher::Multiple(Box::new(regex), ties)
+            }
             None => Matcher::Separate(rules),
         };
         let candidates = if combine {
@@ -275,6 +342,16 @@ impl Policy {
             candidates,
             checked,
             overlap,
+            probe,
+            long_probe,
+            #[cfg(all(
+                target_arch = "aarch64",
+                target_feature = "neon",
+                target_endian = "little"
+            ))]
+            block,
+            fixed,
+            columns,
         })
     }
 

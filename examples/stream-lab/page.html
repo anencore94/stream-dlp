@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; connect-src 'none'">
+<title>Stream DLP · Byte lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5ef;color:#17372f;font:16px/1.5 system-ui,sans-serif}main{max-width:960px;padding:30px 22px;margin:auto}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #cad7cf;padding-bottom:18px;font-weight:720}small,label,footer{font-size:13px}small{font-weight:600;color:#396557}h1{font-size:clamp(30px,5vw,48px);line-height:1.08;letter-spacing:-.045em;margin:32px 0 10px}p{margin:0 0 22px}section{padding:22px;background:white;border:1px solid #d2ddd4;border-radius:16px;margin-top:14px}label{display:block;font-weight:650}input,textarea,select,button{font:inherit;color:inherit;accent-color:#0c7654}textarea,input[type=text],select,button{width:100%;background:#fafbf9;border:1px solid #bccdc3;border-radius:8px;padding:10px;margin-top:6px}textarea,input[type=text],pre,#packets,b{font:15px/1.6 ui-monospace,monospace}textarea{resize:vertical}button{cursor:pointer;width:auto;background:#beffad;color:#143528;padding:8px 16px;font-weight:700}button:hover{background:#e4ffcf}.controls,.metrics{display:grid;gap:16px;grid-template-columns:2fr 1fr 1fr;margin-top:10px}.metrics{grid-template-columns:repeat(3,1fr);border-top:1px solid #46655d;padding-top:15px}.metrics b{display:block;font-size:23px;color:white}.screen{background:#11382f;color:#b9d9c8;font-size:13px}#packets{max-height:125px;overflow:auto;margin:12px 0 20px}span{display:inline-block;border-radius:5px;border:1px solid #548e79;margin:2px;padding:3px 7px;white-space:pre-wrap;max-width:100%;overflow-wrap:anywhere}span:last-child{background:#e1ffc7;color:#153b32}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#c8ffac;min-height:30px;font-size:18px;margin:6px 0 16px}input[type=range]{width:100%;margin:16px 0}footer{margin:22px 0;overflow-wrap:anywhere}a{color:inherit}#err{color:#9e2419}#err:empty{display:none}
+@media(max-width:620px){main{padding:18px 12px}section{padding:15px}.controls{grid-template-columns:1fr 1fr}.controls label:first-child{grid-column:1/-1}.metrics{gap:8px}.metrics b{font-size:18px}}
+</style>
+<main>
+<header>▰ &nbsp; Stream DLP &nbsp; / &nbsp; Byte lab <small>● &nbsp; Offline · Rust + WebAssembly</small></header>
+<h1>Split the ID. Keep the sentence.</h1>
+<p>Move the read boundary through a match. See exactly when bytes can leave.</p>
+<section>
+<label>Input · use synthetic data only<textarea id="field" rows="2" spellcheck="false" autocomplete="off">job=72  customer=DEMO-123456  status=ready</textarea></label>
+<div class="controls">
+<label>Bounded byte regex<input type="text" id="rule" value="DEMO-[0-9]{6}" maxlength="256" spellcheck="false"></label>
+<label>Bytes per read<select id="size"><option>1</option><option>4</option><option selected>8</option><option>16</option><option>32</option><option>256</option></select></label>
+<label>Action<select id="mode"><option>Remove</option><option>Block</option></select></label>
+</div></section>
+<section class="screen">
+<div class="row"><strong id="stage">Loading engine…</strong><button id="play">Replay</button></div>
+<input type="range" id="step" min="0" value="0" aria-label="Number of reads">
+INPUT CHUNKS<div id="packets"></div>
+OUTPUT SO FAR<pre id="out"></pre>
+<div class="metrics"><div>Bytes read<b id="read"></b></div><div id="hold">Retained<b id="held"></b></div><div>Bytes sent<b id="sent"></b></div></div>
+</section>
+<section><p role="alert" id="err"></p><div id="note"></div></section>
+<footer>Local simulation · 4,096 UTF-8 bytes max · one decoded field · no network requests<br>
+Output is displayed as UTF-8. A partial or invalid character may appear as �. Counts use raw bytes.<br><!--LICENSES--></footer>
+</main>
+<script type="module">
+const $=id=>document.getElementById(id), encoder=new TextEncoder(),decode=v=>new TextDecoder().decode(v);
+const wasm=Uint8Array.from(atob('/*MODULE*/'),c=>c.charCodeAt(0));
+let api,ptr,input,output,trace,chunk,count,blocking,timer;
+function write(bytes){
+  new Uint8Array(api.memory.buffer,ptr,bytes.length).set(bytes);
+  return bytes.length;
+}
+function draw(){
+  const n=+$('step').value, done=n>count, k=Math.min(n,count), read=Math.min(input.length,k*chunk);
+  const written=done?output.length:blocking||!k?0:trace.getUint16((k-1)*4,true);
+  const held=done?0:blocking?read:k?trace.getUint16((k-1)*4+2,true):0;
+  $('packets').replaceChildren();
+  for(let i=Math.max(0,k-36);i<k;i++){
+    const cell=document.createElement('span');
+    cell.textContent=decode(input.slice(i*chunk,(i+1)*chunk));
+    $('packets').append(cell);
+  }
+  $('packets').scrollTop=$('packets').scrollHeight;
+  $('read').textContent=read; $('held').textContent=held; $('sent').textContent=written;
+  $('stage').textContent=done?blocking?(input.length===output.length?'Allowed':'Blocked'):'Finished · '+(input.length-written)+' bytes removed':'Read '+k+' of '+count;
+  $('out').textContent=written?decode(output.slice(0,written)):'—';
+  $('note').textContent=(blocking?'Block holds the whole field. A denied field sends zero bytes.':'Remove streams settled bytes. Retained bytes include left context. Earlier writes cannot be recalled.')+(count>36?' Showing up to 36 recent chunks.':'');
+}
+function stop(){ clearInterval(timer); $('play').textContent='Replay' }
+async function init(){
+  try{
+    api=(await WebAssembly.instantiate(wasm)).instance.exports;
+    ptr=api.dlp_buffer(); update();
+  }catch{ $('err').textContent='Open this file in a browser with WebAssembly SIMD enabled.' }
+}
+function update(){
+  stop();
+  try{
+    const rule=$('rule').value;
+    input=encoder.encode($('field').value);
+    if(input.length>4096||!rule||api.dlp_configure(write(encoder.encode(JSON.stringify({dlp_patterns:[rule]}))))) throw Error();
+    chunk=+$('size').value;count=Math.ceil(input.length/chunk);blocking=$('mode').value==='Block';
+    if(blocking){
+      if(api.dlp_begin())throw Error();
+      for(let i=0;i<input.length;i+=chunk)if(api.dlp_push(write(input.slice(i,i+chunk))))throw Error();
+      const code=api.dlp_finish(); if(code<0)throw Error();
+      output=code?new Uint8Array():input;
+    }else{
+      const len=api.dlp_preview(write(input),chunk);
+      if(len<0) throw Error();
+      output=new Uint8Array(api.memory.buffer,ptr,len).slice();
+      trace=new DataView(api.memory.buffer,ptr+4096,count*4);
+    }
+    $('err').textContent='';$('step').disabled=$('play').disabled=false;
+    $('step').max=count+1;$('step').value=count+1;draw();
+  }catch{
+    $('step').disabled=$('play').disabled=true;
+    for(const id of ['read','held','sent','out','packets','note'])$(id).textContent='';
+    $('stage').textContent='Stopped';
+    $('err').textContent='Use a valid bounded expression and up to 4,096 input bytes.';
+  }
+}
+$('step').oninput=()=>{stop();draw()};
+$('play').onclick=()=>{
+  stop();$('step').value=0;draw();$('play').textContent='Restart';
+  timer=setInterval(()=>{$('step').stepUp(Math.max(1,Math.ceil(count/40)));draw();if(+$('step').value>count)stop()},Math.max(90,Math.min(500,3500/(count+1))));
+};
+for(const id of ['field','rule','size','mode']) $(id).oninput=update;
+init();
+</script></html>

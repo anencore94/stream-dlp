@@ -4,18 +4,25 @@ build-backend = "maturin"
 
 [project]
 name = "stream-dlp"
-version = "0.2.0.dev7"
-description = "Local DLP for AI agent tool calls, tool results and protected code with Rust and Python"
+authors = [{name = "Jaeyeon Kim"}]
+version = "0.2.0"
+description = "Redact sensitive bytes across stream chunks and check requests before dispatch"
 readme = "../python/README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["licenses/LICENSE", "licenses/THIRD-PARTY-NOTICES.txt", "licenses/RUST-STANDARD-LIBRARY-COPYRIGHT.html"]
 
+[project.urls]
+Repository = "https://github.com/anencore94/stream-dlp"
+Issues = "https://github.com/anencore94/stream-dlp/issues"
+
 [project.scripts]
+stream-dlp = "stream_dlp_adapter.cli:main"
 stream-dlp-tool-hook = "stream_dlp_adapter.tool_hook:main"
 stream-dlp-gateway = "stream_dlp_adapter.gateway:main"
 
 [project.optional-dependencies]
+signed-approval = ["cryptography>=41"]
 gateway = ["httpx>=0.28,<1", "uvicorn>=0.30,<1", "orjson>=3.10,<4"]
 litellm = ["litellm[proxy]>=1.109.1,<2"]
 substrate = ["grpcio>=1.74,<2", "xds-protos>=1.74,<2"]
@@ -23,7 +30,7 @@ substrate = ["grpcio>=1.74,<2", "xds-protos>=1.74,<2"]
 [tool.maturin]
 python-source = "python"
 module-name = "stream_dlp_native.stream_dlp_native"
-python-packages = ["stream_dlp_adapter"]
+python-packages = ["stream_dlp_adapter", "stream_dlp"]
 bindings = "pyo3"
 exclude = ["**/__pycache__/**", "**/*.pyc"]
 

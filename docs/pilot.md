@@ -1,0 +1,73 @@
+# Evaluate a coding agent policy
+
+A platform engineer wants the file reader to return build logs and withhold a private pricing function before the result enters the next model request. The application must enforce the verdict at that boundary. The evaluator replays data locally with the same Python `AgentPolicy` methods. It makes no tool or model calls.
+
+## Try the offline demo
+
+Open `stream-dlp.html` in a browser with WebAssembly SIMD. Select **Renamed code** to compare a pricing function with its protected reference. Select **Near miss** to see an allowed result. Change the last digit from 2 to 1 and watch the policy withhold the entire field.
+
+The demo runs the Rust scanner in the browser. Its byte counter simulates an application enforcing a verdict on one UTF-8 field. It makes no model calls. Use synthetic inputs, up to 16 KiB per field.
+
+Download the `stream-dlp-playground` artifact from a successful Go and WebAssembly workflow or build it from this checkout with the same prerequisites as [the workflow](../.github/workflows/go-wasm.yml).
+
+```sh
+./scripts/check-go-wasm.sh
+node examples/playground/build.mjs
+```
+
+The [builder](../examples/playground/build.mjs) checks the six tool results against their labels using the packaged scanner before writing `dist/stream-dlp.html`. Run the [browser test](../examples/playground/check.mjs) with Chrome and playwright-core to check editing, mobile layout and offline behavior.
+
+## Run the example
+
+From this checkout, use Python 3.10+ and a Rust toolchain. In a pilot bundle, you can install the supplied wheel on a compatible host instead.
+
+```sh
+python -m pip install ./bindings/python
+stream-dlp evaluate --demo
+```
+
+The [eight synthetic cases](../bindings/python/python/stream_dlp_adapter/pilot/cases.jsonl) include renamed code, a reformatted excerpt, a test card and a restricted project name. Four cases should be blocked and four allowed. These examples check the installation. Estimate accuracy on independently labeled cases for your application.
+
+## Run your own local trial
+
+Download [policy.json](../examples/playground/policy.json) and [cases.jsonl](../examples/playground/cases.jsonl) into an empty directory. The four cases exercise a project rule and a built-in preset. For private code, add `dlp_code_files` with absolute paths to trusted local references and choose the matching [precision controls](precision.md).
+
+```sh
+stream-dlp evaluate --policy policy.json cases.jsonl --json > report.json
+```
+
+The sample should produce two correct allows and two correct blocks. Repeat with [incomplete.json](../examples/playground/incomplete.json) to simulate accidentally removing the project rule. Expect exit 1 and a missed block on line 2. See the [pilot guide](../examples/playground/START-HERE.md) for a CI exercise.
+
+The command accepts a file or `-` for standard input. Use one UTF-8 JSON object per line, up to 4 MiB including the newline. Each row needs an expected verdict and one input shape from the example. For cross-turn checks, put a complete ordered transcript in one `chat` case. Rows are independent. The application keeps the original files under its own access controls.
+
+| Exit | Meaning | Action |
+| --- | --- | --- |
+| 0 | All supplied labels agree | Check that both allow and block cases are represented. |
+| 1 | At least one disagreement | Review the first 20 mismatched lines locally. |
+| 2 | Invalid policy, unreadable input, empty file or unsupported case | Fix the input and rerun. The CLI emits diagnostics on stderr and skips the report. |
+
+A miss is an expected block that passed. A false alarm is an expected allow that was blocked. Recall divides correct blocks by expected blocks. The false-positive rate divides false alarms by expected allows. A missing denominator produces `null`. A report contains aggregate values and one-based mismatch line numbers. Keep the policy, code, and inputs on the team's machine.
+
+## Decide whether to roll out
+
+1. Pick one workflow, its owner and an explicit cost limit for false alarms. Label both common permitted tasks and examples the team requires the policy to block. Reserve a separate set to check changes.
+2. Use the same cases and version for each candidate policy. Review missing labels and all misses before enabling enforcement. Decide whether the observed false alarms fit the team's budget.
+3. Verify the selected integration with synthetic traffic on staging. Confirm one allowed call reaches the intended destination and each blocked call adds zero requests and body bytes. Record p95 latency under normal load. [Live proxy tests](../integration/test_litellm_unified.py) cover these receipts on loopback.
+4. Enable one team first. Assign an owner for restoring the previous policy and recording disputed decisions. Re-run the [CLI tests](../integration/test_evaluate.py) and the labeled cases after policy or adapter changes.
+
+The evaluator measures policy decisions. It cannot observe the routing, moderation or provider traffic of a deployed agent. See the [threat model](threat-model.md) for deployment assumptions.
+
+## Build the local pilot kit
+
+On Apple silicon, start with the HTML above and the macOS wheel from the [candidate workflow](../.github/workflows/candidate-wheels.yml) in `dist/candidate`. From the repository root, run the checks below with Python 3.12.
+
+```sh
+python3.12 -I scripts/audit-candidate.py dist/candidate/*.whl
+sh examples/playground/check-kit.sh
+```
+
+The [test](../examples/playground/check-kit.sh) builds a ZIP under `dist`, verifies its checksums, installs from the extracted wheel with the package index disabled, and checks the demo, restored rule and missing rule. The kit is a local candidate. No step publishes it.
+
+## Outputs from adjacent tools
+
+When your host concatenates tool text without separators, enable `dlp_join_tool_results: true` in the agent policy or construct `AgentPolicy(scanner, join_tool_results=True)`. Each result is checked independently first. This adds one combined inspection for each consecutive run of Chat tool messages, Responses function outputs or Anthropic tool results within one message. Intervening content breaks a run. Nothing persists between requests. Leave the option off for independent results. For ordered fragments across requests use a host-owned SessionGuard with authenticated tenant and session keys. For the LiteLLM unified extractor, enable the same flag in litellm_params. See the [route-specific boundaries](../integration/gateways.md#litellm-on-every-route).

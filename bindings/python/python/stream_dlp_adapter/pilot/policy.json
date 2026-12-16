@@ -1,0 +1,7 @@
+{
+  "dlp_patterns": ["\\bPROJECT-ORION\\b"],
+  "dlp_presets": ["pii-kr"],
+  "dlp_code_files": ["pricing.txt"],
+  "dlp_code_width": 32,
+  "dlp_rename_tokens": 12
+}

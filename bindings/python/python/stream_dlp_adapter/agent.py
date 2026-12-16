@@ -1,6 +1,7 @@
 """Inspect a coding agent's function calls, tool results and Chat Completions history."""
 
 import json
+from contextvars import ContextVar
 import math
 
 from stream_dlp_native import normalize_for_match
@@ -21,6 +22,14 @@ _MESSAGE_FIELDS = {
     "tool": _TEXT_FIELDS | {"tool_call_id"},
 }
 _MAX_DEPTH = 32
+_audit_context = ContextVar("stream_dlp_request", default=None)
+
+
+def _record_hit(kind, hit):
+    context = _audit_context.get()
+    if context is not None:
+        context["rule_id"] = f"{kind}/{hit[0]}"
+    return True
 
 
 class _UnsupportedInput(ValueError):
@@ -197,13 +206,16 @@ class AgentPolicy:
     """Check outbound agent fields locally. True blocks, False allows, ValueError rejects unsupported input."""
 
     def __init__(self, scanner, *, code_index=None, normalize=False, cross_turn=False,
-                 rename_index=None, signal_policy=None):
+                 rename_index=None, signal_policy=None, join_tool_results=False):
         if type(normalize) is not bool:
             raise ValueError("normalize must be a boolean")
         if type(cross_turn) is not bool:
             raise ValueError("cross_turn must be a boolean")
         if signal_policy is not None and (not cross_turn or not isinstance(signal_policy, SignalPolicy)):
             raise ValueError("a transcript signal policy requires cross_turn=True")
+        if type(join_tool_results) is not bool:
+            raise ValueError("join_tool_results must be a boolean")
+        self.join_tool_results = join_tool_results
         self.signal_policy = signal_policy
         self.rename_index = rename_index
         self.cross_turn = cross_turn
@@ -217,17 +229,31 @@ class AgentPolicy:
                 chunks = [text.encode("utf-8")]
             except UnicodeEncodeError:
                 raise _UnsupportedInput("invalid Unicode text") from None
-            if self.scanner.scan_chunks(chunks) is not None:
-                return True
+            if (hit := self.scanner.scan_chunks(chunks)) is not None:
+                return _record_hit("rule", hit)
             if self.normalize:
                 view = normalize_for_match(text)
-                if view != text and self.scanner.scan_chunks([view.encode()]) is not None:
-                    return True
-            if self.code_index is not None and self.code_index.scan_chunks(chunks) is not None:
-                return True
-            if self.rename_index is not None and self.rename_index.scan_chunks(chunks) is not None:
-                return True
+                if view != text and (hit := self.scanner.scan_chunks([view.encode()])) is not None:
+                    return _record_hit("rule", hit)
+            if self.code_index is not None and (hit := self.code_index.scan_chunks(chunks)) is not None:
+                return _record_hit("source", hit)
+            if self.rename_index is not None and (hit := self.rename_index.scan_chunks(chunks)) is not None:
+                return _record_hit("rename", hit)
         return False
+
+    def _adjacent_results(self, values):
+        """Only called after validating every individual field in this request."""
+        parts = []
+        for value in values:
+            if value is None:
+                if len(parts) > 1 and self.inspect_tool_result("".join(parts)):
+                    return True
+                parts.clear()
+            elif isinstance(value, str):
+                parts.append(value)
+            else:
+                parts.append("".join(item["text"] for item in value))
+        return len(parts) > 1 and self.inspect_tool_result("".join(parts))
 
     def inspect_tool_call(self, name: str, arguments: str) -> bool:
         """Inspect the function name and raw and decoded JSON arguments before dispatch."""
@@ -247,6 +273,9 @@ class AgentPolicy:
         if self._matches(_tool_fields(data)):
             return True
         if any(self._matches(_message_fields(message)) for message in messages):
+            return True
+        if self.join_tool_results and self._adjacent_results(
+                m["content"] if m["role"] == "tool" else None for m in messages):
             return True
         if not self.cross_turn:
             return False

@@ -143,6 +143,44 @@ mod tests {
     use super::*;
 
     #[test]
+    fn presets_expand_after_operator_rules_and_keep_operator_luhn_indices() {
+        let check = |config: &[u8], input: &[u8]| -> i32 {
+            // SAFETY: one owner per handle, freed once, inputs are live slices.
+            unsafe {
+                let w = sdlp_v1_new(config.as_ptr(), config.len());
+                if w.is_null() {
+                    return -2;
+                }
+                assert_eq!(sdlp_v1_begin(w), 0);
+                assert_eq!(sdlp_v1_push(w, input.as_ptr(), input.len()), 0);
+                let verdict = sdlp_v1_finish(w);
+                sdlp_v1_free(w);
+                verdict.status
+            }
+        };
+        let presets = br#"{"dlp_presets":["secrets","pii-kr"]}"#;
+        // Assembled so that repository credential scanners do not flag the fixture.
+        assert_eq!(
+            check(presets, concat!("key AKIA", "Q7ZK3M2PLX4WN8RT").as_bytes()),
+            1
+        );
+        assert_eq!(check(presets, b"card 4111 1111 1111 1111"), 1);
+        assert_eq!(check(presets, b"card 4111 1111 1111 1112"), 0);
+        assert_eq!(check(presets, b"plain text"), 0);
+        let mixed = br#"{"dlp_patterns":["4[0-9]{15}"],"dlp_luhn":[0],"dlp_presets":["secrets"]}"#;
+        assert_eq!(check(mixed, b"4111111111111112"), 0);
+        assert_eq!(check(mixed, b"4111111111111111"), 1);
+        assert_eq!(check(br#"{"dlp_presets":["unknown"]}"#, b"x"), -2);
+        assert_eq!(
+            check(
+                br#"{"dlp_patterns":["x"],"dlp_luhn":[1],"dlp_presets":["pii-kr"]}"#,
+                b"x"
+            ),
+            -2
+        );
+    }
+
+    #[test]
     fn workers_share_only_immutable_policy_and_reject_invalid_transitions() {
         // Calls on one handle are exclusive but can move between OS threads.
         fn send<T: Send>() {}

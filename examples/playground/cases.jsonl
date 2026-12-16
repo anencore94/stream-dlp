@@ -1,0 +1,4 @@
+{"expect":"allow","tool":"read_file","arguments":"{\"path\":\"README.md\"}"}
+{"expect":"block","result":"Internal notes for PROJECT-ORION"}
+{"expect":"allow","result":"Test payment 4111 1111 1111 1112"}
+{"expect":"block","chat":{"messages":[{"role":"user","content":"Test payment 4111 1111 1111 1111"}]}}

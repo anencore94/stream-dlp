@@ -1,8 +1,49 @@
 # Stream DLP
 
-Stream DLP checks AI agent tool arguments and results locally before they leave your runtime. It scans bytes for bounded regular expressions, nearby keywords and excerpts of protected source code. The optional LiteLLM adapter checks the assembled Chat Completions request. It requires CPython 3.10 or later. Wheels are available for macOS arm64 and Linux x86_64 with glibc. Building from source requires a compatible Rust toolchain. The macOS wheel targets Apple Silicon on macOS 11 or later. The Linux wheel targets x86_64 with glibc 2.17 or later.
+Remove matching bytes across chunk boundaries or replace each overlapping group with a marker. This guide covers version 0.2.0.
 
-## Optional precision controls in 0.2.0.dev7
+```sh
+printf 'ticket DEMO-123456 closed' | stream-dlp redact --pattern 'DEMO-[0-9]{6}' --replacement '[ID]' --count
+```
+
+Expect `ticket [ID] closed` on stdout and a group count of 1 on stderr. A streaming filter can emit early. For zero provider bytes on denial, hold the request until inspection finishes.
+
+Stream DLP checks AI agent tool arguments and results locally before they leave your runtime. It scans bytes for bounded regular expressions, nearby keywords and excerpts of protected source code. The optional LiteLLM adapters cover strict Chat transcripts and unified Chat, Messages and Responses checks. It requires CPython 3.10 or later. The build workflow targets macOS arm64 and Linux x86_64 and aarch64 with glibc. Building from source requires a compatible Rust toolchain. The macOS wheel targets Apple Silicon on macOS 11 or later. Linux wheels target x86_64 and aarch64 with glibc 2.17 or later.
+
+## Quickstart
+
+For a local wheel, add `--no-index --find-links ./wheels` to the install command. From a source checkout, use `python -m pip install ./bindings/python` instead.
+
+```sh
+python -m pip install 'stream-dlp==0.2.0'
+stream-dlp evaluate --demo
+stream-dlp scan --preset secrets --preset pii-kr .   # rule, line, column; never the value
+stream-dlp presets --patterns                         # list the built-in rules
+```
+
+The demo runs eight synthetic agent cases on your machine, including a renamed pricing function and a payment-card near miss. To evaluate your own cases, save a policy and labeled JSON lines, then run the following commands in an empty working directory.
+
+```sh
+printf '%s\n' '{"dlp_patterns":["PROJECT-ORION"]}' > policy.json
+printf '%s\n' '{"expect":"block","result":"PROJECT-ORION"}' '{"expect":"allow","result":"public notes"}' > cases.jsonl
+stream-dlp evaluate --policy policy.json cases.jsonl --json
+```
+
+Each line has an `expect` value of `allow` or `block` and one of `result` (text), `tool` plus `arguments` (name and JSON string), or `chat` (Chat Completions object). The report shows counts, recall, false-positive rate and up to 20 mismatch line numbers. Exit codes are 0 for agreement, 1 for mismatches and 2 for input errors. The base install runs the evaluator offline. Install the `litellm` extra to run the proxy adapter.
+
+Use the same presets in code:
+
+```python
+from stream_dlp_adapter.findings import NamedRules
+
+rules = NamedRules({"dlp_presets": ["secrets", "pii-kr"], "dlp_patterns": [r"\bPROJECT-ORION\b"]})
+print(rules.first(b"deploy with AKIA" + b"Q7ZK3M2PLX4WN8RT"))   # ('secrets/aws-access-key-id', 12, 32)
+print(rules.mask("card 4111 1111 1111 1111"))                  # ('card [REDACTED:pii-kr/payment-card]', [...])
+```
+
+For LiteLLM, set `guardrail: stream_dlp_adapter.litellm.StreamDlpGuardrail` with `mode: [pre_call, post_call]` and `dlp_presets` to check Chat Completions, Anthropic Messages and Responses requests and replies, including streams.
+
+## Optional precision controls in 0.2.0
 
 A log can contain both an order ID and a checksum-valid test card. Select only the card regex for validation. To inspect consistently renamed source, pair the byte index with a token index.
 
@@ -42,7 +83,7 @@ Use authenticated host IDs and ordered turns from zero. Refuse dispatch on excep
 Install the development wheel with the `gateway` extra. In an activated environment with the wheel in `./wheels`, run the following commands after setting `STREAM_DLP_CLIENT_TOKEN` and `STREAM_DLP_UPSTREAM_TOKEN` to different secrets. The latter is your Bifrost virtual key or LiteLLM proxy key.
 
 ```sh
-python -m pip install --find-links ./wheels 'stream-dlp[gateway]==0.2.0.dev7'
+python -m pip install 'stream-dlp[gateway]==0.2.0'
 printf '%s\n' '{"dlp_patterns":["DEMO-[0-9]{6}"]}' > policy.json
 stream-dlp-gateway --gateway bifrost --base-url http://127.0.0.1:8080 --model openai/gpt-4o-mini --policy policy.json
 ```
@@ -63,10 +104,10 @@ The optional `[substrate]` extra installs the gRPC and Envoy protobuf dependenci
 
 ## Scan bytes in Python
 
-For the development build, place the wheel for your platform in a directory named `wheels`. Install it in a Python virtual environment. The public 0.1.3 release supports regex and proximity scanning. Agent and code APIs require the development build.
+Install in a Python virtual environment. Version 0.2.0 includes the agent and code APIs.
 
 ```sh
-python -m pip install --find-links ./wheels 'stream-dlp==0.2.0.dev7'
+python -m pip install 'stream-dlp==0.2.0'
 ```
 
 ```python
@@ -154,7 +195,7 @@ A caller building its own gateway can open a `scanner.chat_stream()` session and
 Install the adapter extra in the proxy's Python environment. The development scenario suite uses LiteLLM 1.113.0.
 
 ```sh
-python -m pip install --find-links ./wheels 'stream-dlp[litellm]==0.2.0.dev7'
+python -m pip install 'stream-dlp[litellm]==0.2.0'
 ```
 
 Save this as `litellm.yaml`.
@@ -228,3 +269,15 @@ By default the LiteLLM adapter checks UTF-8 message content and rejects tool pay
 Verify a deny case when deploying. LiteLLM can continue starting when custom guardrail initialization fails, so check both that the proxy loaded the guardrail and that denied requests stay out of the provider. The example rules use synthetic values.
 
 The Rust regex engine defaults to ASCII case-insensitive matching. A pattern must consume between 1 and 1,024 bytes, and assertions are limited to ASCII word boundaries and their negation. A proximity rule matches two whole ASCII words in either order. The gap counts bytes, including punctuation and newlines. The policy supports up to 128 rules. Each regex pattern source is limited to 4,096 bytes.
+
+## Filter a byte stream
+
+Run `printf 'a DEMO-123456!' | stream-dlp redact --pattern 'DEMO-[0-9]{6}'` to get `a !`. Repeat `--pattern`, add `--preset`, or use a JSON `--policy FILE` containing patterns, presets, proximity and Luhn settings. The CLI compiles before reading stdin and returns 2 for invalid policies. It treats the entire pipe as one binary field.
+
+```python
+from stream_dlp import Redactor
+r = Redactor(patterns=[r"DEMO-[0-9]{6}"])
+assert r.push(b"a DEM") + r.push(b"O-123456!") + r.finish() == b"a !"
+```
+
+For many fields, create a `Scanner(patterns, [])` once and call its `redactor()` for each field. Pass bytes, keep all returned bytes in order and finish exactly once. Deletion may join unrelated fragments and release earlier output. Parse structured data first. Use whole-request blocking when the provider must receive zero bytes on denial.

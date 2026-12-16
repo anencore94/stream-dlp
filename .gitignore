@@ -11,3 +11,4 @@ __pycache__/
 .pytest_cache/
 .DS_Store
 /bindings/go/native_stamp.go
+/benchmarks/redact/target/

@@ -9,7 +9,7 @@ A coding agent reads a file, receives a tool result and sends a transcript to th
 | [LiteLLM front proxy](#start-the-front-proxy) | You need a restricted client route and want to reject ambiguous JSON before LiteLLM parses it. | Before LiteLLM. Keep the hook for any later edits. |
 | [Bifrost front proxy](#start-the-front-proxy) | You run the standard Bifrost HTTP binary and want to keep it unchanged. | Before Bifrost. Review any later plugins, context injection and routing separately. |
 
-The Python examples use development build `0.2.0.dev7`. Run commands from the repository root in an activated Python 3.10+ virtual environment with Rust installed, or replace the source path with a matching development wheel and extra. The public 0.1.3 package only supports the [earlier plain-text hook](README.md).
+The Python examples use version `0.2.0`. Run commands from the repository root in an activated Python 3.10+ virtual environment with Rust installed, or replace the source path with the matching published wheel and extra. The public 0.1.3 package only supports the [earlier plain-text hook](README.md).
 
 For Bifrost, pass either a [WASM engine](../docs/go-wasm.md) or a [native Rust engine](../docs/go-native.md#use-in-an-agent-or-gateway) to the same Go plugin. Set the constructor at startup and fail closed if it returns an error. The plugin automatically uses [direct field inspection](../docs/go-sdk.md) on supported Chat requests.
 
@@ -24,7 +24,7 @@ The supplied [gateway-policy.json](gateway-policy.json) is a synthetic test poli
 }
 ```
 
-The [precision guide](../docs/precision.md) includes a complete JSON example for selected Luhn checks, renamed source and signal groups. The same file is accepted by the standalone gateway and LiteLLM hook.
+Add `"dlp_presets": ["secrets", "pii-kr"]` to include the [built-in rules](../docs/presets.md) after your own patterns. The [precision guide](../docs/precision.md) includes a complete JSON example for selected Luhn checks, renamed source and signal groups. The same file is accepted by the standalone gateway and LiteLLM hook.
 
 The policy is always in agent mode. For Chat only, [cross-turn checks](turns.md) can combine user and tool messages in the submitted transcript with `dlp_cross_turn: true`. Omitted families are disabled. You can add `"dlp_code_files": ["/srv/policy/protected.py"]` and `"dlp_code_width": 64` to index distinctive source windows locally. The index accepts at most 1 MiB of reference input and widths of 32–1024 non-whitespace bytes. Empty policies, unknown or duplicate keys, unsupported rules and unreadable files stop initialization. Restart all instances to change policy. Do not distribute protected source files to the agent.
 
@@ -49,6 +49,35 @@ guardrails:
 ```
 
 Restart the gateway. Run the allow and deny checks below against its normal base URL and a scoped LiteLLM key. Check startup logs and provider counts. Some LiteLLM configurations can skip a guardrail that failed to load. This hook only accepts the `acompletion` call type. Isolate unrelated APIs from this configuration. The hook sees the parsed object, so duplicate outer keys discarded by a previous parser are invisible. [Live callback scenarios](test_agent_wire.py) cover a trusted callback adding blocked text.
+
+## LiteLLM on every route
+
+When the application concatenates adjacent tool results, set `dlp_join_tool_results: true` directly under `litellm_params`. Default is false. The guardrail uses the original request structure. It groups adjacent Chat tool messages, Responses function outputs or Anthropic tool results within a single user message. Intervening items break a group. Matching groups block even in mask mode because the match may span several source fields. The check requires text results, has no cross-request state and does not join unrelated extracted texts. The [live controls](test_litellm_unified.py) verify denial and a clean near miss with and without streaming.
+
+`StreamDlpGuardrail` implements LiteLLM's unified `apply_guardrail` interface. LiteLLM extracts the text and tool calls from Chat Completions, Anthropic Messages (`/v1/messages`) and Responses requests and replies, including streamed replies, and the guardrail checks them with the same named rules. Use it when clients reach LiteLLM through more than one API. Keep `StreamDlp` when a Chat agent transcript must be rejected for unsupported fields or checked across turns.
+
+```yaml
+guardrails:
+  - guardrail_name: stream-dlp
+    litellm_params:
+      guardrail: stream_dlp_adapter.litellm.StreamDlpGuardrail
+      mode: [pre_call, post_call]
+      default_on: true
+      dlp_presets: [secrets, pii-kr]
+      dlp_patterns: ['\bPROJECT-ORION\b']
+      # dlp_action: mask   # redact request matches instead of rejecting them
+```
+
+| Behavior | Detail |
+| --- | --- |
+| Denial | HTTP 400 with `Request matched DLP policy (<rule>)` or `Response matched DLP policy (<rule>)`. The rule name is reported; matched bytes are not. |
+| Streams | Chunks are withheld until the end-of-stream verdict (`streaming_buffer_until_moderated: true`). Releasing chunks first would send a value split across two chunks before it could be judged. Set it to `false` in `guardrail_config` only if partial release is acceptable. |
+| `dlp_action: mask` | Request matches become `[REDACTED:<rule>]` and the request continues. Replies, code-reference matches and tool-call arguments are still blocked, because LiteLLM drops rewrites of streamed text. |
+| Logging | LiteLLM records the guardrail verdict in its standard guardrail logging, so spend logs and callbacks show `allow`, `mask` or the denial. |
+
+The [live proxy tests](test_litellm_unified.py) count accepted connections, body bytes and complete POSTs at a loopback provider. They check all three client routes, plus a Chat function call with a 1 MiB argument. For streamed replies the mock splits a synthetic protected value across two SSE events. The client checks the denial and both halves of the value. A clean control reconstructs the text from deltas and checks the terminal event for the client protocol.
+
+The installed-wheel scenarios run with LiteLLM 1.113.0. The checkout Python route job also runs this suite with the gateway benchmark's pinned version. Its `unified.json` artifact records the cost of `apply_guardrail` on extracted 32 B, 64 KiB and 1 MiB string arguments for permitted and denied calls. See the [workload](../benchmarks/litellm/unified.py).
 
 ## Start the front proxy
 
@@ -129,7 +158,7 @@ Expect HTTP 200 followed by 400. Confirm one allowed request at the model endpoi
 - Only the exact POST route is served. The model is pinned. Alternate paths, queries, unexpected top-level fields, client routing overrides, malformed or duplicate JSON and non-text messages are rejected. Input is UTF-8 JSON. No compressed requests. Successful JSON and SSE responses pass through by default. See [Pi and Chat output checks](local-agents.md) for plain user text parts, comparison normalization and optional buffered response inspection.
 - One instance represents one policy, client token, model and a fixed key per origin. Only an explicit Chat quality policy can enable a second origin. Use separate instances for independent tenant budgets or use the in-process hook. The proxy discards inbound headers before building the upstream request, never follows redirects and omits upstream cookies and error bodies.
 - The default bind address is loopback. For a service listener, terminate TLS and enforce access controls at a trusted ingress. Restrict direct gateway and provider egress. A client able to reach the backend directly can bypass this service. Disable body logging and handle sensitive traces at every hop.
-- Defaults are `--max-body-bytes 4194304`, `--max-in-flight 8` and `--upload-timeout 30` in seconds. The absolute deadline covers receiving the upload. Streaming responses retain one slot until completion or disconnect. The upstream connect/pool timeout is 5 seconds and read/write inactivity timeout is 120 seconds. The dedicated proxy buffers the body in RAM. Decoded JSON, reserialization and concurrent requests can consume several times the wire size. [Measure admission](../benchmarks/admission.md) before raising limits.
+- Defaults are `--max-body-bytes 4194304`, `--max-in-flight 8` and `--upload-timeout 30` in seconds. The absolute deadline covers receiving the upload. Streaming requests retain a slot until completion, disconnect or the 120-second absolute deadline. By default seven of eight slots can stream. Tune `--max-streams` and `--stream-timeout` for longer outputs. Excess streams receive 429. See [stream limits](../docs/rollout.md#reserve-capacity-for-short-requests). The upstream connect/pool timeout is 5 seconds and read/write inactivity timeout is 120 seconds. The dedicated proxy buffers the body in RAM. Decoded JSON, reserialization and concurrent requests can consume several times the wire size. [Measure admission](../benchmarks/admission.md) before raising limits.
 - A missing or wrong client token returns 401. Policy matches and unsupported inputs return 400, a stalled upload 408, excess bytes 413, an unsupported content type 415 and full capacity 429. Upstream 4xx responses retain the status with a generic message. Redirects, unavailable backends and non-JSON/non-SSE success responses return 502. Upstream timeouts before response headers return 504. Mid-stream failures end the stream. Never retry a denial against an unguarded origin.
 
 ## Try an application scenario

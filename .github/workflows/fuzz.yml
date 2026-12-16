@@ -1,0 +1,54 @@
+name: Fuzz the Rust scanner
+on:
+  pull_request:
+    paths: ['src/**', 'fuzz/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/fuzz.yml']
+  schedule:
+    - cron: '41 4 * * *'
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Seconds per target
+        default: '300'
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    name: ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [split_invariance, code_index]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install nightly --profile minimal
+      - run: cargo +nightly install cargo-fuzz --locked
+      - name: Run for a bounded time
+        env:
+          SECONDS_PER_TARGET: ${{ github.event.inputs.seconds || (github.event_name == 'schedule' && '600') || '90' }}
+        run: |
+          cargo +nightly fuzz run --fuzz-dir fuzz ${{ matrix.target }} -- \
+            -max_total_time="$SECONDS_PER_TARGET" -max_len=4096
+      - name: Keep a crashing input
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-${{ matrix.target }}
+          path: fuzz/artifacts/
+          retention-days: 14
+  properties:
+    name: Long randomized properties
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: cargo test --release --locked --test properties --test presets
+        env:
+          STREAM_DLP_PROPERTY_CASES: '300000'

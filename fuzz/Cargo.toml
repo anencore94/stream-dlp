@@ -1,0 +1,26 @@
+[package]
+name = "stream-dlp-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+stream-dlp = { path = ".." }
+
+[[bin]]
+name = "split_invariance"
+path = "fuzz_targets/split_invariance.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "code_index"
+path = "fuzz_targets/code_index.rs"
+test = false
+doc = false
+bench = false

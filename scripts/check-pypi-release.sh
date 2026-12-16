@@ -11,10 +11,14 @@ unset PYTHONPATH
 "${STREAM_DLP_TEST_PYTHON:-python3.12}" -I -m venv "$stage/venv"
 python="$stage/venv/bin/python"
 cd "$stage"
+case "$version" in
+    0.1.*) extras=litellm; proxy=1.110.0 ;;
+    *) extras=litellm,gateway,signed-approval; proxy=1.113.0 ;;
+esac
 PIP_CONFIG_FILE=/dev/null "$python" -I -m pip --isolated --require-virtualenv \
     --disable-pip-version-check install --quiet --no-cache-dir --only-binary=stream-dlp \
     --index-url https://pypi.org/simple --report pip-report.json \
-    "stream-dlp[litellm]==$version" 'litellm[proxy]==1.110.0'
+    "stream-dlp[$extras]==$version" "litellm[proxy]==$proxy"
 case "$version" in
     0.1.2|0.1.3)
         cp "$root"/integration/verify_wheel.py "$root"/integration/verify.py \

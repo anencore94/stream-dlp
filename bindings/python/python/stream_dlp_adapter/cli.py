@@ -1,0 +1,195 @@
+"""Inspect files and evaluate agent policies locally.
+
+    stream-dlp redact (--pattern REGEX | --preset NAME | --policy FILE)
+    stream-dlp evaluate (--demo | --policy FILE CASES) [--json]
+    stream-dlp presets [NAME]
+    stream-dlp scan [--preset NAME]... [--policy FILE] [--json] [PATH ...]
+
+Findings name the rule, file, line, column and byte range. The matched bytes
+are never printed. Exit status: 0 clean, 1 findings, 2 usage or policy error.
+"""
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+from stream_dlp_native import preset_names, preset_rules
+
+from .findings import NamedRules, read_policy
+
+_SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", "target", ".venv", "venv", "__pycache__", ".tox"}
+_MAX_FILE = 16 * 1024 * 1024
+
+
+def _rules(presets, policy):
+    settings = read_policy(policy) if policy is not None else {}
+    if not presets and policy is None:
+        raise ValueError("choose at least one --preset or a --policy file")
+    configured = settings.get("dlp_presets", [])
+    if presets:
+        if not isinstance(configured, list):
+            raise ValueError("dlp_presets must be a list of distinct preset names")
+        settings["dlp_presets"] = configured + [p for p in dict.fromkeys(presets) if p not in configured]
+    return NamedRules(settings)
+
+
+def _position(data, offset):
+    """One-based line and character column. Each invalid UTF-8 sequence counts as one column."""
+    line_start = data.rfind(b"\n", 0, offset) + 1
+    prefix = data[line_start:offset].decode("utf-8", errors="replace")
+    return data.count(b"\n", 0, offset) + 1, len(prefix) + 1
+
+
+def _paths(args):
+    for name in args or ["-"]:
+        if name == "-":
+            yield "-"
+            continue
+        path = Path(name)
+        if path.is_dir():
+            for root, dirs, files in os.walk(path):
+                dirs[:] = sorted(d for d in dirs if d not in _SKIP_DIRS)
+                for file in sorted(files):
+                    yield str(Path(root) / file)
+        else:
+            yield name
+
+
+def _scan(args, out, err):
+    try:
+        rules = _rules(args.preset, args.policy)
+    except (ValueError, OSError, TypeError) as exc:
+        print(f"stream-dlp: {exc}", file=err)
+        return 2
+    total = 0
+    problems = 0
+    for name in _paths(args.paths):
+        try:
+            if name == "-":
+                data = sys.stdin.buffer.read(_MAX_FILE + 1)
+            else:
+                with open(name, "rb") as file:
+                    data = file.read(_MAX_FILE + 1)
+        except OSError as exc:
+            print(f"stream-dlp: {name}: {exc.strerror}", file=err)
+            problems += 1
+            continue
+        if len(data) > _MAX_FILE:
+            print(f"stream-dlp: {name}: skipped, larger than 16 MiB", file=err)
+            problems += 1
+            continue
+        for rule, start, end in rules.findings(data):
+            total += 1
+            line, column = _position(data, start)
+            if args.json:
+                out.write(json.dumps({"path": name, "rule": rule, "line": line, "column": column,
+                                      "start": start, "end": end}) + "\n")
+            else:
+                out.write(f"{name}:{line}:{column}: {rule} (bytes {start}-{end})\n")
+    if not args.json:
+        print(f"stream-dlp: {total} finding(s)", file=err)
+    if total:
+        return 1
+    return 2 if problems else 0
+
+
+def _presets(args, out, err):
+    names = [args.name] if args.name else preset_names()
+    for name in names:
+        try:
+            rules = preset_rules(name)
+        except ValueError:
+            print(f"stream-dlp: unknown preset {name!r}; choose from {', '.join(preset_names())}", file=err)
+            return 2
+        for rule, pattern, luhn in rules:
+            suffix = "  [Luhn]" if luhn else ""
+            out.write(f"{name}/{rule}{suffix}\n" if not args.patterns else f"{name}/{rule}\t{pattern}{suffix}\n")
+    return 0
+
+
+def main(argv=None, out=None, err=None):
+    out = out or sys.stdout
+    err = err or sys.stderr
+    parser = argparse.ArgumentParser(prog="stream-dlp", description=__doc__.split("\n\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    redact = sub.add_parser("redact", help="filter one binary stdin field to stdout",
+                            description="Delete matches by default. ASCII matching ignores case. "
+                            "Use (?-i:ABC) for exact case. Regex width must be 1..1024 bytes. "
+                            "Output may leave before EOF. Parse framed data first.")
+    redact.add_argument("--count", action="store_true", help="report overlapping group count as JSON on stderr")
+    redact.add_argument("--replacement", default="", help="literal UTF-8 marker, up to 128 bytes per group")
+    redact.add_argument("--pattern", action="append", default=[], help="bounded byte regex (repeatable)")
+    redact.add_argument("--preset", action="append", default=[], help="built-in preset (repeatable)")
+    redact.add_argument("--policy", help="JSON rules file instead of inline rules")
+    scan = sub.add_parser("scan", help="scan files, directories or standard input")
+    scan.add_argument("--preset", action="append", default=[], metavar="NAME",
+                      help=f"built-in rule pack ({', '.join(preset_names())}); repeatable")
+    scan.add_argument("--policy", metavar="FILE", help="JSON policy with dlp_patterns, dlp_presets and related fields")
+    scan.add_argument("--json", action="store_true", help="print one JSON object per finding")
+    scan.add_argument("paths", nargs="*", metavar="PATH", help="files or directories; '-' or none reads stdin")
+    presets = sub.add_parser("presets", help="list built-in rules")
+    presets.add_argument("name", nargs="?")
+    presets.add_argument("--patterns", action="store_true", help="also print each regex")
+    evaluate = sub.add_parser("evaluate", help="replay labeled agent calls, tool results and Chat requests")
+    source = evaluate.add_mutually_exclusive_group(required=True)
+    source.add_argument("--demo", action="store_true", help="use the bundled synthetic policy and cases")
+    source.add_argument("--policy", metavar="FILE", help="load a local agent policy")
+    evaluate.add_argument("cases", nargs="?", metavar="CASES", help="labeled JSONL file, or '-' for stdin")
+    evaluate.add_argument("--json", action="store_true", help="write one aggregate JSON report")
+    evaluate.add_argument("--evidence", action="store_true", help="include file hashes, UTC time and version in JSON")
+    evaluate.add_argument("--expected-policy-sha256", help="require this policy digest before reading cases")
+    validate = sub.add_parser("validate-litellm", help="check the unified guardrail YAML offline")
+    validate.add_argument("config")
+    args = parser.parse_args(argv)
+    if args.command == "validate-litellm":
+        from .preflight import validate_config
+        try:
+            action = validate_config(args.config)
+        except ImportError:
+            print("stream-dlp: install PyYAML or the litellm extra", file=err)
+            return 2
+        except (ValueError, OSError, TypeError, OverflowError, RecursionError):
+            print("stream-dlp: invalid unified configuration or rules (check modes and default_on)", file=err)
+            return 2
+        print(f"Unified policy compiled offline (request action {action}). Verify live routes separately.", file=out)
+        return 0
+    if args.command == "redact":
+        try:
+            if args.policy is not None:
+                if args.pattern or args.preset:
+                    raise ValueError
+                settings = read_policy(args.policy)
+            else:
+                settings = {"dlp_patterns": args.pattern, "dlp_presets": args.preset}
+            if set(settings) - {"dlp_patterns", "dlp_presets", "dlp_proximity", "dlp_luhn"}:
+                raise ValueError
+            stream = NamedRules(settings).scanner.redactor(replacement=args.replacement.encode(), count=args.count)
+        except (ValueError, TypeError, OverflowError):
+            print("redact needs valid rules (1..1024 bytes per match), presets and a marker up to 128 bytes. See --help.", file=err)
+            return 2
+        try:
+            while chunk := sys.stdin.buffer.read1(65536):
+                data = stream.push(chunk)
+                if data:
+                    out.buffer.write(data)
+                    out.buffer.flush()
+            out.buffer.write(stream.finish())
+            out.buffer.flush()
+            if args.count:
+                print(json.dumps({"groups": stream.replacements}), file=err)
+        except OSError:
+            print("redact stopped after an I/O error", file=err)
+            return 2
+        return 0
+    if args.command == "evaluate":
+        from .evaluate import run
+        return run(args, out, err)
+    if args.command == "scan":
+        return _scan(args, out, err)
+    return _presets(args, out, err)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

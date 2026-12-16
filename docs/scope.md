@@ -34,11 +34,12 @@ The [reproducible comparison](../benchmarks/peers/README.md) measures selected s
 
 ## What a rule can miss
 
+- [Built-in presets](presets.md) recognize specific vendor key formats and Korean personal data formats. Unknown formats, generic passwords and high-entropy strings without a prefix are not covered.
 - Regexes require bounded width. Limits include 128 rules, 1,024 matched bytes and ASCII word boundaries. Keyword distance counts bytes. There is no universal language-aware tokenizer.
 - The source index removes ASCII whitespace, then compares contiguous windows. Whitespace inside strings also disappears. Short excerpts, substitutions, renames and alternate encodings can evade a match. Boilerplate can trigger one. Choose distinctive references and test near misses.
 - Agent mode examines text messages, function definitions, names, call IDs, arguments and text results. JSON traversal checks each key, string and decoded number separately. Numbers use the Python value's string representation, which may differ from the input token. Numeric generation controls are separate from tool data. Arbitrary nested encodings and binary uploads are outside this guarantee. Fields are independent by default. [Optional history checks](../integration/turns.md) combine selected fields or host-supplied turns.
 - Agent mode holds and parses a full request before releasing it. The Rust field scanner processes incremental chunks. Size the dedicated front proxy for buffered bodies, decoded objects and concurrent requests. The separate Chat ASGI middleware may also spool to disk. See [measured costs](../benchmarks/admission.md).
-- Arbitrary output transformations, built-in redaction, semantic source equivalence, general prompt-injection detection, tenant identity management, sandboxing and compliance certification are outside current scope. The [optional output guard](../integration/local-agents.md) inspects single-choice Chat text, including SSE, and waits for the final verdict before release. Other response types pass through on default routes. Use a [trusted Python rewrite](private-hooks.md) for application-specific edits. Keep every unguarded route isolated.
+- Arbitrary output transformations, semantic source equivalence, general prompt-injection detection, tenant identity management, sandboxing and compliance certification are outside current scope. The [optional output guard](../integration/local-agents.md) inspects single-choice Chat text, including SSE, and waits for the final verdict before release. Other response types pass through on default routes. Use a [trusted Python rewrite](private-hooks.md) for application-specific edits. Keep every unguarded route isolated.
 
 ## Release criteria and roadmap
 

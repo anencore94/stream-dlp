@@ -45,6 +45,12 @@ def load_litellm_scanner(path, *, guardrail_name="stream-dlp") -> Scanner | Agen
         raise ValueError("the selected guardrail must enable pre_call and set default_on to true")
     patterns = params.get("dlp_patterns")
     proximity = params.get("dlp_proximity")
+    presets = params.get("dlp_presets")
+    if presets is not None and (
+        not isinstance(presets, list)
+        or any(not isinstance(p, str) or p.startswith("os.environ/") for p in presets)
+    ):
+        raise ValueError("dlp_presets must be a list of literal preset names")
     # LiteLLM can resolve settings through a secret manager at startup. An
     # independently started ingress can share the exact policy only from literals.
     if patterns is not None and (
@@ -87,3 +93,137 @@ class StreamDlp(CustomGuardrail):
                 guardrail_name=self.guardrail_name, message="Request matched DLP policy", blocked_content=True
             )
         return data
+
+
+class StreamDlpGuardrail(CustomGuardrail):
+    """Block or mask matches on every route LiteLLM translates for guardrails.
+
+    LiteLLM extracts request and response text from Chat Completions,
+    Anthropic Messages, Responses and streamed replies, then calls
+    ``apply_guardrail``. Use ``StreamDlp`` instead when a Chat agent transcript
+    must be rejected for unsupported fields or checked across turns.
+
+    Settings: ``dlp_presets``, ``dlp_patterns``, ``dlp_proximity``, ``dlp_luhn``,
+    ``dlp_code_files`` and ``dlp_code_width``, or ``dlp_policy_file`` alone.
+    ``dlp_action`` is ``"block"`` (default) or ``"mask"``. Masking replaces each
+    request match with ``[REDACTED:<rule>]``. Responses, code references and
+    tool-call arguments are always blocked: LiteLLM drops rewrites of a
+    streamed reply, so masking a response could release the original text.
+
+    Streams are withheld until the end-of-stream verdict by default
+    (``streaming_buffer_until_moderated``). A guardrail that released chunks
+    first would send a value split across chunks before it could judge it.
+    """
+
+    streaming_buffer_until_moderated = True
+    streaming_hold_tool_calls = True
+
+    def __init__(self, **kwargs):
+        from .findings import unified_rules
+
+        settings = {name: kwargs.pop(name) for name in list(kwargs) if name.startswith("dlp_")}
+        super().__init__(**kwargs)
+        self.rules, self.action, self.join_results = unified_rules(settings)
+
+    @classmethod
+    def get_supported_event_hooks(cls):
+        from litellm.types.guardrails import GuardrailEventHooks
+
+        return [GuardrailEventHooks.pre_call, GuardrailEventHooks.during_call, GuardrailEventHooks.post_call]
+
+    def _deny(self, input_type, rule):
+        side = "Request" if input_type == "request" else "Response"
+        raise GuardrailRaisedException(
+            guardrail_name=self.guardrail_name, message=f"{side} matched DLP policy ({rule})",
+            blocked_content=True,
+        )
+
+    async def apply_guardrail(self, inputs, request_data, input_type, logging_obj=None):
+        if self.join_results and input_type == "request":
+            # Use original item boundaries, never the flattened list of extracted text.
+            try:
+                for group in _result_groups(request_data):
+                    hit = self.rules.first(group.encode("utf-8"))
+                    if hit is not None:
+                        self._deny(input_type, hit[0])
+            except (TypeError, ValueError):
+                raise GuardrailRaisedException(guardrail_name=self.guardrail_name,
+                                              message="Unsupported DLP tool result") from None
+        texts = inputs.get("texts") or []
+        out = []
+        for text in texts:
+            if not isinstance(text, str):
+                raise GuardrailRaisedException(guardrail_name=self.guardrail_name, message="Unsupported DLP input")
+            if self.action == "mask" and input_type == "request":
+                masked, rules = self.rules.mask(text)
+                code = [r for r in rules if r.startswith("code/")]
+                if code:
+                    self._deny(input_type, code[0])
+                out.append(masked)
+                continue
+            hit = self.rules.first(text.encode("utf-8", errors="surrogatepass"))
+            if hit is not None:
+                self._deny(input_type, hit[0])
+            out.append(text)
+        for call in inputs.get("tool_calls") or []:
+            function = call.get("function") if isinstance(call, dict) else getattr(call, "function", None)
+            for part in (_field(function, "name"), _field(function, "arguments")):
+                if isinstance(part, str):
+                    hit = self.rules.first(part.encode("utf-8", errors="surrogatepass"))
+                    if hit is not None:
+                        self._deny(input_type, hit[0])
+        if texts:
+            inputs["texts"] = out
+        return inputs
+
+
+def _field(value, name):
+    if isinstance(value, dict):
+        return value.get(name)
+    return getattr(value, name, None)
+
+
+def _tool_text(value):
+    if isinstance(value, str):
+        return value
+    if not isinstance(value, list) or not value:
+        raise ValueError
+    chunks = []
+    for part in value:
+        if (_field(part, "type") not in ("text", "input_text")
+                or not isinstance(_field(part, "text"), str)):
+            raise ValueError
+        chunks.append(_field(part, "text"))
+    return "".join(chunks)
+
+
+def _runs(items, key, kind, payload):
+    run = []
+    for item in items:
+        if _field(item, key) == kind:
+            value = _field(item, payload)
+            text = _tool_text(value)
+            if isinstance(value, list) and len(value) > 1:
+                yield text
+            run.append(text)
+        else:
+            if len(run) > 1:
+                yield "".join(run)
+            run.clear()
+    if len(run) > 1:
+        yield "".join(run)
+
+
+def _result_groups(data):
+    if not isinstance(data, dict):
+        raise ValueError
+    items = data.get("input")
+    if isinstance(items, list):
+        yield from _runs(items, "type", "function_call_output", "output")
+    messages = data.get("messages")
+    if isinstance(messages, list):
+        yield from _runs(messages, "role", "tool", "content")
+        for message in messages:
+            blocks = _field(message, "content")
+            if _field(message, "role") == "user" and isinstance(blocks, list):
+                yield from _runs(blocks, "type", "tool_result", "content")

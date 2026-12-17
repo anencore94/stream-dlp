@@ -26,7 +26,7 @@ class PackageGuide(unittest.TestCase):
             ("Local agents and cross-turn inputs", 1),
             ("Scan bytes in Python", 2),
             ("Guard a tool call and its result", 2),
-            ("Filter an iterable in a source build", 2),
+            ("Filter an iterable", 2),
         ]:
             with self.subTest(title=title), tempfile.TemporaryDirectory() as folder:
                 blocks = re.findall(r"^```python\n(.*?)^```$", section(title), re.M | re.S)
@@ -34,7 +34,7 @@ class PackageGuide(unittest.TestCase):
                 self.assertEqual(run(folder, "-c", "\n".join(blocks)), b"")
 
     def test_same_json_in_check_pipe_and_python(self):
-        text = section("Share one JSON policy between the CLI and Python (source build)")
+        text = section("Share one JSON policy between the CLI and Python")
         policy, = re.findall(r"^```json\n(.*?)^```$", text, re.M | re.S)
         code, = re.findall(r"^```python\n(.*?)^```$", text, re.M | re.S)
         command, = re.findall(r"`(python -m streamredact redact [^`]+)`", text)

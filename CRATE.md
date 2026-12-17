@@ -9,7 +9,7 @@ Use Rust 1.85 or newer. To experiment without installing Rust, [open the browser
 ```sh
 cargo new --bin redact-example
 cd redact-example
-cargo add streamredact@0.2.1
+cargo add streamredact@0.2.2
 ```
 
 Replace `src/main.rs` with this complete program. Run `cargo run --quiet` to print `ticket [ID] closed`.

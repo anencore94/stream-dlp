@@ -64,17 +64,24 @@ def _located(data, findings):
         previous = start
 
 
-def _paths(args):
+def _paths(args, onerror):
     for name in args or ["-"]:
         if name == "-":
             yield "-"
             continue
         path = Path(name)
-        if path.is_dir():
-            for root, dirs, files in os.walk(path):
+        try:
+            directory = path.is_dir()
+        except OSError as exc:
+            onerror(exc)
+            continue
+        if directory:
+            for root, dirs, files in os.walk(path, onerror=onerror):
                 dirs[:] = sorted(d for d in dirs if d not in _SKIP_DIRS)
                 for file in sorted(files):
-                    yield str(Path(root) / file)
+                    entry = str(Path(root) / file)
+                    # Path normalizes "./-" to the stdin sentinel.
+                    yield os.path.join(".", "-") if entry == "-" else entry
         else:
             yield name
 
@@ -87,7 +94,13 @@ def _scan(args, out, err):
         return 2
     total = 0
     problems = 0
-    for name in _paths(args.paths):
+
+    def directory_error(exc):
+        nonlocal problems
+        print(f"streamredact: {exc.filename}: cannot inspect directory: {exc.strerror}", file=err)
+        problems += 1
+
+    for name in _paths(args.paths, directory_error):
         try:
             if name == "-":
                 data = sys.stdin.buffer.read(_MAX_FILE + 1)
@@ -168,12 +181,17 @@ def main(argv=None, out=None, err=None, *, prog="streamredact"):
     redact.add_argument("--pattern", action="append", default=[], help="bounded byte regex (repeatable)")
     redact.add_argument("--preset", action="append", default=[], help="built-in preset (repeatable)")
     redact.add_argument("--policy", help="JSON rules file instead of inline rules")
-    scan = sub.add_parser("scan", help="scan files, directories or standard input")
+    scan = sub.add_parser(
+        "scan", help="scan files, directories or standard input",
+        description="Report locations without printing matched bytes. Files over 16 MiB are skipped with an error.",
+        epilog="Exit 0 for a clean scan, 1 for findings (even with read errors), "
+               "2 for invalid settings or an incomplete scan without findings. Check stderr for skipped paths.",
+    )
     scan.add_argument("--preset", action="append", default=[], metavar="NAME",
                       help=f"built-in rule pack ({', '.join(preset_names())}); repeatable")
     scan.add_argument("--policy", metavar="FILE", help="JSON policy with dlp_patterns, dlp_presets and related fields")
     scan.add_argument("--json", action="store_true", help="print one JSON object per finding")
-    scan.add_argument("paths", nargs="*", metavar="PATH", help="files or directories; '-' or none reads stdin")
+    scan.add_argument("paths", nargs="*", metavar="PATH", help="files or directories; '-' or none reads stdin, './-' reads a file named '-'")
     presets = sub.add_parser("presets", help="list built-in rules")
     presets.add_argument("name", nargs="?")
     presets.add_argument("--patterns", action="store_true", help="also print each regex")

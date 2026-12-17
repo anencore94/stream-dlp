@@ -1,12 +1,14 @@
 """Built-in presets through the installed policy loader, agent checks and the scan CLI."""
 
 import io
+import os
 import json
 import subprocess
 import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from streamredact_adapter.cli import main
 from streamredact_adapter.rules import _compile_rules, expand_presets, load_agent_policy
@@ -63,6 +65,46 @@ class ScanCliTests(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         code = main(list(argv), out=out, err=err)
         return code, out.getvalue(), err.getvalue()
+
+    def test_directory_error_is_not_a_clean_scan(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            denied = root / "unreadable"
+            denied.mkdir()
+            readable = root / "visible"
+            readable.mkdir()
+            original = os.scandir
+
+            def restricted(path):
+                if Path(path) == denied:
+                    raise PermissionError(13, "Permission denied", str(denied))
+                return original(path)
+
+            with patch("os.scandir", side_effect=restricted):
+                args = ("scan", "--json", "--preset", "secrets", str(root))
+                code, out, err = self.run_cli(*args)
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn(str(denied), err)
+                (readable / "example").write_text(AWS)
+                code, out, err = self.run_cli(*args)
+                self.assertEqual(code, 1)
+                self.assertEqual(json.loads(out)["rule"], "secrets/aws-access-key-id")
+                self.assertIn(str(denied), err)
+                self.assertNotIn(AWS, out + err)
+
+    def test_directory_entry_named_dash_does_not_consume_stdin(self):
+        with TemporaryDirectory() as temp:
+            (Path(temp) / "-").write_text(AWS)
+            result = subprocess.run(
+                [sys.executable, "-I", "-m", "streamredact", "scan", "--json",
+                 "--preset", "secrets", ".", "-"],
+                cwd=temp, input=GITHUB, text=True, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            rows = [json.loads(line) for line in result.stdout.splitlines()]
+            self.assertEqual([(row["path"], row["rule"]) for row in rows], [
+                (os.path.join(".", "-"), "secrets/aws-access-key-id"),
+                ("-", "secrets/github-token"),
+            ])
 
     def test_reports_every_finding_with_position_and_never_the_excerpt(self):
         with TemporaryDirectory() as temp:

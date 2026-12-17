@@ -54,6 +54,21 @@ try {
     }
     await page.getByRole('link',{name:'Back to settings'}).press('Enter');
     assert.equal(await page.evaluate(()=>document.activeElement.id),'settings');
+    // Enlarge only the root font. Fixed pixel text would ignore this preference.
+    await page.evaluate(()=>{document.documentElement.style.fontSize='32px'});
+    for(const selector of ['body','#field','#rule','#mode','#play']){
+      assert.equal(await page.locator(selector).evaluate(e=>getComputedStyle(e).fontSize),'32px');
+    }
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    for(const selector of ['#field','#rule']){
+      assert(await page.locator(selector).evaluate(e=>
+        !CSS.supports('field-sizing','content') || e.scrollHeight<=e.clientHeight+1));
+    }
+    await page.selectOption('#mode','Replace');
+    assert.equal(await page.textContent('#out'),'job=72  customer=[ID]  status=ready');
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.evaluate(()=>{document.documentElement.style.removeProperty('font-size')});
+    await page.getByRole('button',{name:'Log line'}).click();
     const checkPython = async expected => {
       const code = await page.inputValue('#code');
       assert(code.includes('policy = Scanner('));

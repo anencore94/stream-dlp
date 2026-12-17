@@ -52,6 +52,19 @@ class Quickstarts(unittest.TestCase):
         self.assertEqual(run_local(binary, *args, data=b"ticket DEMO-123456 closed"), b"ticket  closed")
         self.assertEqual(run_local(binary, *args, data=b"DEMO-1234567"), b"DEMO-1234567")
 
+    def test_streaming_marker_covers_dense_fields_on_the_published_wheel(self):
+        from streamredact import Redactor
+
+        pattern = r"DEMO-[0-9]{6}\b"
+        payload = b"DEMO-123456 " * 1001 + b"DEMO-1234567"
+        expected = b"[ID] " * 1001 + b"DEMO-1234567"
+        cli = Path(sys.executable).with_name("streamredact")
+        self.assertEqual(run_local(cli, "redact", "--pattern", pattern,
+                                   "--replacement", "[ID]", data=payload), expected)
+        field = Redactor(patterns=[pattern], replacement=b"[ID]")
+        chunks = (payload[i:i+17] for i in range(0, len(payload), 17))
+        self.assertEqual(b"".join(field.push(c) for c in chunks) + field.finish(), expected)
+
     def test_model_strings(self):
         strings = runpy.run_path(str(ROOT / "examples/streaming/recipes.py"))["model_strings"]
 

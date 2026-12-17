@@ -12,6 +12,7 @@ on:
       - 'Cargo.lock'
       - 'scripts/check-installed-scenarios.sh'
       - 'scripts/check-python-first-run.sh'
+      - 'scripts/check-request-mask.py'
       - 'integration/optional/test_cli_entrypoints.py'
       - 'integration/optional/test_redact_check.py'
       - 'integration/optional/test_chunk_iterators.py'

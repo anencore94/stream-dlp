@@ -3,7 +3,7 @@
 **Redact sensitive bytes before they leave your stream.** A log reader gets `ticket DEMO-12` and then `3456 closed`. Neither chunk contains the full ID. StreamRedact remembers enough of the first read to produce `ticket [ID] closed`.
 
 - **Filter a stream** to delete matches or replace them with a marker. Earlier bytes can leave immediately and cannot be recalled.
-- **Block a request** when denial must mean zero provider bytes. Hold the entire request, scan it and only connect or send after an allow decision.
+- **Block a request** when denial must mean zero provider bytes. Hold the entire request, scan it and only connect or send after an allow decision. [Try the async Python example](docs/stream-redaction.md#block-before-async-dispatch).
 
 **[Try it in your browser](https://anencore94.github.io/streamredact/)** · [Download offline (0.2.1)](https://github.com/anencore94/streamredact/releases/download/v0.2.1/stream-lab.html) · [Demo walkthrough](docs/stream-lab.md) · [README for coding agents](README.agent.md) · [Rust API](docs/stream-redaction.md) · MIT
 

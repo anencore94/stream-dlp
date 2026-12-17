@@ -37,6 +37,10 @@ For the same interface, save the live page as HTML source with `curl -fL https:/
 
 The display decodes arbitrary bytes for readability. A split UTF-8 character may appear as a replacement character. The engine uses bytes throughout. For structured records see the [five runnable recipes](../examples/streaming/recipes.py).
 
+### When the output is empty
+
+**No bytes sent yet** means the replay is still in progress. At the final step, the lab distinguishes an empty input, an entirely removed field and a blocked request. The explanation appears outside the output bytes. A visible `—` in the output is an actual three-byte character. Select **Show hex bytes** to see `e2 80 94`.
+
 ### When the final output contains broken text
 
 Try `é` with the byte regex `\xC3`. The input bytes are `c3 a9`. Remove leaves `a9` and Replace writes `5b 49 44 5d a9`. Neither is valid UTF-8. The lab announces this after the final step. Turn on **Show hex bytes** to see what the Python example writes. The `�` in the text preview is a display fallback. To remove the whole character, match `\xC3\xA9`.

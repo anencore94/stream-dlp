@@ -163,8 +163,12 @@ try {
     await checkAccessibility(page);
     await page.selectOption('#mode','Block');
     assert.equal(await page.textContent('#sent'),'0');
-    assert.equal(await page.textContent('#out'),'—');
+    assert.equal(await page.textContent('#out'),'');
+    assert(await page.isHidden('#out'));
+    assert.equal(await page.textContent('#empty-output'),'Request blocked. No bytes sent.');
+    await checkAccessibility(page);
     await page.press('#prev','Enter');
+    assert.equal(await page.textContent('#empty-output'),'No bytes sent yet.');
     await page.press('#next','Enter');
     assert(await page.locator('#next').evaluate(el=>el===document.activeElement));
     assert(await page.isDisabled('#next'));
@@ -185,6 +189,8 @@ try {
     assert.equal(await page.textContent('#stage'),'Allowed');
     await checkPython('Allowed '+Buffer.byteLength(unicode)+' bytes sent\n');
     await page.fill('#rule','[');
+    assert(await page.isHidden('#empty-output'));
+    assert.equal(await page.textContent('#empty-output'),'');
     assert(await page.isDisabled('#hex'));
     assert(await page.isDisabled('#play'));
     assert(await page.isDisabled('#slow'));
@@ -224,6 +230,24 @@ try {
     assert.equal(await page.textContent('#sent'),'0');
     assert.doesNotMatch(await page.textContent('#status'),/not valid UTF-8/);
     await checkPython('');
+    assert.equal(await page.textContent('#empty-output'),'All input removed. No bytes sent.');
+    await page.fill('#field','');
+    for(const mode of ['Remove','Replace','Block']){
+      await page.selectOption('#mode',mode);
+      assert.equal(await page.textContent('#out'),'');
+      assert(await page.isVisible('#empty-output'));
+      assert.equal(await page.textContent('#empty-output'),'Empty input. No bytes sent.');
+      await checkPython(mode==='Block'?'Allowed 0 bytes sent\n':'');
+    }
+    await page.fill('#field','—');
+    assert.equal(await page.textContent('#sent'),'3');
+    assert.equal(await page.textContent('#out'),'e2 80 94');
+    assert(await page.isHidden('#empty-output'));
+    await page.uncheck('#hex');
+    await page.selectOption('#mode','Remove');
+    assert(await page.isVisible('#out'));
+    assert.equal(await page.textContent('#out'),'—');
+    await checkPython('—');
     await page.fill('#rule','absent');
     await page.fill('#field','�');
     await page.selectOption('#mode','Remove');

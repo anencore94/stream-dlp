@@ -6,7 +6,7 @@
 - **Block a request** when denial must mean zero provider bytes. Hold the entire request, scan it and only connect or send after an allow decision.
 
 ```sh
-python -m pip install 'streamredact==0.2.1'
+python -m pip install 'streamredact==0.2.2'
 ```
 
 ```python
@@ -33,7 +33,7 @@ StreamRedact checks AI agent tool arguments and results locally before they leav
 For a local wheel, add `--no-index --find-links ./wheels` to the install command. From a source checkout, use `python -m pip install ./bindings/python` instead.
 
 ```sh
-python -m pip install 'streamredact==0.2.1'
+python -m pip install 'streamredact==0.2.2'
 streamredact evaluate --demo
 streamredact scan --preset secrets --preset pii-kr .   # rule, line, column; never the value
 streamredact presets --patterns                         # list the built-in rules
@@ -49,7 +49,7 @@ streamredact evaluate --policy policy.json cases.jsonl --json
 
 Each line has an `expect` value of `allow` or `block` and one of `result` (text), `tool` plus `arguments` (name and JSON string), or `chat` (Chat Completions object). The report shows counts, recall, false-positive rate and up to 20 mismatch line numbers. Exit codes are 0 for agreement, 1 for mismatches and 2 for input errors. The base install runs the evaluator offline. Install the `litellm` extra to run the proxy adapter.
 
-**Before using request masking** on PyPI 0.2.1, keep LiteLLM in `block` mode if a field could contain more than 1,000 matches. In that version `NamedRules.mask` can leave later matches unchanged. This limit does not apply to the streaming redactor above. See the [installed masker check](https://github.com/anencore94/streamredact/blob/main/integration/gateways.md#check-the-installed-request-masker).
+**LiteLLM request masking** in 0.2.2 covers matches beyond the first 1,000. On 0.2.1, keep LiteLLM in `block` mode if a field could contain more than 1,000 matches. In that version `NamedRules.mask` can leave later matches unchanged. This limit does not apply to the streaming redactor above. See the [installed masker check](https://github.com/anencore94/streamredact/blob/main/integration/gateways.md#check-the-installed-request-masker).
 
 Use the same presets in code:
 
@@ -103,7 +103,7 @@ Use authenticated host IDs and ordered turns from zero. Refuse dispatch on excep
 Install the development wheel with the `gateway` extra. In an activated environment with the wheel in `./wheels`, run the following commands after setting `STREAMREDACT_CLIENT_TOKEN` and `STREAMREDACT_UPSTREAM_TOKEN` to different secrets. The latter is your Bifrost virtual key or LiteLLM proxy key.
 
 ```sh
-python -m pip install 'streamredact[gateway]==0.2.1'
+python -m pip install 'streamredact[gateway]==0.2.2'
 printf '%s\n' '{"dlp_patterns":["DEMO-[0-9]{6}"]}' > policy.json
 streamredact-gateway --gateway bifrost --base-url http://127.0.0.1:8080 --model openai/gpt-4o-mini --policy policy.json
 ```
@@ -124,7 +124,7 @@ The optional `[substrate]` extra installs the gRPC and Envoy protobuf dependenci
 
 ## Run the CLI with a specific Python interpreter
 
-In a source build, use `python -m streamredact` when the console script is missing from your PATH or multiple virtual environments are installed. The [module tests](https://github.com/anencore94/streamredact/blob/main/integration/optional/test_cli_entrypoints.py) compare both entry points with binary input. On the published 0.2.1 wheel use `python -m streamredact_adapter.cli` instead.
+Use `python -m streamredact` when the console script is missing from your PATH or multiple virtual environments are installed. The [module tests](https://github.com/anencore94/streamredact/blob/main/integration/optional/test_cli_entrypoints.py) compare both entry points with binary input. On the published 0.2.1 wheel use `python -m streamredact_adapter.cli` instead.
 
 ```sh
 python -m streamredact --version
@@ -137,7 +137,7 @@ python -m streamredact evaluate --demo
 Install the published package in a Python virtual environment. It includes the agent and code APIs.
 
 ```sh
-python -m pip install 'streamredact==0.2.1'
+python -m pip install 'streamredact==0.2.2'
 ```
 
 ```python
@@ -225,7 +225,7 @@ A caller building its own gateway can open a `scanner.chat_stream()` session and
 Install the adapter extra in the proxy's Python environment. The development scenario suite uses LiteLLM 1.113.0.
 
 ```sh
-python -m pip install 'streamredact[litellm]==0.2.1'
+python -m pip install 'streamredact[litellm]==0.2.2'
 ```
 
 Save this as `litellm.yaml`.
@@ -300,9 +300,9 @@ Verify a deny case when deploying. LiteLLM can continue starting when custom gua
 
 The Rust regex engine defaults to ASCII case-insensitive matching. A pattern must consume between 1 and 1,024 bytes, and assertions are limited to ASCII word boundaries and their negation. A proximity rule matches two whole ASCII words in either order. The gap counts bytes, including punctuation and newlines. The policy supports up to 128 rules. Each regex pattern source is limited to 4,096 bytes.
 
-## Filter an iterable in a source build
+## Filter an iterable
 
-Install from the checkout with `python -m pip install ./bindings/python`. These two helpers are not in the published 0.2.1 wheel. Create one iterator per decoded field. Each one emits nonempty byte chunks as they become available and flushes the final bytes on normal exhaustion.
+Create one iterator per decoded field. Each one emits nonempty byte chunks as they become available and flushes the final bytes on normal exhaustion.
 
 ```python
 from streamredact import Scanner, redact_chunks, redact_chunks_async
@@ -337,7 +337,7 @@ assert sent == b"ticket [ID] closed"
 
 Joining is convenient for small fixtures. For a live stream, write each result as it arrives. The iterator reads only as needed to produce output. The caller manages the source lifetime. If reading fails or the task is cancelled, pending bytes are discarded and the error propagates. Earlier writes cannot be recalled. For zero-byte denial, hold the complete request and inspect it before dispatch. See the [iterator scenarios](https://github.com/anencore94/streamredact/blob/main/integration/optional/test_chunk_iterators.py).
 
-## Share one JSON policy between the CLI and Python (source build)
+## Share one JSON policy between the CLI and Python
 
 Save the following as `rules.json`. The JSON string needs two backslashes for the regex word boundary.
 
@@ -359,15 +359,15 @@ assert b"".join(redact_chunks(parts, policy=policy, replacement=b"[ID]")) == b"t
 The loader returns a reusable `Scanner`. Reload explicitly after changing the file.
 The accepted keys are `dlp_patterns`, `dlp_presets`, `dlp_proximity` and `dlp_luhn`.
 Missing files, invalid rules and unsupported keys raise `ValueError` before filtering.
-Stop forwarding if configuration fails. This helper requires a source build.
+Stop forwarding if configuration fails.
 
-## Editor support in source builds
+## Editor support
 
-The source build ships type information for `streamredact` and `streamredact_native`. Select the environment where you installed it in your editor. With a type checker enabled, passing `"[ID]"` as a replacement is flagged before execution. Use `b"[ID]"` instead. A scan returns either `None` or a tuple of rule index, start byte and exclusive end byte. The [consumer test](https://github.com/anencore94/streamredact/blob/main/integration/optional/test_python_types.py) checks the declared types and exercises a split ID.
+The wheel ships type information for `streamredact` and `streamredact_native`. Select the environment where you installed it in your editor. With a type checker enabled, passing `"[ID]"` as a replacement is flagged before execution. Use `b"[ID]"` instead. A scan returns either `None` or a tuple of rule index, start byte and exclusive end byte. The [consumer test](https://github.com/anencore94/streamredact/blob/main/integration/optional/test_python_types.py) checks the declared types and exercises a split ID.
 
 ## Filter a byte stream
 
-From a source build, run `streamredact redact --check --pattern 'DEMO-[0-9]{6}' --replacement '[ID]'` before attaching a pipe. This checks the policy and marker without reading stdin or writing stdout. A diagnostic goes to stderr. Exit 0 means the configuration compiled, and 2 means invalid settings. For `--policy FILE`, use a UTF-8 JSON object up to 1 MiB with unique keys. File diagnostics distinguish unreadable paths, oversized files, encoding errors, invalid JSON and a wrong top-level type without echoing the path or its contents. Remove `--check` to process data. Use `evaluate` on labeled cases to test whether the policy makes the intended decisions. The [preflight tests](https://github.com/anencore94/streamredact/blob/main/integration/optional/test_redact_check.py) exercise valid and invalid policies.
+Run `streamredact redact --check --pattern 'DEMO-[0-9]{6}' --replacement '[ID]'` before attaching a pipe. This checks the policy and marker without reading stdin or writing stdout. A diagnostic goes to stderr. Exit 0 means the configuration compiled, and 2 means invalid settings. For `--policy FILE`, use a UTF-8 JSON object up to 1 MiB with unique keys. File diagnostics distinguish unreadable paths, oversized files, encoding errors, invalid JSON and a wrong top-level type without echoing the path or its contents. Remove `--check` to process data. Use `evaluate` on labeled cases to test whether the policy makes the intended decisions. The [preflight tests](https://github.com/anencore94/streamredact/blob/main/integration/optional/test_redact_check.py) exercise valid and invalid policies.
 
 Run `printf 'a DEMO-123456!' | streamredact redact --pattern 'DEMO-[0-9]{6}'` to get `a !`. Repeat `--pattern`, add `--preset`, or use a JSON `--policy FILE` containing patterns, presets, proximity and Luhn settings. The CLI compiles before reading stdin and returns 2 for invalid policies. It treats the entire pipe as one binary field.
 
@@ -375,4 +375,4 @@ For many fields, create a `Scanner(patterns, [])` once and call its `redactor()`
 
 ## Migrating from stream-dlp 0.2.0
 
-Install `streamredact==0.2.1` in a fresh environment. Switch Python imports from `stream_dlp` to `streamredact` and from `stream_dlp_adapter` to `streamredact_adapter`. Use the `streamredact`, `streamredact-gateway` and `streamredact-tool-hook` commands. Update LiteLLM class names from `StreamDlp` and `StreamDlpGuardrail` to `StreamRedact` and `StreamRedactGuardrail`. Change the default guardrail name to `streamredact` and the environment variable prefix to `STREAMREDACT_`. Keep existing `dlp_` policy keys. Recheck a permitted and a denied request before switching traffic.
+Install `streamredact==0.2.2` in a fresh environment. Switch Python imports from `stream_dlp` to `streamredact` and from `stream_dlp_adapter` to `streamredact_adapter`. Use the `streamredact`, `streamredact-gateway` and `streamredact-tool-hook` commands. Update LiteLLM class names from `StreamDlp` and `StreamDlpGuardrail` to `StreamRedact` and `StreamRedactGuardrail`. Change the default guardrail name to `streamredact` and the environment variable prefix to `STREAMREDACT_`. Keep existing `dlp_` policy keys. Recheck a permitted and a denied request before switching traffic.

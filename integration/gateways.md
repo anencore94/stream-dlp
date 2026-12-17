@@ -77,7 +77,7 @@ guardrails:
 
 ### Check the installed request masker
 
-The published StreamRedact 0.2.1 adapter can leave matches beyond the first 1,000 in a field unchanged. Use `dlp_action: block` when a field could exceed that limit. The source build separates masking from the CLI reporting limit. Both builds may report the same version.
+The published StreamRedact 0.2.1 adapter can leave matches beyond the first 1,000 in a field unchanged. Use `dlp_action: block` when a field could exceed that limit. Upgrade to 0.2.2 to mask all matches. The CLI still reports at most 1,000 findings per file.
 
 From a trusted checkout, use the Python interpreter that runs your proxy. This [offline check](../scripts/check-request-mask.py) uses synthetic text and the installed `NamedRules.mask` implementation. It needs no LiteLLM installation, provider or credentials.
 

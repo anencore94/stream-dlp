@@ -21,6 +21,10 @@ The lab holds the entire input and trace for replay. The retained counter descri
 
 [![Byte lab displaying an ID removed across two reads](stream-lab.png)](https://anencore94.github.io/streamredact/)
 
+## Inspect a split UTF-8 character
+
+Select **Log line**, enter `한🙂 DEMO-123456!` and set one byte per read. In text view a partial character may look like `�`. Toggle **Show hex bytes** to inspect the actual bytes at the current step. The first three reads are `ed`, `95`, `9c` for `한`. At the final step Remove delivers `한🙂 !` and Block sends zero bytes. The [browser test](../examples/stream-lab/check.mjs) also verifies that a leading UTF-8 byte order mark survives, that the Python snippet stays unchanged, and that keyboard focus stays on the step buttons at either end.
+
 ## Offline use
 
 For the same interface, save the live page as HTML source with `curl -fL https://anencore94.github.io/streamredact/ -o stream-lab.html` and open it locally. The [original 0.2.1 offline release](https://github.com/anencore94/streamredact/releases/download/v0.2.1/stream-lab.html) supports the slider and both actions. It predates the scenario buttons and Python generator.

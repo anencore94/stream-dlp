@@ -1,12 +1,22 @@
 """Incremental byte filtering with the native StreamRedact engine."""
 
 from collections.abc import AsyncIterable, AsyncIterator, Iterable, Iterator
+from os import PathLike
 
 from streamredact_native import Redactor, Scanner
 
-__all__ = ["Redactor", "Scanner", "redact_chunks", "redact_chunks_async"]
+__all__ = ["Redactor", "Scanner", "load_redaction_policy", "redact_chunks", "redact_chunks_async"]
 
 _Chunk = bytes | bytearray | memoryview
+
+
+def load_redaction_policy(path: str | PathLike[str]) -> Scanner:
+    """Compile a UTF-8 JSON file as for redact --policy. Invalid files raise ValueError."""
+    from streamredact_adapter.findings import redaction_scanner
+    from streamredact_adapter.rules import read_policy
+
+    scanner: Scanner = redaction_scanner(read_policy(path))
+    return scanner
 
 
 def redact_chunks(

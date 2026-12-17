@@ -28,13 +28,13 @@ class Entrypoints(unittest.TestCase):
 
     def test_one_policy_from_preflight_to_binary_pipe_and_sdk(self):
         import json
-        from streamredact import Scanner, redact_chunks
+        from streamredact import load_redaction_policy, redact_chunks
 
         patterns = [r"DEMO-[0-9]{6}\b"]
-        policy = Scanner(patterns)
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "sample rules.json"
             path.write_text(json.dumps({"dlp_patterns": patterns}), encoding="utf-8")
+            policy = load_redaction_policy(path)
             args = ["redact", "--policy", str(path), "--replacement", "[ID]"]
             checked = call(COMMANDS[0], *args, "--check")
             self.assertEqual(checked.returncode, 0, checked.stderr)

@@ -316,6 +316,30 @@ async def forward(parts, send):
 
 Joining is convenient for small fixtures. For a live stream, write each result as it arrives. The iterator reads only as needed to produce output. The caller manages the source lifetime. If reading fails or the task is cancelled, pending bytes are discarded and the error propagates. Earlier writes cannot be recalled. For zero-byte denial, hold the complete request and inspect it before dispatch. See the [iterator scenarios](https://github.com/anencore94/streamredact/blob/main/integration/optional/test_chunk_iterators.py).
 
+## Share one JSON policy between the CLI and Python (source build)
+
+Save the following as `rules.json`. The JSON string needs two backslashes for the regex word boundary.
+
+```json
+{"dlp_patterns":["DEMO-[0-9]{6}\\b"]}
+```
+
+Run `python -m streamredact redact --check --policy rules.json` from the same directory.
+Then reuse the file in the application without copying the regex into Python.
+
+```python
+from streamredact import load_redaction_policy, redact_chunks
+
+policy = load_redaction_policy("rules.json")
+parts = [b"ticket DEMO-12", b"3456 closed"]
+assert b"".join(redact_chunks(parts, policy=policy, replacement=b"[ID]")) == b"ticket [ID] closed"
+```
+
+The loader returns a reusable `Scanner`. Reload explicitly after changing the file.
+The accepted keys are `dlp_patterns`, `dlp_presets`, `dlp_proximity` and `dlp_luhn`.
+Missing files, invalid rules and unsupported keys raise `ValueError` before filtering.
+Stop forwarding if configuration fails. This helper requires a source build.
+
 ## Editor support in source builds
 
 The source build ships type information for `streamredact` and `streamredact_native`. Select the environment where you installed it in your editor. With a type checker enabled, passing `"[ID]"` as a replacement is flagged before execution. Use `b"[ID]"` instead. A scan returns either `None` or a tuple of rule index, start byte and exclusive end byte. The [consumer test](https://github.com/anencore94/streamredact/blob/main/integration/optional/test_python_types.py) checks the declared types and exercises a split ID.

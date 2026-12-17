@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from streamredact import load_redaction_policy
 from streamredact_adapter.findings import read_policy
 
 
@@ -33,6 +34,17 @@ class CheckRedaction(unittest.TestCase):
             self.check("--policy", policy, "--pattern", "private", status=2)
             policy.write_text('{"dlp_patterns":["private"],"typo":true}')
             self.check("--policy", policy, status=2)
+
+    def test_sdk_and_cli_reject_the_same_policy_without_echoing_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            policy = Path(folder) / "private.json"
+            for raw in [b'{}', b'{"dlp_patterns":["private.*"]}', b'{"dlp_presets":["private"]}',
+                        b'{"dlp_code_files":["private"]}', b'{"dlp_patterns":[],"dlp_patterns":["private"]}',
+                        b'{"dlp_patterns":["private"],"dlp_luhn":[true]}', b' ' * (1024 * 1024 + 1)]:
+                policy.write_bytes(raw)
+                with self.assertRaises(ValueError) as ctx:
+                    load_redaction_policy(str(policy))
+                self.assertEqual(self.check("--policy", policy, status=2).decode().strip(), str(ctx.exception))
 
     def test_policy_read_is_bounded(self):
         with patch.object(Path, "open") as opened:

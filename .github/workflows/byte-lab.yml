@@ -22,10 +22,15 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    # Exercise the same path handling as local folders with spaces.
+    defaults:
+      run:
+        working-directory: 'byte lab'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          path: 'byte lab'
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
@@ -43,7 +48,7 @@ jobs:
         with:
           name: verified-byte-lab
           path: |
-            dist/verified-lab/index.html
-            dist/verified-lab/SHA256SUMS
+            byte lab/dist/verified-lab/index.html
+            byte lab/dist/verified-lab/SHA256SUMS
           if-no-files-found: error
           retention-days: 7

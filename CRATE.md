@@ -2,24 +2,43 @@
 
 Remove sensitive bytes from a stream even when a match spans multiple reads. Compile a policy once and create a redactor per logical field. The matcher retains a bounded suffix between chunks. Streaming deletion and replacement can release earlier bytes. For zero provider bytes on denial, buffer the entire request and scan before sending.
 
+## Try it in a new project
+
+Use Rust 1.85 or newer. To experiment without installing Rust, [open the browser demo](https://anencore94.github.io/streamredact/) and choose **Replace**.
+
 ```sh
+cargo new --bin redact-example
+cd redact-example
 cargo add streamredact@0.2.1
 ```
 
+Replace `src/main.rs` with this complete program. Run `cargo run --quiet` to print `ticket [ID] closed`.
+
 ```rust
+use std::sync::Arc;
 use streamredact::Policy;
 
-let policy = Policy::compile(&[r"DEMO-[0-9]{6}"], &[]).unwrap();
-let mut redact = policy.redactor();
-let mut out = Vec::new();
-redact.push(b"ticket DEMO-12", &mut out).unwrap();
-redact.push(b"3456 closed", &mut out).unwrap();
-redact.finish(&mut out).unwrap();
-assert_eq!(out, b"ticket  closed");
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let policy = Arc::new(Policy::compile(&[r"DEMO-[0-9]{6}\b"], &[])?);
+    let mut stream = policy.replacer_shared(b"[ID]");
+    let mut out = Vec::new();
+    stream.push(b"ticket DEMO-12", &mut out)?;
+    stream.push(b"3456 closed", &mut out)?;
+    let count = stream.finish(&mut out)?;
+    assert_eq!(count, 1);
+    assert_eq!(out, b"ticket [ID] closed");
+    println!("{}", std::str::from_utf8(&out)?);
+    Ok(())
+}
 ```
 
-The second argument to `Policy::compile` is the list of proximity rules. Call `finish` at the end of every field. Use `Policy::replacer_shared` for a visible marker. Patterns ignore ASCII case by default. Decode structured fields before inspection and re-encode them for transport.
+The empty slice in `Policy::compile` means no proximity rules. The regex ignores ASCII case by default. Its trailing `\b` leaves `DEMO-1234567` intact. Call `finish` once to release the tail and get the number of replaced groups.
 
+- **Delete** with `policy.redactor()`. Its `finish` returns `()` on success, so omit the count assertion. The output becomes `ticket  closed`.
+- **Replace** with `policy.replacer_shared(b"[ID]")` as above. Clone the `Arc` to share the compiled policy and start a fresh stream for each field.
+- **Block** with `policy.scan()`. Hold the complete request until every field passes. Only then connect and send. A streaming writer cannot recall earlier output.
+
+Decode structured fields before inspection and re-encode them for transport. Keep binary output as bytes unless the destination requires valid text.
 
 [API documentation](https://docs.rs/streamredact) · [Python and CLI](https://pypi.org/project/streamredact/) · MIT
 

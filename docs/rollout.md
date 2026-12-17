@@ -96,3 +96,14 @@ The three timed commands can run concurrently. Require all three to exit success
 | Live LiteLLM proxy | Four concurrent requests per wave, alternating denied and allowed waves across Chat, Messages and Responses with and without streaming. Every denied wave must add zero provider connections, body bytes and POSTs. Every control must reach the provider. |
 
 The verifier checks durations, monotonic counters, sample gaps and sampled RSS ceilings of 32 MiB for the Rust example, 128 MiB for the ASGI harness and 1 GiB for the LiteLLM child processes. These are fixture budgets. Minute samples can miss brief peaks. The paced workload exercises correctness over time and cannot establish peak throughput or production capacity.
+
+For the live proxy, only the last sample may have `complete: true`. Each new
+allowed request adds at least one body byte. With no new allows the byte counter
+must stay unchanged. The maximum wave time cannot decrease. These checks catch
+inconsistent logs after the run. The harness checks the provider directly
+during each denied wave.
+
+Run `python -E -s benchmarks/test_check_soak.py` to test the verifier without
+starting a proxy. On Python 3.10 and 3.12, the balanced fixture passed and all
+12 inconsistent proxy fixtures were rejected. This fixture test does not
+replace the timed release runs.

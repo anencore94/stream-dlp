@@ -57,6 +57,18 @@ A miss is an expected block that passed. A false alarm is an expected allow that
 
 The evaluator measures policy decisions. It cannot observe the routing, moderation or provider traffic of a deployed agent. See the [threat model](threat-model.md) for deployment assumptions.
 
+## Check a Python candidate before adding gateway dependencies
+
+From a checkout matching the [candidate workflow](../.github/workflows/candidate-wheels.yml) revision, extract one compatible wheel into an empty `dist/candidate` directory. Use a fresh environment on Linux or macOS. These checks require features from the checkout that the public 0.2.1 wheel does not include.
+
+```sh
+python3.12 -m venv dist/first-run
+dist/first-run/bin/python -I -m pip install --no-index --no-deps dist/candidate/*.whl
+scripts/check-python-first-run.sh dist/first-run/bin/python
+```
+
+The [offline check](../scripts/check-python-first-run.sh) prints the installed version and runs the CLI, policy preflight and iterator tests. One scenario reuses a synthetic rule in a JSON file and the Python SDK. The pipe replaces two IDs in binary data, the SDK reproduces the same bytes at every split, and a recording sink gets zero calls for the denied field. A seven-digit near miss reaches the sink unchanged. The test does not contact a provider.
+
 ## Build the local pilot kit
 
 On Apple silicon, start with the HTML above and the macOS wheel from the [candidate workflow](../.github/workflows/candidate-wheels.yml) in `dist/candidate`. From the repository root, run the checks below with Python 3.12.

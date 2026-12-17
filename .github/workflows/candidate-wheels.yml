@@ -11,6 +11,10 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'scripts/check-installed-scenarios.sh'
+      - 'scripts/check-python-first-run.sh'
+      - 'integration/optional/test_cli_entrypoints.py'
+      - 'integration/optional/test_redact_check.py'
+      - 'integration/optional/test_chunk_iterators.py'
       - '.github/workflows/candidate-wheels.yml'
 
 permissions:
@@ -67,7 +71,7 @@ jobs:
           py="$RUNNER_TEMP/abi/bin/python"
           "$py" -I -m pip install --no-deps dist/candidate/*.whl
           "$py" -I integration/test_stream.py -v
-          "$py" -I integration/optional/test_chunk_iterators.py -v
+          scripts/check-python-first-run.sh "$py"
           "$py" -I integration/test_chat_decoder.py -v
           "$py" -I integration/test_code.py -v
           "$py" -I integration/test_agent.py -v
@@ -89,6 +93,7 @@ jobs:
           assert row["is_direct"] and row["download_info"]["url"] == wheel.as_uri()
           assert row["download_info"]["archive_info"]["hashes"]["sha256"] == hashlib.sha256(wheel.read_bytes()).hexdigest()
           PY
+          scripts/check-python-first-run.sh "$py"
           scripts/check-installed-scenarios.sh "$py"
       - name: Test synthetic policy rollout and restore
         shell: bash
@@ -132,6 +137,7 @@ jobs:
           py="$RUNNER_TEMP/from-source/bin/python"
           cd "$RUNNER_TEMP"
           "$py" -I -m pip install --no-deps --no-cache-dir --config-settings=maturin.build-args=--locked "${source_archive[0]}"
+          "$GITHUB_WORKSPACE/scripts/check-python-first-run.sh" "$py"
           "$py" -I "$GITHUB_WORKSPACE/integration/test_stream.py" -v
           "$py" -I "$GITHUB_WORKSPACE/integration/test_chat_decoder.py" -v
           "$py" -I "$GITHUB_WORKSPACE/integration/test_code.py" -v

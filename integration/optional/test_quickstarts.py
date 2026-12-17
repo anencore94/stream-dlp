@@ -1,5 +1,7 @@
 """Run the public first-use examples from a trusted checkout against an installed wheel."""
+import asyncio
 import re
+import runpy
 import shlex
 import subprocess
 import sys
@@ -43,6 +45,49 @@ class Quickstarts(unittest.TestCase):
         binary = Path(sys.executable).with_name(cli)
         self.assertEqual(run_local(binary, *args, data=b"ticket DEMO-123456 closed"), b"ticket  closed")
         self.assertEqual(run_local(binary, *args, data=b"DEMO-1234567"), b"DEMO-1234567")
+
+    def test_model_strings(self):
+        strings = runpy.run_path(str(ROOT / "examples/streaming/recipes.py"))["model_strings"]
+
+        async def chunks(*parts):
+            for part in parts:
+                yield part
+
+        async def verify():
+            for value, expected in [
+                ("한🙂x DEMO-123456!é", "한🙂x !é"),
+                ("🙂DEMO-123456", "🙂"),
+                ("DEMO-1234567🙂", "DEMO-1234567🙂"),
+                ("한DEMO-123", "한DEMO-123"),
+                ("", ""),
+            ]:
+                for i in range(len(value) + 1):
+                    parts = chunks(value[:i], "", value[i:])
+                    result = [text async for text in strings(parts)]
+                    self.assertTrue(all(result))
+                    self.assertEqual("".join(result), expected)
+
+            async def live():
+                yield "한🙂x" * 128
+                self.assertTrue(output, "expected text before the next delta")
+                yield "!"
+
+            output = []
+            async for text in strings(live()):
+                output.append(text)
+            self.assertEqual("".join(output), "한🙂x" * 128 + "!")
+
+            async def interrupted():
+                yield "prefix DEMO-12"
+                raise ConnectionError
+
+            output = []
+            with self.assertRaises(ConnectionError):
+                async for text in strings(interrupted()):
+                    output.append(text)
+            self.assertNotIn("DEMO", "".join(output))
+
+        asyncio.run(verify())
 
     def test_recipes(self):
         output = run_local(sys.executable, "-I", ROOT / "examples/streaming/recipes.py")

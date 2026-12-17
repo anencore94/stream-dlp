@@ -1,5 +1,6 @@
 """Five local examples. Use one field per stream and compile rules once."""
 import asyncio
+import codecs
 import io
 import json
 
@@ -23,6 +24,16 @@ async def model_text(deltas):
         if clean := field.push(part.encode()):
             yield clean
     if tail := field.finish():
+        yield tail
+
+
+async def model_strings(deltas):
+    """Yield valid text for one UI stream, even when output splits a code point."""
+    decoder = codecs.getincrementaldecoder("utf-8")()
+    async for chunk in model_text(deltas):
+        if text := decoder.decode(chunk):
+            yield text
+    if tail := decoder.decode(b"", final=True):
         yield tail
 
 
@@ -62,8 +73,8 @@ async def demo():
         for part in ["Hello DEM", "O-123", "456!"]:
             yield part
 
-    text = b"".join([part async for part in model_text(chunks())])
-    assert text == b"Hello !"
+    text = "".join([part async for part in model_strings(chunks())])
+    assert text == "Hello !"
     print("Model deltas ", text)
     payload = tool_result('{"message":"DEMO-123456","ok":true}')
     assert json.loads(payload) == {"message": "", "ok": True}

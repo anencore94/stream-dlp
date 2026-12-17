@@ -187,6 +187,7 @@ try {
     await page.fill('#rule','[');
     assert(await page.isDisabled('#hex'));
     assert(await page.isDisabled('#play'));
+    assert(await page.isDisabled('#slow'));
     assert.equal(await page.textContent('#out'),'');
     await checkAccessibility(page);
     // The two broken outputs below both look like U+FFFD when decoded.
@@ -230,6 +231,48 @@ try {
     assert.equal(await page.textContent('#out'),'�');
     assert.doesNotMatch(await page.textContent('#byte-hint'),/not valid UTF-8/);
     await checkPython('�');
+    // A long field normally advances multiple reads per tick.
+    await page.getByRole('button',{name:'Block request'}).click();
+    await page.fill('#field','.'.repeat(80)+'DEMO-123456');
+    await page.selectOption('#size','1');
+    const replayCode=await page.inputValue('#code');
+    const slow=page.getByRole('checkbox',{name:'One read per second'});
+    if(width<500)await slow.tap();
+    else await slow.press('Space');
+    assert(await slow.isChecked());
+    await page.clock.install({time:new Date('2026-01-01T00:00:00Z')});
+    await page.clock.pauseAt(new Date('2026-01-01T00:00:10Z'));
+    await page.press('#play','Enter');
+    await page.clock.runFor(999);
+    assert.equal(await page.textContent('#read'),'0');
+    await page.clock.runFor(1);
+    assert.equal(await page.textContent('#read'),'1');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'play');
+    assert.equal(await page.textContent('#play'),'Resume');
+    await page.clock.runFor(2000);
+    assert.equal(await page.textContent('#read'),'1');
+    await page.press('#play','Enter');
+    await page.clock.runFor(1000);
+    assert.equal(await page.textContent('#read'),'2');
+    await page.evaluate(()=>{
+      Object.defineProperty(document,'hidden',{value:true,configurable:true});
+      document.dispatchEvent(new Event('visibilitychange'));
+      delete document.hidden;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.clock.runFor(1000);
+    assert.equal(await page.textContent('#play'),'Resume');
+    assert.equal(await page.textContent('#read'),'2');
+    await page.press('#play','Enter');
+    await slow.press('Space');
+    await page.clock.runFor(1000);
+    assert.equal(await page.textContent('#read'),'2');
+    await page.press('#play','Enter');
+    await page.clock.runFor(5000);
+    assert.equal(await page.textContent('#stage'),'Blocked');
+    assert.equal(await page.textContent('#sent'),'0');
+    assert.equal(await page.inputValue('#code'),replayCode);
     assert.deepEqual(issues,[]);
     console.log(width,'OK');
     await page.close();

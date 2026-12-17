@@ -45,14 +45,14 @@ button[aria-pressed=true]{background:#165840;color:white}
 <button aria-pressed="false">Model reply</button>
 <button aria-pressed="false">Block request</button>
 </div>
-<label>Input · use synthetic data only<textarea id="field" aria-describedby="limit err" rows="2" spellcheck="false" autocomplete="off">job=72  customer=DEMO-123456  status=ready</textarea></label>
+<label>Input · use synthetic data only<textarea id="field" autocapitalize="off" autocorrect="off" aria-describedby="limit err" rows="2" spellcheck="false" autocomplete="off">job=72  customer=DEMO-123456  status=ready</textarea></label>
 <small id="limit">Up to 4,096 UTF-8 bytes</small>
 <div class="controls">
-<label>Bounded byte regex<input type="text" id="rule" aria-describedby="hint err" autocomplete="off" value="DEMO-[0-9]{6}" maxlength="256" spellcheck="false"></label>
+<label>Bounded byte regex<textarea rows="1" id="rule" aria-describedby="hint err" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">DEMO-[0-9]{6}</textarea></label>
 <label>Bytes per read<select id="size"><option>1</option><option>4</option><option selected>8</option><option>16</option><option>32</option><option>256</option></select></label>
 <label>Action<select id="mode"><option>Remove</option><option>Replace</option><option>Block</option></select></label>
 </div>
-<small id="hint">Use a finite width such as [0-9]{6}. Matching ignores ASCII case by default.</small>
+<small id="hint">One line, up to 256 characters. Use a finite width such as [0-9]{6}. Matching ignores ASCII case by default.</small>
 <p role="alert" id="err"></p>
 <noscript>Enable JavaScript to run the lab, or use the Python example in the <a href="https://github.com/anencore94/streamredact#quickstart">quickstart</a>.</noscript>
 </section>
@@ -162,6 +162,11 @@ function update(){
     if(input.length>4096){
       $('field').setAttribute('aria-invalid','true');
       throw Error('Shorten the input to 4,096 UTF-8 bytes or fewer.');
+    }
+    // Keep pasted rules visible for correction. Native maxlength silently truncates.
+    if(rule.length>512||Array.from(rule).length>256||/[\r\n]/.test(rule)){
+      $('rule').setAttribute('aria-invalid','true');
+      throw Error('Keep the regex on one line and use at most 256 characters.');
     }
     if(!rule||api.dlp_configure(write(encoder.encode(JSON.stringify({dlp_patterns:[rule]}))))){
       $('rule').setAttribute('aria-invalid','true');

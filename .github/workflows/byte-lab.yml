@@ -46,6 +46,15 @@ jobs:
         env:
           CARGO_HOME: ${{ runner.temp }}/lab cargo
         run: LAB_PYTHON="$(command -v python)" sh examples/stream-lab/verify.sh
+      - name: Rebuild offline in a different checkout path and compare every byte
+        env:
+          CARGO_HOME: ${{ runner.temp }}/lab cargo
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          other=$(mktemp -d "$RUNNER_TEMP/rebuild.XXXXXXXX")
+          git archive HEAD | tar -x -C "$other"
+          (cd "$other" && sh examples/stream-lab/build.sh)
+          cmp dist/verified-lab/index.html "$other/dist/stream-lab.html"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: verified-byte-lab

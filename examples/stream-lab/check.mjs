@@ -126,6 +126,22 @@ try {
     await page.press('#next','Enter');
     assert(await page.locator('#next').evaluate(el=>el===document.activeElement));
     assert(await page.isDisabled('#next'));
+    // Simulate a paste that used to silently drop the final character.
+    const longRule='x'.repeat(256)+'y';
+    await page.fill('#rule','');
+    await page.keyboard.insertText(longRule);
+    assert.equal(await page.inputValue('#rule'),longRule);
+    assert.equal(await page.getAttribute('#rule','aria-invalid'),'true');
+    assert.match(await page.textContent('#err'),/256/);
+    assert.equal(await page.inputValue('#code'),'');
+    assert(await page.isDisabled('#copy'));
+    assert.equal(await page.textContent('#stage'),'Stopped');
+    await page.fill('#rule','DEMO-\n123456');
+    assert.match(await page.textContent('#err'),/one line/);
+    assert.equal(await page.textContent('#sent'),'');
+    await page.fill('#rule','x'.repeat(256));
+    assert.equal(await page.textContent('#stage'),'Allowed');
+    await checkPython('Allowed '+Buffer.byteLength(unicode)+' bytes sent\n');
     await page.fill('#rule','[');
     assert(await page.isDisabled('#hex'));
     assert(await page.isDisabled('#play'));

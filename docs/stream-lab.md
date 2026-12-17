@@ -17,7 +17,7 @@ Choose a preset to reset all settings. To step manually, focus the slider and us
 
 Choose **Copy code** to reproduce the complete run in Python, even if playback is paused. If your browser blocks clipboard access, the lab selects the code for manual copying. In a fresh Python 3.10+ virtual environment, run `python -m pip install streamredact`, save the example as `demo.py` and run `python demo.py`. The Block example uses an in-memory list as a recording sink.
 
-The lab holds the entire input and trace for replay. The retained counter describes the engine in Remove and Replace modes and the simulated host buffer in Block mode. Invalid patterns or more than 4,096 UTF-8 bytes clear the results and disable copying.
+The lab holds the entire input and trace for replay. The retained counter describes the engine in Remove and Replace modes and the simulated host buffer in Block mode. Keep input within 4,096 UTF-8 bytes. Enter the regex on one line using at most 256 Unicode code points. To match a line break, type `\n`. If you paste a longer or multiline rule, the lab preserves it for editing and stops the preview. Invalid rules and oversized inputs clear the results and disable copying.
 
 [![Byte lab displaying an ID removed across two reads](stream-lab.png)](https://anencore94.github.io/streamredact/)
 

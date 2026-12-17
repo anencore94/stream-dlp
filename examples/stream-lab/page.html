@@ -65,7 +65,7 @@ button[aria-pressed=true]{background:#165840;color:white}
 <div class="row">INPUT CHUNKS<label class="byte-view"><input id="hex" type="checkbox" disabled>Show hex bytes</label></div>
 <p id="byte-hint" hidden></p>
 <div id="packets" tabindex="0" role="region" aria-label="Recent input chunks"></div>
-OUTPUT SO FAR<pre id="out" tabindex="0" role="region" aria-label="Output so far"></pre>
+OUTPUT SO FAR<pre id="out" tabindex="0" role="region" aria-label="Output so far" aria-describedby="byte-hint"></pre>
 <div class="metrics"><div>Bytes read<b id="read"></b></div><div>Retained<b id="held"></b></div><div>Bytes sent<b id="sent"></b></div></div>
 <div id="note"></div>
 <div id="status" role="status" aria-atomic="true"></div>
@@ -113,15 +113,26 @@ function write(bytes){
   new Uint8Array(api.memory.buffer,ptr,bytes.length).set(bytes);
   return bytes.length;
 }
+function validUTF8(bytes){
+  try{
+    new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+    return true;
+  }catch{return false}
+}
 function draw(){
   const n=+$('step').value, done=n>count, k=Math.min(n,count), read=Math.min(input.length,k*chunk);
   const written=done?output.length:blocking||!k?0:trace.getUint16((k-1)*4,true);
   const held=done?0:blocking?read:k?trace.getUint16((k-1)*4+2,true):0;
   const hint=$('byte-hint');
   hint.hidden=!$('hex').checked && !input.some(b=>b>=128);
-  hint.textContent=$('hex').checked
-    ? 'Each pair of digits represents one byte. The replay and Python example are unchanged.'
-    : 'A read can split a UTF-8 character. Select Show hex bytes to inspect the original bytes.';
+  const invalid=done&&!blocking&&!validUTF8(output);
+  const warning='Final output is not valid UTF-8. The rule split a character.';
+  if(hint.hidden)hint.textContent='';
+  else hint.textContent=invalid
+    ? warning+($('hex').checked?' These are the exact bytes.':' Select Show hex bytes to see the exact result.')
+    : $('hex').checked
+      ? 'Each pair of digits represents one byte. The replay and Python example are unchanged.'
+      : 'A read can split a UTF-8 character. Select Show hex bytes to inspect the original bytes.';
   $('packets').replaceChildren();
   for(let i=Math.max(0,k-36);i<k;i++){
     const cell=document.createElement('span');
@@ -130,12 +141,15 @@ function draw(){
   }
   $('packets').scrollTop=$('packets').scrollHeight;
   $('read').textContent=read; $('held').textContent=held; $('sent').textContent=written;
-  $('stage').textContent=done?blocking?(input.length===output.length?'Allowed':'Blocked'):marking?'Finished · '+written+' bytes sent':'Finished · '+(input.length-written)+' bytes removed':'Read '+k+' of '+count;
+  const amount=marking?written:input.length-written;
+  if(!done)$('stage').textContent='Read '+k+' of '+count;
+  else if(blocking)$('stage').textContent=input.length===output.length?'Allowed':'Blocked';
+  else $('stage').textContent='Finished · '+amount+(amount===1?' byte':' bytes')+(marking?' sent':' removed');
   // Preserve keyboard focus when stepping onto either endpoint.
   $('prev').setAttribute('aria-disabled',String(n===0));
   $('next').setAttribute('aria-disabled',String(done));
   $('step').setAttribute('aria-valuetext',$('stage').textContent);
-  if(!timer||done) $('status').textContent=$('stage').textContent+'. '+read+' bytes read, '+held+' retained, '+written+' sent.';
+  if(!timer||done) $('status').textContent=$('stage').textContent+'. '+read+' bytes read, '+held+' retained, '+written+' sent.'+(invalid?' '+warning:'');
   $('out').textContent=written?display(output.subarray(0,written)):'—';
   $('note').textContent=(blocking?'Block holds the whole field. A denied field sends zero bytes.':marking?'Replace writes [ID] for each overlapping group. Output may grow. Earlier writes cannot be recalled.':'Remove streams settled bytes. Retained bytes include left context. Earlier writes cannot be recalled.')+(count>36?' Showing up to 36 recent chunks.':'');
 }
@@ -193,6 +207,7 @@ function update(){
   }catch(error){
     $('prev').disabled=$('next').disabled=$('copy').disabled=$('hex').disabled=true;
     $('byte-hint').hidden=true;
+    $('byte-hint').textContent='';
     $('code').value=$('status').textContent='';
     $('step').removeAttribute('aria-valuetext');
     $('step').disabled=$('play').disabled=true;

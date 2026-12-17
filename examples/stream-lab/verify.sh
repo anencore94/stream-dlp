@@ -7,6 +7,7 @@ export STREAMREDACT_WASM="$PWD/dist/lab/target/wasm32-unknown-unknown/release/st
 export STREAMREDACT_ORACLE="$PWD/dist/lab/oracle.json"
 cargo run --manifest-path bindings/wasm/Cargo.toml --locked --release --example oracle > "$STREAMREDACT_ORACLE"
 node bindings/wasm/test.mjs
+node examples/stream-lab/trace.test.mjs
 node examples/stream-lab/check.mjs
 mkdir -p dist/verified-lab
 cp dist/stream-lab.html dist/verified-lab/index.html

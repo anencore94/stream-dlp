@@ -57,10 +57,12 @@ try {
     assert.equal(await page.evaluate(()=>document.activeElement.id),'settings');
     // Enlarge only the root font. Fixed pixel text would ignore this preference.
     await page.evaluate(()=>{document.documentElement.style.fontSize='32px'});
-    for(const selector of ['body','#field','#rule','#mode','#play']){
+    for(const selector of ['body','#field','#rule','#mode','#play','#code']){
       assert.equal(await page.locator(selector).evaluate(e=>getComputedStyle(e).fontSize),'32px');
     }
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    const fitsCode=()=>page.locator('#code').evaluate(el=>el.scrollWidth<=el.clientWidth+1);
+    assert(await fitsCode());
     for(const selector of ['#field','#rule']){
       assert(await page.locator(selector).evaluate(e=>
         !CSS.supports('field-sizing','content') || e.scrollHeight<=e.clientHeight+1));
@@ -114,6 +116,30 @@ try {
     assert(await page.isDisabled('#copy'));
     await page.getByRole('button',{name:'Log line'}).click();
     assert(await page.isEnabled('#copy'));
+    // Only the display wraps. Capture clipboard requests without touching the system clipboard.
+    await page.fill('#field','x'.repeat(4096));
+    assert(await fitsCode());
+    await page.evaluate(()=>{
+      Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+        writeText:async text=>{window.copied=text}
+      }});
+    });
+    await page.press('#copy','Enter');
+    assert.equal(await page.evaluate(()=>window.copied),await page.inputValue('#code'));
+    assert.match(await page.textContent('#feedback'),/copied/);
+    for(const fail of [false,true]){
+      await page.evaluate(()=>{
+        navigator.clipboard.writeText=()=>new Promise((resolve,reject)=>{
+          window.completeCopy=fail=>fail?reject(new Error()):resolve();
+        });
+      });
+      await page.press('#copy','Enter');
+      await page.fill('#field',fail?'updated':'changed');
+      await page.evaluate(fail=>window.completeCopy(fail),fail);
+      assert.equal(await page.textContent('#feedback'),'');
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'field');
+    }
+    await page.getByRole('button',{name:'Log line'}).click();
     await page.evaluate(()=>{
       Object.defineProperty(navigator,'clipboard',{value:undefined});
     });

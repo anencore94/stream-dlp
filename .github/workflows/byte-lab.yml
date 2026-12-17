@@ -43,6 +43,8 @@ jobs:
           npm ci --prefix examples/stream-lab --ignore-scripts --no-audit
           python -m pip install --only-binary=:all: streamredact==0.2.1
       - name: Compare browser results with Rust and Python and check accessibility
+        env:
+          CARGO_HOME: ${{ runner.temp }}/lab cargo
         run: LAB_PYTHON="$(command -v python)" sh examples/stream-lab/verify.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

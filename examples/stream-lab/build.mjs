@@ -1,8 +1,13 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
 
 const wasm = readFileSync('dist/lab/target/wasm32-unknown-unknown/release/streamredact_wasm.wasm');
-for (const path of ['/Users/', '/private/tmp/', '/home/runner/']) assert(!wasm.includes(path));
+const localPaths = ['/Users/', '/private/tmp/', '/home/runner/'];
+if (process.env.CARGO_HOME) localPaths.push(resolve(process.env.CARGO_HOME, 'registry', 'src') + '/');
+for (const path of localPaths) {
+  assert(!wasm.includes(path), 'Unexpected local build path in lab module');
+}
 const {instance:{exports:api}} = await WebAssembly.instantiate(wasm);
 const ptr = api.dlp_buffer();
 const put = text => {

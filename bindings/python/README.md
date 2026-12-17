@@ -120,6 +120,16 @@ The development wheel includes `streamredact_adapter.kagent.KagentChatGuard` for
 
 The optional `[substrate]` extra installs the gRPC and Envoy protobuf dependencies for `streamredact_adapter.substrate.SubstrateEgressProcessor`. The experimental Agent Substrate egress callback receives HTTP headers and Actor identity only. Model and tool bodies require the corresponding application guards.
 
+## Run the CLI with a specific Python interpreter
+
+In a source build, use `python -m streamredact` when the console script is missing from your PATH or multiple virtual environments are installed. The [module tests](https://github.com/anencore94/streamredact/blob/main/integration/optional/test_cli_entrypoints.py) compare both entry points with binary input. On the published 0.2.1 wheel use `python -m streamredact_adapter.cli` instead.
+
+```sh
+python -m streamredact --version
+python -m streamredact redact --help
+python -m streamredact evaluate --demo
+```
+
 ## Scan bytes in Python
 
 Install in a Python virtual environment. Version 0.2.0 includes the agent and code APIs.

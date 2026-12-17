@@ -309,9 +309,28 @@ policy = Scanner([r"DEMO-[0-9]{6}\b"])
 parts = [b"ticket DEMO-12", b"3456 closed"]
 assert b"".join(redact_chunks(parts, policy=policy, replacement=b"[ID]")) == b"ticket [ID] closed"
 
-async def forward(parts, send):
-    async for data in redact_chunks_async(parts, policy=policy):
+async def forward(source, send):
+    async for data in redact_chunks_async(source, policy=policy, replacement=b"[ID]"):
         await send(data)
+```
+
+To try the async version, append this to the same file and run it as a Python script.
+The recording sink collects the filtered bytes in memory.
+
+```python
+import asyncio
+
+async def incoming():
+    for part in parts:
+        yield part
+
+sent = bytearray()
+
+async def record(data):
+    sent.extend(data)
+
+asyncio.run(forward(incoming(), record))
+assert sent == b"ticket [ID] closed"
 ```
 
 Joining is convenient for small fixtures. For a live stream, write each result as it arrives. The iterator reads only as needed to produce output. The caller manages the source lifetime. If reading fails or the task is cancelled, pending bytes are discarded and the error propagates. Earlier writes cannot be recalled. For zero-byte denial, hold the complete request and inspect it before dispatch. See the [iterator scenarios](https://github.com/anencore94/streamredact/blob/main/integration/optional/test_chunk_iterators.py).

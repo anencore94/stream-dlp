@@ -7,3 +7,4 @@ python=${1:-python3}
 for suite in test_cli_entrypoints test_redact_check test_chunk_iterators; do
     "$python" -I "$root/integration/optional/$suite.py" -v
 done
+"$python" -I "$root/integration/optional/test_python_guide.py" -v

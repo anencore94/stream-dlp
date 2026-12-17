@@ -5,8 +5,9 @@
     streamredact presets [NAME]
     streamredact scan [--preset NAME]... [--policy FILE] [--json] [PATH ...]
 
-Findings name the rule, file, line, column and byte range. The matched bytes
-are never printed. Exit status: 0 clean, 1 findings, 2 usage or policy error.
+Scan findings report locations without printing matched bytes. A scan returns
+0 for clean input and 1 for findings. Redaction returns 0 after successful
+filtering, including when it removes matches. Invalid settings return 2.
 """
 
 import argparse
@@ -109,15 +110,36 @@ def _presets(args, out, err):
     return 0
 
 
-def main(argv=None, out=None, err=None):
+class _Version(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        from importlib.metadata import version
+
+        print(f"streamredact {version('streamredact')}")
+        parser.exit()
+
+
+def main(argv=None, out=None, err=None, *, prog="streamredact"):
     out = out or sys.stdout
     err = err or sys.stderr
-    parser = argparse.ArgumentParser(prog="streamredact", description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(
+        prog=prog, description=__doc__.split("\n\n")[0],
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="Try the offline demo with synthetic data:\n"
+               "  %(prog)s evaluate --demo\n"
+               "See pipe examples with %(prog)s redact --help.\n"
+               "If the executable is missing from PATH, use python -m streamredact.",
+    )
+    parser.add_argument("--version", action=_Version, nargs=0, help="print the installed package version")
     sub = parser.add_subparsers(dest="command", required=True)
     redact = sub.add_parser("redact", help="filter one binary stdin field to stdout",
                             description="Delete matches by default. ASCII matching ignores case. "
                             "Use (?-i:ABC) for exact case. Regex width must be 1..1024 bytes. "
-                            "Output may leave before EOF. Parse framed data first.")
+                            "Output may leave before EOF. Parse framed data first.",
+                            formatter_class=argparse.RawDescriptionHelpFormatter,
+                            epilog="Examples for a POSIX shell\n"
+                                   "  %(prog)s --check --pattern 'DEMO-[0-9]{6}\\b'\n"
+                                   "  printf 'DEMO-123456!' | %(prog)s --pattern 'DEMO-[0-9]{6}\\b' --replacement '[ID]'\n"
+                                   "The second command writes [ID]! to stdout. Use --count for JSON on stderr.")
     reporting = redact.add_mutually_exclusive_group()
     reporting.add_argument("--check", action="store_true",
                            help="compile rules and validate the marker without reading stdin or writing stdout")

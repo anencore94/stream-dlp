@@ -10,6 +10,8 @@ on:
       - 'examples/private-policy/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
+      - 'scripts/audit-candidate.py'
+      - 'scripts/test_audit_candidate.py'
       - 'scripts/check-installed-scenarios.sh'
       - 'scripts/check-python-first-run.sh'
       - 'integration/optional/test_cli_entrypoints.py'
@@ -63,6 +65,7 @@ jobs:
             maturin sdist --manifest-path bindings/python/Cargo.toml --out dist/candidate
           fi
           twine check --strict dist/candidate/*
+          python -I scripts/test_audit_candidate.py
           python scripts/audit-candidate.py dist/candidate/*
       - name: Exercise the ABI floor on CPython 3.10
         shell: bash

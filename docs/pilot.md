@@ -78,6 +78,12 @@ python3.12 -I scripts/audit-candidate.py dist/candidate/*.whl
 sh examples/playground/check-kit.sh
 ```
 
+The audit checks for local build paths in the archive, including macOS temporary
+folders and the current Cargo registry source directory. For a custom cache,
+run the audit with the same `CARGO_HOME` as the build. If it reports an unmapped
+path, rebuild with path remapping before distributing the kit. The check covers
+known path prefixes and cannot identify every possible private string.
+
 The [test](../examples/playground/check-kit.sh) builds a ZIP under `dist`, verifies its checksums, installs from the extracted wheel with the package index disabled, and checks the demo, restored rule and missing rule. The kit is a local candidate. No step publishes it.
 
 ## Outputs from adjacent tools

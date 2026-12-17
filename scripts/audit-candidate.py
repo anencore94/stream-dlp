@@ -2,6 +2,7 @@
 
 from email.parser import BytesParser
 from hashlib import sha256
+import os
 from pathlib import Path
 import sys
 from tarfile import open as open_tar
@@ -11,6 +12,18 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 BINDING = ROOT / "bindings" / "python"
+
+
+def check_build_paths(entries):
+    forbidden = [str(ROOT).encode(), str(Path.home()).encode(), b"/Users/", b"/home/runner/",
+                 b"/var/folders/", b"/private/tmp/"]
+    # Cargo can use a registry outside the checkout and home directory.
+    cache = Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo")
+    for base in {cache.absolute(), cache.resolve()}:
+        forbidden.append(os.fsencode(base / "registry" / "src") + b"/")
+    for name, data in entries.items():
+        if any(part in data for part in forbidden):
+            raise ValueError(f"unmapped host path found in {name}")
 
 
 def check_archive(path, project):
@@ -61,10 +74,7 @@ def check_archive(path, project):
         fixture = "streamredact_adapter/pilot/" + name
         if entries[sources + fixture] != (BINDING / "python" / fixture).read_bytes():
             raise ValueError(f"packaged example differs from source: {fixture}")
-    forbidden = [str(ROOT).encode(), str(Path.home()).encode(), b"/Users/", b"/home/runner/", b"/var/folders/"]
-    for name, data in entries.items():
-        if any(part in data for part in forbidden):
-            raise ValueError(f"unmapped host path found in {name}")
+    check_build_paths(entries)
     print(f"{sha256(path.read_bytes()).hexdigest()}  {path.name}")
 
 

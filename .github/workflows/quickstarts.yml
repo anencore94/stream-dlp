@@ -4,6 +4,8 @@ on:
   pull_request:
     paths: &inputs
       - 'README.md'
+      - 'CRATE.md'
+      - 'integration/optional/test_rust_quickstarts.py'
       - 'README.agent.md'
       - 'bindings/python/README.md'
       - 'examples/streaming/recipes.py'
@@ -32,3 +34,6 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: 'python -m pip install --only-binary=:all: streamredact==0.2.1'
       - run: python -I integration/optional/test_quickstarts.py -v
+      - name: Run the crate and agent examples against crates.io
+        if: matrix.python == '3.12'
+        run: python -I integration/optional/test_rust_quickstarts.py -v

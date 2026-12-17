@@ -35,6 +35,12 @@ class Quickstarts(unittest.TestCase):
                     expected = b"ticket [ID] closed\n"
                 self.assertEqual(run_local(sys.executable, "-I", "-c", code), expected)
 
+    def test_agent_dispatch(self):
+        guide = (ROOT / "README.md").read_text(encoding="utf-8")
+        section = guide.split("## Try a coding agent locally", 1)[1].split("### ", 1)[0]
+        code, = re.findall(r"^```python\n(.*?)^```$", section, re.M | re.S)
+        self.assertEqual(run_local(sys.executable, "-I", "-c", code), b"Dispatched: read_file\n")
+
     def test_pipe(self):
         guide = (ROOT / "README.md").read_text(encoding="utf-8")
         example = next(line for line in guide.splitlines() if line.startswith("printf "))

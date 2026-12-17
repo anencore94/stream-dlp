@@ -61,7 +61,7 @@ print(rules.mask("card 4111 1111 1111 1111"))                  # ('card [REDACTE
 
 For LiteLLM, set `guardrail: streamredact_adapter.litellm.StreamRedactGuardrail` with `mode: [pre_call, post_call]` and `dlp_presets` to check Chat Completions, Anthropic Messages and Responses requests and replies, including streams.
 
-## Optional precision controls in 0.2.0
+## Optional precision controls
 
 A log can contain both an order ID and a checksum-valid test card. Select only the card regex for validation. To inspect consistently renamed source, pair the byte index with a token index.
 
@@ -132,7 +132,7 @@ python -m streamredact evaluate --demo
 
 ## Scan bytes in Python
 
-Install in a Python virtual environment. Version 0.2.0 includes the agent and code APIs.
+Install the published package in a Python virtual environment. It includes the agent and code APIs.
 
 ```sh
 python -m pip install 'streamredact==0.2.1'

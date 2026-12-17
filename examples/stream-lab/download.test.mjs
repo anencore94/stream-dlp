@@ -71,3 +71,38 @@ test('check saved or piped copies with the digest from the workflow summary', as
   assert.equal(run(hash).status, 2);
   assert.equal(run(hash, '-', 'extra').status, 2);
 });
+
+test('check Pages before fetching live bytes and reject failed transfers', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'lab deployment '));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  const script = fileURLToPath(new URL('./verify-live.sh', import.meta.url));
+  const hash = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+  await writeFile(join(dir, 'git'), `#!/bin/sh
+test "$*" = "show refs/remotes/origin/gh-pages:index.html" || exit 1
+printf %s "$BRANCH"
+`, {mode: 0o755});
+  await writeFile(join(dir, 'curl'), `#!/bin/sh
+echo 'requested live page' >&2
+printf %s "$LIVE"
+exit "$TRANSFER"
+`, {mode: 0o755});
+  const check = (overrides = {}, digest = hash) => spawnSync('bash', [script, digest], {
+    encoding: 'utf8',
+    env: {...process.env, PATH: dir + ':' + process.env.PATH,
+      BRANCH: 'abc', LIVE: 'abc', TRANSFER: '0', ...overrides}
+  });
+  assert.equal(check({}, 'invalid').status, 2);
+  const stale = check({BRANCH: 'old'});
+  assert.equal(stale.status, 1);
+  assert.match(stale.stderr, /Pages branch check failed/);
+  assert.doesNotMatch(stale.stderr, /requested live page/);
+  for (const failure of [{LIVE: 'old'}, {TRANSFER: '28'}]) {
+    const result = check(failure);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Live page check failed/);
+    assert.doesNotMatch(result.stdout, /Live page verified/);
+  }
+  const good = check();
+  assert.equal(good.status, 0, good.stderr);
+  assert.equal(good.stdout, `Pages branch verified ${hash}\nLive page verified ${hash}\n`);
+});

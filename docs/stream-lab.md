@@ -98,15 +98,16 @@ The checker reads the file without executing the page. It prints the SHA-256 dig
 
 ## Check a deployment without saving the page
 
-Use the same trusted artifact checksum to check both the Pages branch and the live response. In Bash, run the following from the checkout after updating `origin/gh-pages`. The dash reads standard input. Neither command executes the HTML.
+Take the SHA-256 of `index.html` from the successful **Byte lab** run summary for the deployed revision. From the repository root, replace the placeholder below and run the [deployment check](../examples/stream-lab/verify-live.sh). It needs Bash, Node, Git and curl.
 
 ```bash
-set -o pipefail
-git show origin/gh-pages:index.html | node examples/stream-lab/verify-download.mjs dist/reference-lab/SHA256SUMS -
-curl -fsSL https://anencore94.github.io/streamredact/ | node examples/stream-lab/verify-download.mjs dist/reference-lab/SHA256SUMS -
+git fetch origin gh-pages
+bash examples/stream-lab/verify-live.sh PASTE_THE_INDEX_HTML_SHA256_HERE
 ```
 
-Both commands should print the same verified digest. If only the first succeeds, check the Pages deployment status and retry after publication. If both fail, check which workflow run supplied the deployed artifact.
+The script checks the fetched branch first. If it matches, it streams the public response into the same verifier without saving or executing the HTML. Expect two verified lines and exit 0. A branch mismatch stops before contacting Pages. If only the live check fails, check connectivity and Pages deployment status before retrying. A failed transfer returns 1 even if curl delivered the expected bytes. Invalid arguments return 2.
+
+For [build 50102315315](https://github.com/anencore94/streamredact/actions/runs/50102315315), both checks passed after Pages published the update. Run `node --test examples/stream-lab/download.test.mjs` to exercise matching, stale and interrupted downloads offline.
 
 The [download tests](../examples/stream-lab/download.test.mjs) cover renamed files, piped input, truncated content and ambiguous manifests.
 

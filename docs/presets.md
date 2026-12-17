@@ -55,3 +55,7 @@ Resident registration numbers issued since October 2020 have no checksum, so the
 The [labeled tests](../tests/presets.rs) check every rule in context and at every split point, and they check near misses that must stay clean: lower-case prefixes, wrong lengths, Stripe test keys, public key headers, an invalid Luhn sum, month 13, day 32, landlines, versions and timestamps. The [randomized properties](../tests/properties.rs) compare the presets in the combined matcher with the per-rule reference matcher and with chunked input.
 
 Presets are not a complete secret scanner. A vendor can change a format. Generic passwords, connection strings, high-entropy strings without a prefix and bank account numbers are not covered. Replay representative traffic and measure both false alarms and misses before you enforce a preset. Add your own `dlp_patterns` for internal identifiers.
+
+## Reading scan results
+
+Use `streamredact scan --json --preset secrets .` for one JSON object per finding. Line and column numbers start at 1. Byte offsets start at 0 and exclude the end. A column counts decoded Unicode code points with replacement for invalid UTF-8. For binary input use the byte range. Reports are capped at 1,000 findings per file. A code-reference match may be listed after a later regex match. See the [file reporting benchmark](../benchmarks/scan-reporting.md) for dense inputs.

@@ -64,7 +64,16 @@ class NamedRules:
         found = 0
         offset = 0
         while self.scanner is not None and offset < len(data) and found < limit:
-            hit = self.scanner.scan_chunks([data[offset:]])
+            if offset and len(data) - offset > 65536:
+                # Slice bounded pieces instead of copying the entire remaining
+                # file for every early match. Only a final hit can stop the scan.
+                scan = self.scanner.scan()
+                for pos in range(offset, len(data), 32768):
+                    if scan.push(data[pos:pos + 32768]) is not None:
+                        break
+                hit = scan.finish()
+            else:
+                hit = self.scanner.scan_chunks([data[offset:]])
             if hit is None:
                 break
             rule, start, end = hit

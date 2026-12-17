@@ -282,6 +282,10 @@ try {
     assert.equal(await page.textContent('#out'),'�');
     assert.doesNotMatch(await page.textContent('#byte-hint'),/not valid UTF-8/);
     await checkPython('�');
+    // Packet styling must not turn the rule label into a chip.
+    const border=el=>getComputedStyle(el).borderTopWidth;
+    assert.equal(await page.locator('#ruleLabel').evaluate(border),'0px');
+    assert.notEqual(await page.locator('#packets span').first().evaluate(border),'0px');
     const literal=page.getByRole('checkbox',{name:'Match exact text (case-sensitive)'});
     await literal.press('Space');
     await page.fill('#field','A.+[1] a.+[1]');

@@ -11,3 +11,5 @@ node examples/stream-lab/check.mjs
 mkdir -p dist/verified-lab
 cp dist/stream-lab.html dist/verified-lab/index.html
 (cd dist/verified-lab && shasum -a 256 index.html > SHA256SUMS)
+node --test examples/stream-lab/download.test.mjs
+node examples/stream-lab/verify-download.mjs dist/verified-lab/SHA256SUMS dist/stream-lab.html

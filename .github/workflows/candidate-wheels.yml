@@ -67,6 +67,7 @@ jobs:
           py="$RUNNER_TEMP/abi/bin/python"
           "$py" -I -m pip install --no-deps dist/candidate/*.whl
           "$py" -I integration/test_stream.py -v
+          "$py" -I integration/optional/test_chunk_iterators.py -v
           "$py" -I integration/test_chat_decoder.py -v
           "$py" -I integration/test_code.py -v
           "$py" -I integration/test_agent.py -v

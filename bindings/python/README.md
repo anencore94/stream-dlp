@@ -288,6 +288,24 @@ Verify a deny case when deploying. LiteLLM can continue starting when custom gua
 
 The Rust regex engine defaults to ASCII case-insensitive matching. A pattern must consume between 1 and 1,024 bytes, and assertions are limited to ASCII word boundaries and their negation. A proximity rule matches two whole ASCII words in either order. The gap counts bytes, including punctuation and newlines. The policy supports up to 128 rules. Each regex pattern source is limited to 4,096 bytes.
 
+## Filter an iterable in a source build
+
+Install from the checkout with `python -m pip install ./bindings/python`. These two helpers are not in the published 0.2.1 wheel. Create one iterator per decoded field. Each one emits nonempty byte chunks as they become available and flushes the final bytes on normal exhaustion.
+
+```python
+from streamredact import Scanner, redact_chunks, redact_chunks_async
+
+policy = Scanner([r"DEMO-[0-9]{6}\b"])
+parts = [b"ticket DEMO-12", b"3456 closed"]
+assert b"".join(redact_chunks(parts, policy=policy, replacement=b"[ID]")) == b"ticket [ID] closed"
+
+async def forward(parts, send):
+    async for data in redact_chunks_async(parts, policy=policy):
+        await send(data)
+```
+
+Joining is convenient for small fixtures. For a live stream, write each result as it arrives. The iterator reads only as needed to produce output. The caller manages the source lifetime. If reading fails or the task is cancelled, pending bytes are discarded and the error propagates. Earlier writes cannot be recalled. For zero-byte denial, hold the complete request and inspect it before dispatch. See the [iterator scenarios](https://github.com/anencore94/streamredact/blob/main/integration/optional/test_chunk_iterators.py).
+
 ## Editor support in source builds
 
 The source build ships type information for `streamredact` and `streamredact_native`. Select the environment where you installed it in your editor. With a type checker enabled, passing `"[ID]"` as a replacement is flagged before execution. Use `b"[ID]"` instead. A scan returns either `None` or a tuple of rule index, start byte and exclusive end byte. The [consumer test](https://github.com/anencore94/streamredact/blob/main/integration/optional/test_python_types.py) checks the declared types and exercises a split ID.

@@ -290,6 +290,8 @@ The Rust regex engine defaults to ASCII case-insensitive matching. A pattern mus
 
 ## Filter a byte stream
 
+From a source build, run `streamredact redact --check --pattern 'DEMO-[0-9]{6}' --replacement '[ID]'` before attaching a pipe. This checks the policy and marker without reading stdin or writing stdout. A diagnostic goes to stderr. Exit 0 means the configuration compiled, and 2 means invalid settings. Remove `--check` to process data. Use `evaluate` on labeled cases to test whether the policy makes the intended decisions. The [preflight tests](https://github.com/anencore94/streamredact/blob/main/integration/optional/test_redact_check.py) exercise valid and invalid policies.
+
 Run `printf 'a DEMO-123456!' | streamredact redact --pattern 'DEMO-[0-9]{6}'` to get `a !`. Repeat `--pattern`, add `--preset`, or use a JSON `--policy FILE` containing patterns, presets, proximity and Luhn settings. The CLI compiles before reading stdin and returns 2 for invalid policies. It treats the entire pipe as one binary field.
 
 For many fields, create a `Scanner(patterns, [])` once and call its `redactor()` for each field. Pass bytes, keep all returned bytes in order and finish exactly once. Deletion may join unrelated fragments and release earlier output. Parse structured data first. Use whole-request blocking when the provider must receive zero bytes on denial.

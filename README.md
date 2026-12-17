@@ -43,7 +43,7 @@ For a chat UI, pass a single response’s decoded text deltas to [`model_strings
 | Goal | Where to start |
 | --- | --- |
 | Remove matches while forwarding earlier bytes | [Streaming deletion](docs/stream-redaction.md) |
-| Replace sensitive values in supported requests | [Gateway masking](integration/gateways.md) |
+| Replace sensitive values in supported requests | [Check gateway masking before enabling it](integration/gateways.md#check-the-installed-request-masker) |
 | Send zero bytes on denial | [Hold the whole request until the verdict](integration/gateways.md) |
 | Stop a tool or inspect protected code | [Local agent pilot](docs/pilot.md) |
 
@@ -75,6 +75,8 @@ streamredact-tool-hook --print-config .streamredact/example.json
 ```
 
 **3. Install the optional proxy adapter** with `python -m pip install 'streamredact[litellm]==0.2.1'`. It checks Chat Completions, Anthropic Messages and Responses requests and replies, including streams ([guide](integration/gateways.md#litellm-on-every-route)).
+
+**LiteLLM on PyPI 0.2.1** can leave matches after the first 1,000 in a field unchanged in mask mode. Keep the default `block` action when fields can exceed this limit. [Check your installed masker](integration/gateways.md#check-the-installed-request-masker) before switching. This limit does not apply to the streaming redactor in the quickstart.
 
 ```yaml
 guardrails:

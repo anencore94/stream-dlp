@@ -8,6 +8,8 @@ Use this guide when adding StreamRedact to an application. For a walkthrough see
 - **Block** when a denied request must send zero provider bytes. Buffer the complete request within an application limit. Inspect every required field before opening the upstream connection. Deny on inspection error, missing required fields or overflow.
 - If the caller has not specified whether partial output is acceptable, clarify before connecting a sink. Streaming output cannot be recalled.
 
+For LiteLLM request masking, keep the default `block` action for dense fields on PyPI 0.2.1. Before enabling `mask`, run [the installed masker check](integration/gateways.md#check-the-installed-request-masker) with the proxy’s interpreter. Report the exit status alongside the version.
+
 ## Verify locally
 
 Use a fresh CPython 3.10+ virtual environment and synthetic data. Run the following snippets without network access after installation.

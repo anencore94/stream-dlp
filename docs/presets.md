@@ -59,3 +59,25 @@ Presets are not a complete secret scanner. A vendor can change a format. Generic
 ## Reading scan results
 
 Use `streamredact scan --json --preset secrets .` for one JSON object per finding. Line and column numbers start at 1. Byte offsets start at 0 and exclude the end. A column counts decoded Unicode code points with replacement for invalid UTF-8. For binary input use the byte range. Reports are capped at 1,000 findings per file. A code-reference match may be listed after a later regex match. See the [file reporting benchmark](../benchmarks/scan-reporting.md) for dense inputs.
+
+### Check scan coverage
+
+With a source build, run `python -m streamredact scan --json --preset secrets .`
+to scan a checkout. A path of `-` reads stdin. Use `./-` for a file named
+`-`. Directory scans handle that filename automatically.
+
+| Exit | What to do |
+| --- | --- |
+| 0 | No findings in the selected scope. |
+| 1 | Review the findings. Also check stderr for skipped paths. |
+| 2 | Check the configuration and any read errors. Fix them and rerun the scan. |
+
+Directory read failures go to stderr and scanning continues with other paths.
+A file larger than 16 MiB also produces a diagnostic. Even with `--json`,
+stdout contains only finding records. Recursive scans omit `.git`, `.hg`,
+`.svn`, `node_modules`, `target`, `.venv`, `venv`, `__pycache__` and `.tox`
+subdirectories and do not descend through directory symlinks.
+
+The published 0.2.1 CLI can silently skip an unreadable directory or mistake
+a file named `-` in the current directory for stdin. Verify access separately
+and pass `./-` explicitly on that version.

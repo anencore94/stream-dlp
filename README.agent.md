@@ -49,3 +49,7 @@ assert sent == [b"ticket DEMO-1234567 closed"]
 4. Test every split point, an incomplete suffix at EOF, independent fields, an allowed control and a denied request against a recording sink. Report package version, mode, test commands and byte counts. Keep source values out of diagnostics.
 
 See [runnable recipes](examples/streaming/recipes.py), [Rust integration](docs/stream-redaction.md) and [gateway boundaries](integration/gateways.md).
+
+## Verify the published quickstarts
+
+From a trusted checkout with the pinned wheel installed, run `python -I integration/optional/test_quickstarts.py`. This [test](integration/optional/test_quickstarts.py) executes the introductory Python blocks above and in the human and package guides. It also checks the CLI output and the five local recipes, including the number of dispatch calls and bytes.

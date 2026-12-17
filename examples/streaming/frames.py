@@ -13,8 +13,8 @@ def frame(payload):
     return pack(">I", len(payload)) + payload + pack(">I", crc32(payload))
 
 
-def filter_frames(chunks, scanner):
-    """Check the complete frame before yielding any of its bytes."""
+def checked_payloads(chunks):
+    """Yield a payload only after verifying its size and checksum."""
     pending = bytearray()
     for chunk in chunks:
         view = memoryview(chunk).cast("B")
@@ -32,18 +32,32 @@ def filter_frames(chunks, scanner):
             pending.extend(view[:take])
             view = view[take:]
             if len(pending) == size + 8:
-                payload = pending[4:-4]
+                payload = bytes(memoryview(pending)[4:-4])
                 if crc32(payload) != unpack(">I", pending[-4:])[0]:
                     raise ValueError("invalid checksum")
-                r = scanner.redactor(replacement=b"[ID]")
-                yield frame(r.push(payload) + r.finish())
-                pending.clear()
+                pending = bytearray()
+                yield payload
     if pending:
         raise ValueError("truncated frame")
 
 
+def filter_frames(chunks, scanner):
+    """Replace matches, then rebuild the length and checksum."""
+    for payload in checked_payloads(chunks):
+        r = scanner.redactor(replacement=b"[ID]")
+        yield frame(r.push(payload) + r.finish())
+
+
+def forward_frames(chunks, scanner, send):
+    """Treat each frame as one request. Stop before sending a denied frame."""
+    for payload in checked_payloads(chunks):
+        if scanner.scan_chunks([payload]) is not None:
+            raise PermissionError("frame denied")
+        send(frame(payload))
+
+
 if __name__ == "__main__":
-    scanner = Scanner([r"DEMO-[0-9]{6}"])
+    scanner = Scanner([r"DEMO-[0-9]{6}\b"])
     wire = frame(b"\xffDEMO-123456") + frame(b"DEMO-") + frame(b"123456")
     for i in range(len(wire) + 1):
         assert list(filter_frames([wire[:i], wire[i:]], scanner)) == [
@@ -55,3 +69,11 @@ if __name__ == "__main__":
             continue
         raise AssertionError("expected rejection")
     print("all frame splits and malformed controls passed")
+    sent = []
+    try:
+        forward_frames([wire[:9], wire[9:]], scanner, sent.append)
+    except PermissionError:
+        assert not sent
+        print("Denied frame sent 0 bytes")
+    else:
+        raise AssertionError("expected denial")

@@ -14,7 +14,7 @@ import sys
 import threading
 import time
 from contextlib import ExitStack, contextmanager
-from importlib.metadata import version
+from importlib.metadata import distribution, version
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -90,7 +90,7 @@ def service(command, env, port, log):
             proc.wait()
 
 
-def config(mock_port, guarded, published):
+def config(mock_port, guarded):
     origin = f"http://127.0.0.1:{mock_port}"
     models = [{"model_name": model, "litellm_params": {
         "model": model, "api_base": base, "api_key": key}}
@@ -99,8 +99,7 @@ def config(mock_port, guarded, published):
     doc = {"model_list": models, "general_settings": {"master_key": MASTER_KEY}}
     if guarded:
         settings = json.loads(POLICY.read_text())
-        if not published:
-            settings["dlp_agent_mode"] = True
+        settings["dlp_agent_mode"] = True
         doc["guardrails"] = [{"guardrail_name": "streamredact", "litellm_params": {
             "guardrail": "streamredact_adapter.litellm.StreamRedact", "mode": "pre_call",
             "default_on": True, **settings}}]
@@ -108,13 +107,13 @@ def config(mock_port, guarded, published):
 
 
 @contextmanager
-def endpoint(route, mock_port, guarded, published, *, installed=None):
+def endpoint(route, mock_port, guarded, *, installed=None):
     with TemporaryDirectory(prefix="streamredact-routes-") as tmp, ExitStack() as stack:
         directory = Path(tmp)
         port = free_port()
         native = route == "front-rust"
         path = directory / "config.yaml"
-        path.write_text(yaml.safe_dump(config(mock_port, guarded and not route.startswith("front-"), published)))
+        path.write_text(yaml.safe_dump(config(mock_port, guarded and not route.startswith("front-"))))
         env = {k: os.environ[k] for k in ("PATH", "HOME", "SYSTEMROOT") if k in os.environ}
         env.update({"LITELLM_MASTER_KEY": MASTER_KEY, "LITELLM_LOCAL_MODEL_COST_MAP": "True",
                     "LITELLM_TELEMETRY": "False", "DO_NOT_TRACK": "1",
@@ -199,7 +198,7 @@ def ready(client, target, protocol):
         time.sleep(.25)
 
 
-def verify(client, target, mock, route, guarded, published):
+def verify(client, target, mock, route, guarded):
     protocol = PROTOCOL[route]
     rows = []
     for field in ("text", "argument", "result"):
@@ -213,9 +212,8 @@ def verify(client, target, mock, route, guarded, published):
                 serving = resp.headers.get("x-litellm-gateway", "")
                 if (route == "supervised" or (route in ("front-chat", "front-responses") and not guarded)) and serving.partition(";")[0] != "python":
                     raise RuntimeError(f"expected supervised Python, got {serving!r}")
-                unsupported = published and field != "text"
-                blocked = guarded and (deny or unsupported)
-                reason = b"Unsupported DLP input" if unsupported else b"Request matched DLP policy"
+                blocked = guarded and deny
+                reason = b"Request matched DLP policy"
                 if blocked:
                     ok = resp.status_code == 400 and reason in resp.content and delta == [0, 0, 0]
                 else:
@@ -296,10 +294,22 @@ def measure(client, target, protocol, raw, clients, count, mock, blocked, expect
             "mock_bytes": nbytes, "mock_connections": connections}
 
 
+def check_install(published):
+    """A checkout and PyPI wheel can legitimately have the same version."""
+    package = distribution("streamredact")
+    origin = package.read_text("direct_url.json")
+    if published:
+        if origin or package.version != "0.2.1":
+            raise ValueError("expected the indexed StreamRedact 0.2.1 wheel")
+    elif not origin or json.loads(origin).get("url", "").rstrip("/") != (ROOT / "bindings/python").as_uri():
+        raise ValueError("expected a local install from this checkout's bindings/python")
+
+
 def run(args):
     published = args.package == "published"
     builds = {key: version(key) for key in ("litellm", "litellm-proxy", "streamredact", "psutil", "httpx")}
-    if (builds["streamredact"] == "0.1.3") != published or (published and args.route.startswith("front-")):
+    check_install(published)
+    if published and args.route.startswith("front-"):
         raise ValueError(f"package/route mismatch: {builds}")
     protocol = PROTOCOL[args.route]
     out = {"schema": 1, "route": args.route, "package": args.package, "protocol": protocol,
@@ -319,9 +329,9 @@ def run(args):
         arms = {}
         for arm in ("baseline", "guarded"):
             guarded = arm == "guarded"
-            target = stack.enter_context(endpoint(args.route, mock.server_port, guarded, published))
+            target = stack.enter_context(endpoint(args.route, mock.server_port, guarded))
             ready(client, target, protocol)
-            out["contract"][arm] = verify(client, target, mock, args.route, guarded, published)
+            out["contract"][arm] = verify(client, target, mock, args.route, guarded)
             if args.route == "supervised":
                 # The same otherwise-native Messages request changes host solely with the guardrail config.
                 before = mock.snapshot()
@@ -343,7 +353,7 @@ def run(args):
                     raw = payload(protocol, field, size, deny=hit)
                     for clients in concurrencies:
                         for arm in rng.sample(list(arms), len(arms)):
-                            blocked = arm == "guarded" and (hit or (published and field != "text"))
+                            blocked = arm == "guarded" and hit
                             metrics = measure(client, arms[arm], protocol, raw, clients, count, mock, blocked,
                                               "python" if args.route == "supervised" else None)
                             out["measurements"].append({"arm": arm, "field": field, "fixture_hit": hit,

@@ -20,7 +20,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SEED = 20261211
-BASELINE = "a28ae7583ea841e1fadea3ec5ee94bc38daff227"
+BASELINE = "de550c726c165139ff20a80eeec0aeb1324338d6"
 
 
 def fixtures():
@@ -144,7 +144,7 @@ def http_cases(path, count):
         server = threading.Thread(target=mock.serve_forever, daemon=True)
         server.start()
         try:
-            with endpoint("python", mock.server_port, True, False, installed=path) as target:
+            with endpoint("python", mock.server_port, True, installed=path) as target:
                 ready(client, target, "chat")
                 for size in (32, 1 << 20):
                     for concurrency in (1, 8):

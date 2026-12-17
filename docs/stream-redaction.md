@@ -134,6 +134,32 @@ Rust callers use `Arc<Policy>::replacer_shared` via `policy.replacer_shared(b"[I
 
 See [shared Rust streams](../examples/redact_streams.rs) and [length and CRC32 framing](../examples/streaming/frames.py). For async sinks, push into a reusable Vec, await write_all and clear the Vec before reading more. Drain finish the same way. Abort the field on write failure. Decode protocol fields before filtering and rebuild lengths and checksums afterward. Earlier writes cannot be recalled. Hold the whole request for zero-byte denial.
 
+## Filter JSON Lines logs
+
+From a checkout with Python 3.10 or later, try the [log filter](../examples/streaming/jsonl_logs.py).
+It decodes each message before matching, so even an escaped digit counts.
+
+```sh
+python -m pip install streamredact==0.2.1
+printf '%s\n' '{"level":"info","message":"ticket DEMO-\u003123456 closed"}' | python -I examples/streaming/jsonl_logs.py
+```
+
+Expected output
+
+```json
+{"level": "info", "message": "ticket [ID] closed"}
+```
+
+Each UTF-8 line must contain exactly one `level` (`debug`, `info`, `warning` or `error`)
+and one string `message`. Only the message is filtered. The example matches
+`DEMO-` case-insensitively followed by six digits and a word boundary.
+A final newline is optional. The 64 KiB input limit per line includes line endings.
+
+On malformed, duplicate-key or oversized records the filter stops with exit code 2
+and reports the line number on stderr without printing the record. Check the
+exit code before using the output. Earlier records have already been sent.
+For zero-byte denial, validate the entire request before forwarding anything.
+
 ## Count deleted groups
 
 Use `Scanner(["abc", "bcd"]).redactor(count=True)` or `Redactor(["abc", "bcd"], count=True)`. After `push(b"abcd")` and `finish()`, the combined output is empty and `replacements` is 1. In Rust use `policy.replacer_shared(b"")` and read the count returned by finish. The general matcher counts overlapping groups. The default fast deletion path still skips counting. Run `python -I benchmarks/stream_counts.py` to compare deletion, counted deletion and markers including Python output assembly on 1 MiB synthetic fields.

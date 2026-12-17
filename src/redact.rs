@@ -17,7 +17,7 @@ mod screen;
 mod short;
 use super::{Matcher, Policy, checksum};
 pub(crate) use fixed::Fixed;
-use std::io::{self, Write};
+use std::io::{self, BufRead, Write};
 
 // If all patterns require one of a few bytes at the same offset, their
 // absence rules out all starts up through that position. Inspect parsed
@@ -316,6 +316,24 @@ impl Policy {
     }
 }
 
+// Borrow the reader's existing buffer. Only a clean EOF settles the tail.
+fn feed_reader(
+    source: &mut (impl BufRead + ?Sized),
+    mut push: impl FnMut(&[u8]) -> io::Result<()>,
+) -> io::Result<()> {
+    loop {
+        let bytes = match source.fill_buf() {
+            Ok([]) => return Ok(()),
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        };
+        push(bytes)?;
+        let consumed = bytes.len();
+        source.consume(consumed);
+    }
+}
+
 impl<P: std::ops::Deref<Target = crate::Policy>> StreamRedactor<P> {
     /// Bytes held between calls, including up to one left-context byte.
     pub fn retained_bytes(&self) -> usize {
@@ -607,6 +625,31 @@ impl<P: std::ops::Deref<Target = crate::Policy>> StreamRedactor<P> {
         }
         Ok(())
     }
+    /// Delete matches from a buffered source through EOF, then finish this field.
+    /// Use the same sink as any previous pushes. The caller owns flushing.
+    /// Read or write errors discard pending bytes. Earlier output cannot be recalled.
+    ///
+    /// ```
+    /// use streamredact::Policy;
+    /// let policy = Policy::compile(&["DEMO-[0-9]{6}"], &[])?;
+    /// let mut input = &b"ticket DEMO-123456 closed"[..];
+    /// let mut output = Vec::new();
+    /// policy.redactor().copy_from(&mut input, &mut output)?;
+    /// assert_eq!(output, b"ticket  closed");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn copy_from(
+        mut self,
+        source: &mut (impl BufRead + ?Sized),
+        out: &mut (impl Write + ?Sized),
+    ) -> io::Result<()> {
+        if self.failed {
+            return Err(io::Error::other("redaction stream failed"));
+        }
+        feed_reader(source, |bytes| self.push(bytes, out))?;
+        self.finish(out)
+    }
+
     /// Settle the final word boundary and emit the remaining clean bytes.
     /// This consumes the stream and does not flush or close the caller's sink.
     pub fn finish<W: Write + ?Sized>(self, out: &mut W) -> io::Result<()> {
@@ -674,6 +717,21 @@ impl Replacer {
             }
         }
         Ok(())
+    }
+
+    /// Replace through EOF and finish the field. Returns the total marker count,
+    /// including previous pushes. Use the same sink throughout and flush it yourself.
+    /// Read or write errors discard pending bytes. Earlier output cannot be recalled.
+    pub fn copy_from(
+        mut self,
+        source: &mut (impl BufRead + ?Sized),
+        out: &mut (impl Write + ?Sized),
+    ) -> io::Result<u64> {
+        if self.failed {
+            return Err(io::Error::other("replacement stream failed"));
+        }
+        feed_reader(source, |bytes| self.push(bytes, out))?;
+        self.finish(out)
     }
 
     /// Resolve end-of-field matches and return the total number of markers.

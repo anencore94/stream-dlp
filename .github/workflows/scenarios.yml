@@ -79,6 +79,12 @@ jobs:
           python -I integration/test_gateway_transport.py -v
           python -I integration/test_gateway_protocols.py -v
           python -I integration/test_protocols.py -v
+      - name: Check public Python types against the installed extension
+        run: |
+          python -m pip install 'mypy==1.19.1'
+          python -I -m mypy.stubtest streamredact_native
+          python -I -m mypy --strict --python-version 3.10 integration/optional/test_python_types.py
+          python -I integration/optional/test_python_types.py
       - name: Replay Korean financial assistant hooks on Chat and Responses
         shell: bash
         run: |

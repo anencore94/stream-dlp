@@ -9,7 +9,7 @@
 <style>
 :root{--ink:#152337;--muted:#54657b;--blue:#2053cd;--rule:#d9e1ed;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace}
 *{box-sizing:border-box}
-body{margin:0;background:#f3f6fa;color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+body{margin:0;background:#f3f6fa;color:var(--ink);font:1rem/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 button,textarea{font:inherit;color:inherit}
 a{color:var(--blue);text-decoration-thickness:1px;text-underline-offset:3px}
 button{cursor:pointer;border:none;background:transparent;padding:0}
@@ -59,7 +59,7 @@ textarea{margin-top:16px;resize:vertical;min-height:102px;border:1px solid #bcca
 footer{padding:24px 0 40px;font-size:13px;color:var(--muted);flex-wrap:wrap}
 footer .line{gap:7px}
 footer a,footer button{color:inherit}
-footer button{text-decoration:underline;text-underline-offset:3px}
+button{min-height:44px}footer button{text-decoration:underline;text-underline-offset:3px}
 dialog{max-width:520px;width:92%;border:0;border-radius:18px;color:var(--ink);padding:30px;box-shadow:0 18px 50px #0f1f3533}
 dialog::backdrop{background:#0b192e82}
 dialog p{margin:18px 0}
@@ -67,9 +67,9 @@ dialog pre{background:#f1f5fa}
 dialog a{display:block;overflow-wrap:anywhere;margin-top:12px;font-family:var(--mono);font-size:13px}
 dialog h2{font-size:23px}
 @media(max-width:760px){
-  nav{height:68px}.brand{font-size:18px}.action{padding:9px 12px;font-size:13px}
+  nav{min-height:68px;height:auto;flex-wrap:wrap;padding:10px 0}.brand{font-size:18px}.action{padding:9px 12px;font-size:13px}
   header{padding:32px 0 23px}header p{font-size:16px}.tab{font-size:13px;padding:7px 11px}
-  .workspace{grid-template-columns:1fr}.reference pre,textarea{font-size:13px}
+  .workspace{grid-template-columns:1fr}.reference pre{font-size:13px}textarea{font-size:1rem}
   .verdict{grid-row:2}.figure{padding-top:12px;margin-bottom:14px}.helper{margin-bottom:18px}
   .measure .label{font-size:10px}.metric{font-size:20px}footer{align-items:flex-start;flex-direction:column}
 }
@@ -96,6 +96,7 @@ dialog h2{font-size:23px}
     <button class="tab" data-sample="1" aria-pressed="false">Reformatted code</button>
     <button class="tab" data-sample="2" aria-pressed="false">Test card</button>
     <button class="tab" data-sample="3" aria-pressed="false">Near miss</button>
+    <button class="tab" data-sample="4" aria-pressed="false">Unrelated code</button>
     <button class="tab" data-sample="5" aria-pressed="false">Clean output</button>
   </div>
   <div class="workspace">
@@ -141,7 +142,9 @@ dialog h2{font-size:23px}
 </footer>
 <dialog id="guide" aria-labelledby="guide-title">
   <div class="row"><h2 id="guide-title">Test an agent policy</h2><form method="dialog"><button class="reset">Close</button></form></div>
-  <p>Install StreamRedact with <code>python -m pip install streamredact==0.2.0</code>. Then run the offline example in your terminal.</p>
+  <p>If you have the pilot kit, follow START-HERE.md to install offline. Otherwise, run this in a Python 3.10+ virtual environment.</p>
+  <pre>python -m pip install streamredact==0.2.1</pre>
+  <p>Run the offline example in your terminal.</p>
   <pre>streamredact evaluate --demo</pre>
   <p>For a team trial, use the sample files in the kit. Replace the cases locally with labeled calls, results or Chat requests.</p>
   <pre>streamredact evaluate --policy policy.json cases.jsonl --json</pre>
@@ -224,7 +227,10 @@ try {
   input.disabled = false;
   for (const button of buttons) button.addEventListener("click", () => select(Number(button.dataset.sample)));
   element("reset").addEventListener("click", () => select(selected));
-  input.addEventListener("input", inspect);
+  input.addEventListener("input", () => {
+    for (const button of buttons) button.setAttribute("aria-pressed", "false");
+    inspect();
+  });
   select(0);
 } catch {
   unavailable();

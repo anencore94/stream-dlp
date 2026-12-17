@@ -13,9 +13,10 @@ Download the `streamredact-playground` artifact from a successful Go and WebAsse
 ```sh
 ./scripts/check-go-wasm.sh
 node examples/playground/build.mjs
+sh examples/playground/check-browser.sh
 ```
 
-The [builder](../examples/playground/build.mjs) checks the six tool results against their labels using the packaged scanner before writing `dist/streamredact.html`. Run the [browser test](../examples/playground/check.mjs) with Chrome and playwright-core to check editing, mobile layout and offline behavior.
+The [builder](../examples/playground/build.mjs) checks the six tool results against their labels using the packaged scanner before writing `dist/streamredact.html`. The [browser test](../examples/playground/check.mjs) uses installed Chrome and fetches pinned test dependencies into a temporary directory. With the browser offline at 320, 390 and 1440 pixels, Tab and Space selected all six samples. **Unrelated code** passed through in full and **Renamed code** released zero simulated bytes. Escape returned focus to **Try the CLI**. The page and both dialogs passed axe checks.
 
 ## Run the example
 

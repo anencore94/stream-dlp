@@ -24,6 +24,8 @@ jobs:
       - run: ./scripts/check-go-wasm.sh
       - name: Build the offline demo and verify the tool results
         run: node examples/playground/build.mjs
+      - name: Exercise offline keyboard controls and mobile layouts in Chrome
+        run: sh examples/playground/check-browser.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: streamredact-playground

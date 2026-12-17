@@ -75,7 +75,23 @@ guardrails:
 | `dlp_action: mask` | Request matches become `[REDACTED:<rule>]` and the request continues. Replies, code-reference matches and tool-call arguments are still blocked, because LiteLLM drops rewrites of streamed text. |
 | Logging | LiteLLM records the guardrail verdict in its standard guardrail logging, so spend logs and callbacks show `allow`, `mask` or the denial. |
 
-In the source build, request masking processes the entire text field independently of the CLI report limit. The [dense masking test](optional/test_dense_masking.py) checks every replacement and verifies that a protected code reference still stops the request before dispatch. On the published 0.2.1 package, use block mode for fields that could exceed 1,000 findings.
+### Check the installed request masker
+
+The published StreamRedact 0.2.1 adapter can leave matches beyond the first 1,000 in a field unchanged. Use `dlp_action: block` when a field could exceed that limit. The source build separates masking from the CLI reporting limit. Both builds may report the same version.
+
+From a trusted checkout, use the Python interpreter that runs your proxy. This [offline check](../scripts/check-request-mask.py) uses synthetic text and the installed `NamedRules.mask` implementation. It needs no LiteLLM installation, provider or credentials.
+
+```sh
+python -I scripts/check-request-mask.py
+```
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | All 1,001 matches became the expected markers and a seven-digit near miss survived. |
+| 1 | The output or the recorded rule names differed. Keep blocking. |
+| 2 | The check could not run. Verify the interpreter and installation before using masking. |
+
+This checks one field locally. Verify the configured route and provider separately. The [live test](optional/test_dense_masking.py) checks the forwarded body and confirms a protected code reference stops dispatch.
 
 The [live proxy tests](test_litellm_unified.py) count accepted connections, body bytes and complete POSTs at a loopback provider. They check all three client routes, plus a Chat function call with a 1 MiB argument. For streamed replies the mock splits a synthetic protected value across two SSE events. The client checks the denial and both halves of the value. A clean control reconstructs the text from deltas and checks the terminal event for the client protocol.
 

@@ -13,7 +13,7 @@
 
 Try **Log line** in the [interactive lab](https://anencore94.github.io/streamredact/). Press **Previous** to rewind, then **Next** to follow each read. Switch to **Replace** to keep a visible `[ID]` marker. Choose **Block request** to see zero bytes sent. **Copy code** gives you the equivalent Python example.
 
-Use Python 3.10+ in a virtual environment. For Rust, run `cargo add streamredact@0.2.1` in your project.
+Use Python 3.10+ in a virtual environment. For Rust, follow the [runnable Cargo quickstart](CRATE.md#try-it-in-a-new-project).
 
 ```sh
 python -m pip install 'streamredact==0.2.1'
@@ -183,7 +183,11 @@ The index compares contiguous windows after removing ASCII whitespace, including
 
 ## Use Rust
 
-Add `streamredact = "0.2.1"` under `[dependencies]`. To try the example from this repository with Rust 1.85+, run `cargo run --locked --release --example redact_streams`. It shares one policy across 1,000 streams on eight threads.
+From a checkout with Rust 1.85+, run `cargo run --locked --example quickstart`. The [program](examples/quickstart.rs) replaces an ID split across reads and prints `ticket [ID] closed`. A [regression test](tests/quickstart.rs) keeps the crate page and executable in sync.
+
+To try concurrent streams, run `cargo run --locked --release --example redact_streams`. It shares one policy across 1,000 streams on eight threads.
+
+For a whole-field verdict, use the scanner below. Add `streamredact = "0.2.1"` to your dependencies.
 
 ```rust
 use streamredact::{Hit, Policy};

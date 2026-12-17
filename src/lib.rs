@@ -1,3 +1,15 @@
+//! Delete or replace matching bytes as a stream arrives. Matches may cross reads.
+//! Use [`Policy::redactor`] for deletion or [`Policy::replacer_shared`] for a visible marker.
+//!
+//! ## Replace an ID split across reads
+//!
+//! ```rust
+#![doc = include_str!("../examples/quickstart.rs")]
+//! ```
+//!
+//! ## Inspect before dispatch
+//!
+//! To send zero bytes on denial, hold the complete request until every field passes.
 //! Inspect agent data for bounded regex matches, nearby keywords and protected code.
 //! Use [`CodeIndex`] to detect excerpts from a local reference corpus as a
 //! file-reading tool emits bytes. Keep the result local until the verdict.

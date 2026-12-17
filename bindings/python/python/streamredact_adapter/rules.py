@@ -11,21 +11,42 @@ from .sessions import SignalPolicy
 
 _FIELDS = {"dlp_patterns", "dlp_presets", "dlp_proximity", "dlp_code_files", "dlp_code_width", "dlp_normalize",
            "dlp_cross_turn", "dlp_join_tool_results", "dlp_luhn", "dlp_rename_tokens", "dlp_signals"}
+_MAX_POLICY_BYTES = 1024 * 1024
+
+
+class PolicyFileError(ValueError):
+    """A policy file diagnostic safe to display without its path or data."""
+
+
+def read_policy(path, *, digest=None):
+    """Read a strict JSON policy file of at most 1 MiB."""
+    try:
+        with Path(path).open("rb") as source:
+            raw = source.read(_MAX_POLICY_BYTES + 1)
+    except (OSError, ValueError):
+        raise PolicyFileError("Cannot read the policy file. Check its path and permissions.") from None
+    if len(raw) > _MAX_POLICY_BYTES:
+        raise PolicyFileError("Reduce the policy file to 1 MiB or less.")
+    if digest is not None:
+        digest.update(raw)
+    try:
+        data = _load_json(raw.decode("utf-8"))
+    except UnicodeDecodeError:
+        raise PolicyFileError("Save the policy file as UTF-8.") from None
+    except ValueError:
+        raise PolicyFileError("Use valid JSON without duplicate keys or non-finite numbers.") from None
+    if not isinstance(data, dict):
+        raise PolicyFileError("Use a JSON object at the top level of the policy.")
+    return data
 
 
 def load_agent_policy(path, *, digest=None, sources=None) -> AgentPolicy:
     """Read a strict JSON policy. Omitted rule families are disabled."""
     try:
-        with Path(path).open("rb") as file:
-            raw = file.read(1024 * 1024 + 1)
-        if len(raw) > 1024 * 1024:
-            raise ValueError
-        if digest is not None:
-            digest.update(raw)
-        data = _load_json(raw.decode("utf-8"))
+        data = read_policy(path, digest=digest)
     except (OSError, ValueError):
         raise ValueError("expected a readable UTF-8 JSON policy up to 1 MiB") from None
-    if not isinstance(data, dict) or data.keys() - _FIELDS:
+    if data.keys() - _FIELDS:
         raise ValueError("unexpected agent policy field")
     patterns = data.setdefault("dlp_patterns", [])
     pairs = data.setdefault("dlp_proximity", [])

@@ -18,7 +18,8 @@ from pathlib import Path
 
 from streamredact_native import preset_names, preset_rules
 
-from .findings import NamedRules, read_policy
+from .findings import NamedRules
+from .rules import PolicyFileError, read_policy
 
 _SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", "target", ".venv", "venv", "__pycache__", ".tox"}
 _MAX_FILE = 16 * 1024 * 1024
@@ -201,6 +202,9 @@ def main(argv=None, out=None, err=None, *, prog="streamredact"):
                 print("Supported keys are dlp_patterns, dlp_presets, dlp_proximity and dlp_luhn.", file=err)
                 return 2
             stream = NamedRules(settings).scanner.redactor(replacement=marker, count=args.count)
+        except PolicyFileError as error:
+            print(error, file=err)
+            return 2
         except (ValueError, TypeError, OverflowError):
             print("Check the policy JSON, preset names and bounded regexes (1..1024 bytes). "
                   "Run streamredact presets to list available names.", file=err)

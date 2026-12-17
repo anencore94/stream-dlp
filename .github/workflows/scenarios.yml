@@ -129,8 +129,14 @@ jobs:
           PATH="$RUNNER_TEMP/pi/node_modules/.bin:$PATH" python -E -s integration/optional/test_pi.py -v
       - name: Install the Codex workspace sandbox on Ubuntu 24.04
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq bubblewrap apparmor-profiles
+          # Both packages come from Ubuntu. A third-party feed on the hosted
+          # runner must not prevent these tests from starting.
+          ubuntu=/etc/apt/sources.list.d/ubuntu.sources
+          if [[ ! -s "$ubuntu" ]]; then ubuntu=/etc/apt/sources.list; fi
+          test -s "$ubuntu"
+          sources=(-o "Dir::Etc::sourcelist=$ubuntu" -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${sources[@]}" -o APT::Get::List-Cleanup=false update -qq
+          sudo apt-get "${sources[@]}" install -y -qq bubblewrap apparmor-profiles
           profile=/usr/share/apparmor/extra-profiles/bwrap-userns-restrict
           if [[ -f "$profile" && ! -f /etc/apparmor.d/bwrap-userns-restrict ]]; then
             sudo install -m 0644 "$profile" /etc/apparmor.d/bwrap-userns-restrict

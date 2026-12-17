@@ -31,6 +31,10 @@ For the same interface, save the live page as HTML source with `curl -fL https:/
 
 The display decodes arbitrary bytes for readability. A split UTF-8 character may appear as a replacement character. The engine uses bytes throughout. For structured records see the [five runnable recipes](../examples/streaming/recipes.py).
 
+### When the final output contains broken text
+
+Try `é` with the byte regex `\xC3`. The input bytes are `c3 a9`. Remove leaves `a9` and Replace writes `5b 49 44 5d a9`. Neither is valid UTF-8. The lab announces this after the final step. Turn on **Show hex bytes** to see what the Python example writes. The `�` in the text preview is a display fallback. To remove the whole character, match `\xC3\xA9`.
+
 ## Build and test
 
 From the checkout with Rust, the wasm32-unknown-unknown target and Node 22+ installed, run `sh examples/stream-lab/build.sh`. Open `dist/stream-lab.html`. Checkout paths can contain spaces. CI builds and tests the demo inside a directory named `byte lab`. Independent builds may differ at the byte level even with the same source and compiler. Use the checksum that came with the verified artifact. The builder checks 32 chunk sizes and embeds the engine and license notices. The lab export is optional and excluded from ordinary SDK builds.

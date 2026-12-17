@@ -31,8 +31,8 @@ try {
       const code = await page.inputValue('#code');
       assert(code.includes('policy = Scanner('));
       if (process.env.LAB_PYTHON) {
-        const actual = execFileSync(process.env.LAB_PYTHON, ['-I','-c',code], {encoding:'utf8'});
-        assert.equal(actual, expected);
+        const actual = execFileSync(process.env.LAB_PYTHON, ['-I','-c',code]);
+        assert.deepEqual(actual, Buffer.from(expected));
       }
     };
     await checkPython('job=72  customer=  status=ready');
@@ -147,6 +147,47 @@ try {
     assert(await page.isDisabled('#play'));
     assert.equal(await page.textContent('#out'),'');
     await checkAccessibility(page);
+    // The two broken outputs below both look like U+FFFD when decoded.
+    await page.getByRole('button',{name:'Log line'}).click();
+    await page.selectOption('#size','1');
+    await page.fill('#field','é');
+    for(const [rule,byte] of [['\\xC3',0xa9],['\\xA9',0xc3]]){
+      await page.selectOption('#mode','Remove');
+      await page.fill('#rule',rule);
+      assert.equal(await page.textContent('#out'),byte.toString(16));
+      assert.equal(await page.textContent('#stage'),'Finished · 1 byte removed');
+      await checkPython(Buffer.from([byte]));
+      assert.match(await page.textContent('#status'),/not valid UTF-8/);
+      await page.uncheck('#hex');
+      assert.equal(await page.textContent('#out'),'�');
+      assert.match(await page.textContent('#byte-hint'),/not valid UTF-8/);
+      await page.press('#step','Home');
+      assert.doesNotMatch(await page.textContent('#byte-hint'),/not valid UTF-8/);
+      await page.press('#step','End');
+      await page.check('#hex');
+      await page.selectOption('#mode','Replace');
+      const marker=Buffer.from('[ID]'), remaining=Buffer.from([byte]);
+      const marked=Buffer.concat(byte===0xa9?[marker,remaining]:[remaining,marker]);
+      await checkPython(marked);
+      assert.equal(await page.textContent('#out'),marked.toString('hex').match(/../g).join(' '));
+      assert.match(await page.textContent('#byte-hint'),/not valid UTF-8/);
+      await page.selectOption('#mode','Block');
+      assert.equal(await page.textContent('#sent'),'0');
+      await checkPython('Blocked 0 bytes sent\n');
+      assert.doesNotMatch(await page.textContent('#status'),/not valid UTF-8/);
+    }
+    await page.fill('#rule','\\xC3\\xA9');
+    await page.selectOption('#mode','Remove');
+    assert.equal(await page.textContent('#sent'),'0');
+    assert.doesNotMatch(await page.textContent('#status'),/not valid UTF-8/);
+    await checkPython('');
+    await page.fill('#rule','absent');
+    await page.fill('#field','�');
+    await page.selectOption('#mode','Remove');
+    await page.uncheck('#hex');
+    assert.equal(await page.textContent('#out'),'�');
+    assert.doesNotMatch(await page.textContent('#byte-hint'),/not valid UTF-8/);
+    await checkPython('�');
     assert.deepEqual(issues,[]);
     console.log(width,'OK');
     await page.close();

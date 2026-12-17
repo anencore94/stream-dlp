@@ -49,3 +49,15 @@ LAB_PYTHON="$PWD/dist/lab-python/bin/python" sh examples/stream-lab/verify.sh
 ```
 
 The [byte lab workflow](../.github/workflows/byte-lab.yml) runs [the scenarios](../examples/stream-lab/check.mjs) offline in Chrome. It checks the initial view and invalid pattern state with axe-core at each width. Automated checks cover a subset of accessibility issues. Before releasing, also check focus order and announcements with a screen reader. Download the verified HTML and checksum from the workflow run and verify with `shasum -a 256 -c SHA256SUMS` in the extracted directory.
+
+## Verify a saved copy
+
+If you saved the demo as `stream-lab.html`, compare it with the checksum from the successful [Byte lab workflow](https://github.com/anencore94/streamredact/actions/workflows/byte-lab.yml) for the revision being deployed. Download and extract the `verified-byte-lab` artifact into `dist/reference-lab`. From the checkout, run the following with Node 24.
+
+```sh
+node examples/stream-lab/verify-download.mjs dist/reference-lab/SHA256SUMS stream-lab.html
+```
+
+The checker reads the file without executing the page. It prints the SHA-256 digest and exits 0 on a match. A different build, a truncated download or an invalid manifest returns 1. Missing arguments return 2. A mismatch can also mean the live page and workflow run are from different builds. Use the checksum from the run that supplied the HTML. A browser's “Save complete page” option can rewrite HTML, so use the curl command above for an exact copy.
+
+The [download tests](../examples/stream-lab/download.test.mjs) cover renamed files, truncated content and ambiguous manifests.

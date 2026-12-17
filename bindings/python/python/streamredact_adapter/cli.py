@@ -19,7 +19,7 @@ from pathlib import Path
 
 from streamredact_native import preset_names, preset_rules
 
-from .findings import NamedRules
+from .findings import NamedRules, redaction_scanner
 from .rules import PolicyFileError, read_policy
 
 _SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", "target", ".venv", "venv", "__pycache__", ".tox"}
@@ -217,16 +217,9 @@ def main(argv=None, out=None, err=None, *, prog="streamredact"):
         try:
             settings = (read_policy(args.policy) if args.policy is not None else
                         {"dlp_patterns": args.pattern, "dlp_presets": args.preset})
-            if set(settings) - {"dlp_patterns", "dlp_presets", "dlp_proximity", "dlp_luhn"}:
-                print("Supported keys are dlp_patterns, dlp_presets, dlp_proximity and dlp_luhn.", file=err)
-                return 2
-            stream = NamedRules(settings).scanner.redactor(replacement=marker, count=args.count)
+            stream = redaction_scanner(settings).redactor(replacement=marker, count=args.count)
         except PolicyFileError as error:
             print(error, file=err)
-            return 2
-        except (ValueError, TypeError, OverflowError):
-            print("Check the policy JSON, preset names and bounded regexes (1..1024 bytes). "
-                  "Run streamredact presets to list available names.", file=err)
             return 2
         if args.check:
             print("Redaction rules and marker are valid. No input read.", file=err)

@@ -11,10 +11,23 @@ from pathlib import Path
 
 from streamredact_native import CodeIndex, Scanner
 
-from .rules import expand_presets, read_policy
+from .rules import PolicyFileError, expand_presets, read_policy
 
 FIELDS = frozenset({"dlp_patterns", "dlp_presets", "dlp_proximity", "dlp_luhn", "dlp_code_files", "dlp_code_width"})
 MAX_FINDINGS = 1000
+
+
+def redaction_scanner(settings):
+    """Compile the shared CLI and Python streaming policy subset."""
+    if settings.keys() - {"dlp_patterns", "dlp_presets", "dlp_proximity", "dlp_luhn"}:
+        raise PolicyFileError("Supported keys are dlp_patterns, dlp_presets, dlp_proximity and dlp_luhn.")
+    try:
+        return NamedRules(settings).scanner
+    except (ValueError, TypeError, OverflowError):
+        raise PolicyFileError(
+            "Check the policy JSON, preset names and bounded regexes (1..1024 bytes). "
+            "Run streamredact presets to list available names."
+        ) from None
 
 
 class NamedRules:

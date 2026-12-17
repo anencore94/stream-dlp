@@ -2,7 +2,7 @@
 from collections.abc import AsyncIterator, Iterator
 from typing import TYPE_CHECKING, Literal
 
-from streamredact import Redactor, Scanner, redact_chunks, redact_chunks_async
+from streamredact import Redactor, Scanner, load_redaction_policy, redact_chunks, redact_chunks_async
 from streamredact_native import Scan
 
 if TYPE_CHECKING:
@@ -22,6 +22,7 @@ def exercise() -> None:
         async def chunks() -> AsyncIterator[bytes]:
             yield b"abc"
 
+        assert_type(load_redaction_policy("rules.json"), Scanner)
         assert_type(redact_chunks_async(chunks(), policy=scanner), AsyncIterator[bytes])
         assert_type(redact_chunks([b"abc"], policy=scanner), Iterator[bytes])
         assert_type(stream, Redactor)

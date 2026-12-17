@@ -70,6 +70,20 @@ LAB_PYTHON="$PWD/dist/lab-python/bin/python" sh examples/stream-lab/verify.sh
 
 The [byte lab workflow](../.github/workflows/byte-lab.yml) runs [the scenarios](../examples/stream-lab/check.mjs) offline in Chrome. It checks the initial view and invalid pattern state with axe-core at each width. Automated checks cover a subset of accessibility issues. Before releasing, also check focus order and announcements with a screen reader. Download the verified HTML and checksum from the workflow run and verify with `shasum -a 256 -c SHA256SUMS` in the extracted directory.
 
+A manual **Run workflow** also tests that same local HTML in Firefox on Linux.
+To repeat this check after building the lab, run these commands from the checkout.
+Replace `firefox` with `webkit` in both commands to check WebKit.
+
+```sh
+node examples/stream-lab/node_modules/playwright-core/cli.js install firefox
+LAB_PYTHON="$PWD/dist/lab-python/bin/python" node examples/stream-lab/engines.mjs firefox
+```
+
+The [cross-browser check](../examples/stream-lab/engines.mjs) rejects HTTP requests,
+checks focus after jumps, tests reflow with double-sized text and runs axe at
+each width. At 320 pixels it also executes the generated Python examples.
+Use only a trusted local build. The small viewports simulate phone layouts.
+
 ## Compare the replay with Python
 
 The [replay check](../examples/stream-lab/trace.test.mjs) runs as part of `verify.sh`. It compares the final bytes, block decision and first match offsets against the installed Python package at all six read sizes. An [independent reference](../examples/stream-lab/trace_oracle.py) uses Python byte regexes on a shared subset of the syntax. Cases include overlapping and adjacent matches, a 4,096-byte field, marker expansion, incomplete IDs and invalid UTF-8.

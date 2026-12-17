@@ -21,10 +21,10 @@ print(out.decode())
 Omit `replacement` to delete the ID. Keep every return value in order and call `finish()` once per field. The trailing `\b` prevents a partial match on `DEMO-1234567`.
 
 ```sh
-printf 'ticket DEMO-123456 closed' | streamredact redact --pattern 'DEMO-[0-9]{6}' --replacement '[ID]' --count
+printf 'ticket DEMO-123456 closed' | streamredact redact --pattern 'DEMO-[0-9]{6}\b' --replacement '[ID]' --count
 ```
 
-Expect `ticket [ID] closed` on stdout and a group count of 1 on stderr. A streaming filter can emit early. For zero provider bytes on denial, hold the request until inspection finishes.
+Expect `ticket [ID] closed` on stdout and a group count of 1 on stderr. Change the ID to `DEMO-1234567` and the CLI preserves it with a count of 0. A streaming filter can emit early. For zero provider bytes on denial, hold the request until inspection finishes.
 
 StreamRedact checks AI agent tool arguments and results locally before they leave your runtime. It scans bytes for bounded regular expressions, nearby keywords and excerpts of protected source code. The optional LiteLLM adapters cover strict Chat transcripts and unified Chat, Messages and Responses checks. It requires CPython 3.10 or later. The build workflow targets macOS arm64 and Linux x86_64 and aarch64 with glibc. Building from source requires a compatible Rust toolchain. The macOS wheel targets Apple Silicon on macOS 11 or later. Linux wheels target x86_64 and aarch64 with glibc 2.17 or later.
 
@@ -48,6 +48,8 @@ streamredact evaluate --policy policy.json cases.jsonl --json
 ```
 
 Each line has an `expect` value of `allow` or `block` and one of `result` (text), `tool` plus `arguments` (name and JSON string), or `chat` (Chat Completions object). The report shows counts, recall, false-positive rate and up to 20 mismatch line numbers. Exit codes are 0 for agreement, 1 for mismatches and 2 for input errors. The base install runs the evaluator offline. Install the `litellm` extra to run the proxy adapter.
+
+**Before using request masking** on PyPI 0.2.1, keep LiteLLM in `block` mode if a field could contain more than 1,000 matches. In that version `NamedRules.mask` can leave later matches unchanged. This limit does not apply to the streaming redactor above. See the [installed masker check](https://github.com/anencore94/streamredact/blob/main/integration/gateways.md#check-the-installed-request-masker).
 
 Use the same presets in code:
 

@@ -1,6 +1,7 @@
 """Run the public first-use examples from a trusted checkout against an installed wheel."""
 import asyncio
 import io
+import json
 import re
 import runpy
 import shlex
@@ -43,15 +44,25 @@ class Quickstarts(unittest.TestCase):
         self.assertEqual(run_local(sys.executable, "-I", "-c", code), b"Dispatched: read_file\n")
 
     def test_pipe(self):
-        guide = (ROOT / "README.md").read_text(encoding="utf-8")
-        example = next(line for line in guide.splitlines() if line.startswith("printf "))
-        source, command = example.split(" | ")
-        self.assertEqual(shlex.split(source), ["printf", "ticket DEMO-123456 closed"])
-        cli, *args = shlex.split(command)
-        self.assertEqual(cli, "streamredact")
-        binary = Path(sys.executable).with_name(cli)
-        self.assertEqual(run_local(binary, *args, data=b"ticket DEMO-123456 closed"), b"ticket  closed")
-        self.assertEqual(run_local(binary, *args, data=b"DEMO-1234567"), b"DEMO-1234567")
+        for name, expected in [("README.md", b"ticket  closed"),
+                               ("bindings/python/README.md", b"ticket [ID] closed")]:
+            with self.subTest(guide=name), tempfile.TemporaryDirectory() as work:
+                guide = (ROOT / name).read_text(encoding="utf-8")
+                example = next(line for line in guide.splitlines() if line.startswith("printf "))
+                source, command = example.split(" | ")
+                self.assertEqual(shlex.split(source), ["printf", "ticket DEMO-123456 closed"])
+                cli, *args = shlex.split(command)
+                self.assertEqual(cli, "streamredact")
+                binary = Path(sys.executable).with_name(cli)
+                for data, output, groups in [(b"ticket DEMO-123456 closed", expected, 1),
+                                             (b"DEMO-1234567", b"DEMO-1234567", 0)]:
+                    result = subprocess.run([binary, *args], input=data, capture_output=True,
+                                            check=True, cwd=work, timeout=20)
+                    self.assertEqual(result.stdout, output)
+                    if name == "bindings/python/README.md":
+                        self.assertEqual(json.loads(result.stderr), {"groups": groups})
+                    else:
+                        self.assertEqual(result.stderr, b"")
 
     def test_streaming_marker_covers_dense_fields_on_the_published_wheel(self):
         from streamredact import Redactor

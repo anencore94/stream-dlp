@@ -46,6 +46,11 @@ jobs:
         env:
           CARGO_HOME: ${{ runner.temp }}/lab cargo
         run: LAB_PYTHON="$(command -v python)" sh examples/stream-lab/verify.sh
+      - name: Check the same HTML and Python examples in Firefox
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          node examples/stream-lab/node_modules/playwright-core/cli.js install firefox
+          LAB_PYTHON="$(command -v python)" node examples/stream-lab/engines.mjs firefox
       - name: Rebuild offline in a different checkout path and compare every byte
         env:
           CARGO_HOME: ${{ runner.temp }}/lab cargo

@@ -10,6 +10,11 @@ const fixtures = [
   ['\u2066abc\u2069\n\t"\\', 'abc'], ['a\n\nb', '\\n'], ['é'.repeat(2048), '\\xC3'],
   ['\n'.repeat(4096), 'Q'], ['\\n\\t\\x22', '\\\\n'],
   ['\ue119\u0085\b\f\t\n\u0001q', 'q'], ['a'.repeat(4096), 'a{1,32}'],
+  ['tag a.+[1]', 'A.+[1]', true], ['tag A.+[1] a.+[1]', 'A.+[1]', true], ['한🙂한🙂', '한🙂', true],
+  ['\\d+ 123', '\\d+', true], ['🙂'.repeat(64), '🙂'.repeat(64), true],
+  ['ababaaba', 'aba', true], [' A    B  ', '  ', true],
+  ['[ID] [id]', '[ID]', true], ['a\0b\0', '\0', true],
+  ['é e\u0301 É', 'é', true], ['(.+?)|^$\\{}*#', '(.+?)|^$\\{}*#', true],
 ];
 
 export async function checkSnippets(page, python) {
@@ -17,7 +22,8 @@ export async function checkSnippets(page, python) {
     const el = id => document.getElementById(id);
     const rows = [];
     el('hex').checked = true;
-    for (const [index, [text, rule]] of fixtures.entries()) {
+    for (const [index, [text, rule, literal=false]] of fixtures.entries()) {
+      el('literal').checked = literal;
       el('field').value = text;
       el('rule').value = rule;
       for (const mode of ['Remove', 'Replace', 'Block']) {
@@ -40,6 +46,20 @@ export async function checkSnippets(page, python) {
 import contextlib, io, json, sys
 fixtures, rows = json.load(sys.stdin)
 assert len(rows) == len(fixtures) * 3 * 6
+def replace_groups(source, target, marker):
+    # Merge overlapping occurrences only. Adjacent matches keep separate markers.
+    result = bytearray()
+    end = 0
+    start = source.find(target)
+    while start != -1:
+        if start >= end:
+            result.extend(source[end:start])
+            result.extend(marker)
+        end = start + len(target)
+        start = source.find(target, start + 1)
+    result.extend(source[end:])
+    return bytes(result)
+
 for row in rows:
     i, mode, width = row["index"], row["mode"], row["width"]
     label = (i, mode, width)
@@ -55,6 +75,12 @@ for row in rows:
         assert scope["sent"] in ([], [source]), label
         assert result == (row["stage"]+" "+row["sent"]+" bytes sent\\n").encode(), label
         result = b"".join(scope["sent"])
+    if len(fixtures[i]) == 3:
+        target = fixtures[i][1].encode()
+        if mode == "Block":
+            assert scope["sent"] == ([] if target in source else [source]), label
+        else:
+            assert result == replace_groups(source, target, b"[ID]" if mode == "Replace" else b""), label
     assert str(len(result)) == row["sent"] and result.hex(" ") == row["hex"], label
 `], {input:JSON.stringify([fixtures, rows])});
   console.log(rows.length, 'generated Python examples matched rendered bytes');

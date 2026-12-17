@@ -2,6 +2,13 @@
 
 Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor release may change public APIs; each change is listed here. Python and Rust share a version from 0.2.0.
 
+## Unreleased
+
+- **LiteLLM request masking.** The source build masks matches beyond the first 1,000 in a field. The reporting cap still applies to scan findings. If you use PyPI 0.2.1, keep the default block action for dense fields and [check the installed masker](integration/gateways.md#check-the-installed-request-masker) before switching.
+- **Python and CLI.** Run the CLI with `python -m streamredact`, validate a redaction policy with `redact --check` and load it in Python with `load_redaction_policy`. The [iterator examples](bindings/python/README.md#filter-an-iterable-in-a-source-build) cover synchronous and asynchronous streams.
+- **Rust.** [`copy_from`](docs/stream-redaction.md) filters one blocking reader through EOF. Use a whole-request decision if a denial must send zero bytes.
+- **Examples.** Both introductory CLI commands now preserve seven-digit near misses, matching the Python example.
+
 ## StreamRedact 0.2.1 — 2026-12-16
 
 Documentation release. The Python package opens with a split-read example. The human and coding agent guides distinguish streaming output from pre-dispatch blocking. No engine or API changes.

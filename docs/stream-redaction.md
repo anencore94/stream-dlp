@@ -110,7 +110,15 @@ The column verifier checks widths from 8 through 16 in fixed groups. It can read
 
 ## Reproduce
 
-`cargo test --locked --release -p streamredact --lib --test redact` passed 4 unit and 32 integration tests on Rust 1.85.0 and 1.100.0. They cover split points, greedy expressions, binary data, overlapping matches, errors and independent whole-field comparisons.
+To verify the package as a Rust consumer, run these commands from the extracted candidate crate with Rust 1.85.0.
+
+```sh
+cargo test --locked --release --all-targets
+cargo test --locked --release --doc
+cargo run --locked --release --example redact_streams
+```
+
+The candidate passed 85 unit and integration tests and seven documentation tests. The example verified 1,000 independent fields. For a focused run, `cargo test --locked --release --lib --test redact` selects four unit tests and 38 redaction tests. They cover split points, greedy expressions, binary data, overlapping matches, errors and independent whole-field comparisons.
 
 See the [32-byte comparison and longer checks](../benchmarks/results/redact-32/README.md) for all 415 cases and individual run variation. See the [earlier comparison and profiles](../benchmarks/results/redact-small/README.md) for the effect of short reads, repeated delimiters and chunk size. Run `cargo run --release --locked --manifest-path benchmarks/redact/Cargo.toml --features pcre2 -- --full` to compare equivalent output on literals, fixed and variable IDs and mixed regexes. See the [256-byte results and reproduction steps](../benchmarks/results/redact-256/README.md), the [previous comparison](../benchmarks/results/redact-followup/README.md) and the [original baseline](../benchmarks/results/stream-redaction/README.md) for engine versions, per-workload results and the distinction between push latency and throughput.
 
@@ -118,7 +126,7 @@ See the [32-byte comparison and longer checks](../benchmarks/results/redact-32/R
 
 A forwarder can run `streamredact redact --pattern 'DEMO-[0-9]{6}'` on a binary pipe. Treat stdin as one field. To keep separate messages independent, create a fresh `Redactor` for each message. Use [the Python API](../bindings/python/README.md#filter-a-byte-stream) or run `python -I examples/streaming/recipes.py` after installing the wheel. The five examples cover binary logs, model text deltas, a JSON tool message, trace attributes and a whole-field dispatch decision. Use an incremental decoder for text output. A byte regex can cut a multi-byte character.
 
-With the candidate wheel installed, `python -I integration/test_stream_filter.py -v` passed three scenarios including a marker across a 64 KiB read boundary. All five recipe checks passed. `cargo test --locked --release -p streamredact --test redact` passed 33 cases, including independent streams that outlive the original policy handle.
+With the candidate wheel installed, `python -I integration/test_stream_filter.py -v` passed eight scenarios including a marker across a 64 KiB read boundary. All five recipe checks passed.
 
 ## Visible markers and framed data
 
@@ -220,7 +228,15 @@ A final newline is optional. The 64 KiB input limit per line includes line endin
 On malformed, duplicate-key or oversized records the filter stops with exit code 2
 and reports the line number on stderr without printing the record. Check the
 exit code before using the output. Earlier records have already been sent.
-For zero-byte denial, validate the entire request before forwarding anything.
+Use blocking pipes. The filter drains each line before reading the next.
+If the receiver closes or stalls with a nonblocking write, the filter exits 2.
+Discard the incomplete last line. For zero-byte denial, validate the entire
+request before forwarding anything.
+
+With PyPI 0.2.1 installed, `python -I integration/optional/test_jsonl_logs.py`
+passed five tests on Python 3.10 and 3.12. Three-byte writes preserved the
+entire UTF-8 record. Closed and full sockets returned 2 with one diagnostic
+under both standard and unbuffered Python output.
 
 ## Count deleted groups
 

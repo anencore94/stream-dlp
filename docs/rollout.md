@@ -24,7 +24,7 @@ Keep policy files, case files and reference sources in access-controlled storage
 
 1. Install the [tested gateway dependencies](../integration/gateways.md#litellm-on-every-route) including LiteLLM 1.113.0. Run `streamredact validate-litellm integration/litellm-unified.example.yaml`. The core wheel needs PyYAML for this command. It compiles one standalone streamredact entry with both modes and default_on enabled. Includes and duplicate keys are rejected. Model routes, other guardrails and live hook registration require separate checks.
 2. Use the [sample](../integration/litellm-unified.example.yaml) on a synthetic tenant with a loopback provider. Start in block mode. Restrict direct provider access. Confirm one provider POST for clean input and zero connections, body bytes and POSTs for denied requests on each route. Verify a blocked reply sends no matched text to the client. Use the [live tests](../integration/test_litellm_unified.py) as the reference.
-3. For optional mask mode confirm the downstream request contains the expected marker. Replies, tool arguments and code-reference matches still block. Record per-route counts, latency and configuration digest without request bodies.
+3. Before enabling mask mode, [check the installed masker](../integration/gateways.md#check-the-installed-request-masker). PyPI 0.2.1 can leave matches beyond the first 1,000 in a field unchanged. Keep block mode if the check fails. For each supported route, confirm the downstream request contains the expected marker. Replies, tool arguments and code-reference matches still block. Record per-route counts, latency and configuration digest without request bodies.
 4. Stop admission on any unexpected provider traffic, missing hook or unexplained denial. Restore the previously verified gateway image and policy together. Restart and repeat both controls before reopening. Keep unverified routes closed.
 
 ## Repeat a local rollout
@@ -74,7 +74,20 @@ Use a dedicated local path with a trusted parent directory. The optional file si
 
 ## Linux endurance checks before release
 
-Use an isolated Linux environment with Rust and Python 3.12. Install the wheel under test with the `litellm,gateway,signed-approval` extras, `litellm[proxy]==1.113.0` and `psutil`. Use the corresponding source checkout for the harnesses. Run against synthetic loopback services only.
+For the [candidate workflow](../.github/workflows/candidate-wheels.yml), select
+**Run workflow**, choose the revision and enable the full Linux x64 endurance
+check. This manual run builds the wheel, tests the installed package and runs
+the three timed commands below concurrently on one Ubuntu runner. It does
+not publish a package. Ordinary candidate runs keep the short smoke tests
+on both Linux architectures and the macOS installation checks.
+
+After a successful run, extract the `endurance-Linux-X64-<commit>` artifact.
+Compare `revision.txt` with the chosen commit and `wheel.sha256` with the wheel
+from the same run. Rerun `python -I benchmarks/check_soak.py` with the extracted
+directory as its argument. Compare the result with `summary.json`. All three
+timed processes must exit successfully before a summary can be accepted.
+
+To run locally, use an isolated Linux environment with Rust and Python 3.12. Install the wheel under test with the `litellm,gateway,signed-approval` extras, `litellm[proxy]==1.113.0` and `psutil`. Use the corresponding source checkout for the harnesses. Run against synthetic loopback services only.
 
 ```sh
 set -e
@@ -96,3 +109,14 @@ The three timed commands can run concurrently. Require all three to exit success
 | Live LiteLLM proxy | Four concurrent requests per wave, alternating denied and allowed waves across Chat, Messages and Responses with and without streaming. Every denied wave must add zero provider connections, body bytes and POSTs. Every control must reach the provider. |
 
 The verifier checks durations, monotonic counters, sample gaps and sampled RSS ceilings of 32 MiB for the Rust example, 128 MiB for the ASGI harness and 1 GiB for the LiteLLM child processes. These are fixture budgets. Minute samples can miss brief peaks. The paced workload exercises correctness over time and cannot establish peak throughput or production capacity.
+
+For the live proxy, only the last sample may have `complete: true`. Each new
+allowed request adds at least one body byte. With no new allows the byte counter
+must stay unchanged. The maximum wave time cannot decrease. These checks catch
+inconsistent logs after the run. The harness checks the provider directly
+during each denied wave.
+
+Run `python -E -s benchmarks/test_check_soak.py` to test the verifier without
+starting a proxy. On Python 3.10 and 3.12, the balanced fixture passed and all
+12 inconsistent proxy fixtures were rejected. This fixture test does not
+replace the timed release runs.

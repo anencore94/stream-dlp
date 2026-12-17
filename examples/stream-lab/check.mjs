@@ -65,6 +65,20 @@ try {
       await page.selectOption('#size',n);
       assert.equal(await page.textContent('#out'),'job=72  customer=  status=ready');
     }
+    await page.selectOption('#mode','Replace');
+    for(const width of ['1','4','8','16','32','256']){
+      await page.selectOption('#size',width);
+      assert.equal(await page.textContent('#out'),'job=72  customer=[ID]  status=ready');
+      assert.equal(await page.textContent('#sent'),'35');
+      await checkPython('job=72  customer=[ID]  status=ready');
+    }
+    await page.fill('#field','한글 DEMO-123456 🙂');
+    await checkPython('한글 [ID] 🙂');
+    await page.fill('#rule','x');
+    await page.fill('#field','xxx');
+    assert.equal(await page.textContent('#sent'),'12');
+    await checkPython('[ID][ID][ID]');
+    await page.getByRole('button',{name:'Log line'}).click();
     await page.selectOption('#mode','Block');
     assert.equal(await page.textContent('#sent'),'0');
     await page.fill('#field','DEMO-12345X');

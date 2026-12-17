@@ -15,6 +15,28 @@ for (let width = 1; width <= 32; width++) {
   const n = api.dlp_preview(put('one DEMO-123456 and DEMO-456789!'), width);
   assert.equal(Buffer.from(api.memory.buffer,ptr,n).toString(), 'one  and !');
 }
+for (const [pattern, input, expected] of [
+  ['DEMO-[0-9]{6}', 'DEMO-123456 and DEMO-456789!', '[ID] and [ID]!'],
+  ['aba', 'ababa', '[ID]'],
+  ['x', 'x'.repeat(4096), '[ID]'.repeat(4096)],
+  ['x', '', ''],
+]) {
+  assert.equal(api.dlp_configure(put(JSON.stringify({dlp_patterns:[pattern]}))), 0);
+  for (const width of [1,4,8,16,32,256]) {
+    const n = api.dlp_preview_marker(put(input), width);
+    assert.equal(n, Buffer.byteLength(expected));
+    assert.equal(Buffer.from(api.memory.buffer,ptr,n).toString(), expected);
+    const trace = new DataView(api.memory.buffer,ptr+16384);
+    let sent = 0;
+    for (let row = 0; row < Math.ceil(input.length / width); row++) {
+      const next = trace.getUint16(row*4,true);
+      assert(next >= sent && next <= n);
+      sent = next;
+    }
+  }
+}
+assert.equal(api.dlp_preview_marker(4097,1), -1);
+assert.equal(api.dlp_preview_marker(1,0), -1);
 assert.equal(api.dlp_preview(4097,1), -1);
 assert.equal(api.dlp_preview(1,0), -1);
 const links = ['LICENSE','dist/lab/NOTICE.txt','bindings/python/licenses/RUST-STANDARD-LIBRARY-COPYRIGHT.html'].map(path =>

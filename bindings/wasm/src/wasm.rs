@@ -104,6 +104,19 @@ pub extern "C" fn dlp_result(index: u32) -> i32 {
 #[cfg(feature = "lab")]
 #[unsafe(no_mangle)]
 pub extern "C" fn dlp_preview(len: usize, chunk: usize) -> i32 {
+    preview(len, chunk, false)
+}
+
+/// Lab-only fixed marker. One input byte can expand to four output bytes.
+/// Place the trace after the maximum output so expansion cannot overwrite it.
+#[cfg(feature = "lab")]
+#[unsafe(no_mangle)]
+pub extern "C" fn dlp_preview_marker(len: usize, chunk: usize) -> i32 {
+    preview(len, chunk, true)
+}
+
+#[cfg(feature = "lab")]
+fn preview(len: usize, chunk: usize, mark: bool) -> i32 {
     if len > 4096 || !(1..=4096).contains(&chunk) {
         return ERROR;
     }
@@ -113,19 +126,29 @@ pub extern "C" fn dlp_preview(len: usize, chunk: usize) -> i32 {
             return ERROR;
         }
         BUFFER.with_borrow_mut(|buf| {
-            let (field, trace) = buf.split_at_mut(4096);
-            let mut stream = rules.patterns.redactor();
+            let (field, trace) = buf.split_at_mut(if mark { 16384 } else { 4096 });
             let mut out = Vec::with_capacity(len);
             trace.fill(0);
-            for (part, row) in field[..len].chunks(chunk).zip(trace.chunks_mut(4)) {
-                if stream.push(part, &mut out).is_err() {
-                    return ERROR;
-                }
-                row[..2].copy_from_slice(&(out.len() as u16).to_le_bytes());
-                row[2..].copy_from_slice(&(stream.retained_bytes() as u16).to_le_bytes());
+            // Both stream types expose push and finish, with different finish results.
+            macro_rules! record {
+                ($stream:expr) => {{
+                    let mut stream = $stream;
+                    for (part, row) in field[..len].chunks(chunk).zip(trace.chunks_mut(4)) {
+                        if stream.push(part, &mut out).is_err() {
+                            return ERROR;
+                        }
+                        row[..2].copy_from_slice(&(out.len() as u16).to_le_bytes());
+                        row[2..].copy_from_slice(&(stream.retained_bytes() as u16).to_le_bytes());
+                    }
+                    if stream.finish(&mut out).is_err() || out.len() > field.len() {
+                        return ERROR;
+                    }
+                }};
             }
-            if stream.finish(&mut out).is_err() {
-                return ERROR;
+            if mark {
+                record!(rules.patterns.replacer_shared(b"[ID]"));
+            } else {
+                record!(rules.patterns.redactor());
             }
             field.fill(0);
             field[..out.len()].copy_from_slice(&out);

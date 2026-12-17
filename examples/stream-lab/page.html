@@ -34,7 +34,7 @@ button[aria-pressed=true]{background:#165840;color:white}
 <main>
 <header>▰ &nbsp; StreamRedact &nbsp; / &nbsp; Byte lab <small>● &nbsp; Runs locally · Rust + WebAssembly</small></header>
 <h1>Split the ID. Keep the sentence.</h1>
-<p>Try a split match in your browser. Remove the ID as data arrives, or hold the whole field and block delivery.</p>
+<p>Try a split match in your browser. Remove the ID, replace it with [ID], or hold the whole field and block delivery.</p>
 <section aria-label="Simulation settings">
 <div id="examples" role="group" aria-label="Load an example">
 <button aria-pressed="true">Log line</button>
@@ -46,7 +46,7 @@ button[aria-pressed=true]{background:#165840;color:white}
 <div class="controls">
 <label>Bounded byte regex<input type="text" id="rule" aria-describedby="hint err" autocomplete="off" value="DEMO-[0-9]{6}" maxlength="256" spellcheck="false"></label>
 <label>Bytes per read<select id="size"><option>1</option><option>4</option><option selected>8</option><option>16</option><option>32</option><option>256</option></select></label>
-<label>Action<select id="mode"><option>Remove</option><option>Block</option></select></label>
+<label>Action<select id="mode"><option>Remove</option><option>Replace</option><option>Block</option></select></label>
 </div>
 <small id="hint">Use a finite width such as [0-9]{6}. Matching ignores ASCII case by default.</small>
 <p role="alert" id="err"></p>
@@ -77,7 +77,7 @@ The lab processes input in this tab. No input is uploaded. Output is displayed a
 <script type="module">
 const $=id=>document.getElementById(id), encoder=new TextEncoder(),decode=v=>new TextDecoder().decode(v);
 const wasm=Uint8Array.from(atob('/*MODULE*/'),c=>c.charCodeAt(0));
-let api,ptr,input,output,trace,chunk,count,blocking,timer;
+let api,ptr,input,output,trace,chunk,count,blocking,marking,timer;
 const presets=[
   [$('field').defaultValue,$('rule').defaultValue,8,'Remove'],
   ['Your case REF-4821 is open.', 'REF-[0-9]{4}',4,'Remove'],
@@ -88,7 +88,7 @@ function pythonExample(rule){
   const pattern=JSON.stringify(rule);
   const action=blocking ?
     'sent = []  # Stand-in for a provider\nif policy.scan_chunks(parts) is None:\n    sent.append(data)\nprint("Allowed" if sent else "Blocked", sum(map(len, sent)), "bytes sent")' :
-    'r = policy.redactor()\nfor part in parts:\n    sys.stdout.buffer.write(r.push(part))\nsys.stdout.buffer.write(r.finish())';
+    'r = policy.redactor('+(marking?'replacement=b"[ID]"':'')+')\nfor part in parts:\n    sys.stdout.buffer.write(r.push(part))\nsys.stdout.buffer.write(r.finish())';
   return [
     'from streamredact import Scanner',blocking?'':'import sys',
     'policy = Scanner(['+pattern+'], [])',
@@ -114,13 +114,13 @@ function draw(){
   }
   $('packets').scrollTop=$('packets').scrollHeight;
   $('read').textContent=read; $('held').textContent=held; $('sent').textContent=written;
-  $('stage').textContent=done?blocking?(input.length===output.length?'Allowed':'Blocked'):'Finished · '+(input.length-written)+' bytes removed':'Read '+k+' of '+count;
+  $('stage').textContent=done?blocking?(input.length===output.length?'Allowed':'Blocked'):marking?'Finished · '+written+' bytes sent':'Finished · '+(input.length-written)+' bytes removed':'Read '+k+' of '+count;
   $('prev').disabled=n===0;
   $('next').disabled=done;
   $('step').setAttribute('aria-valuetext',$('stage').textContent);
   if(!timer||done) $('status').textContent=$('stage').textContent+'. '+read+' bytes read, '+held+' retained, '+written+' sent.';
   $('out').textContent=written?decode(output.slice(0,written)):'—';
-  $('note').textContent=(blocking?'Block holds the whole field. A denied field sends zero bytes.':'Remove streams settled bytes. Retained bytes include left context. Earlier writes cannot be recalled.')+(count>36?' Showing up to 36 recent chunks.':'');
+  $('note').textContent=(blocking?'Block holds the whole field. A denied field sends zero bytes.':marking?'Replace writes [ID] for each overlapping group. Output may grow. Earlier writes cannot be recalled.':'Remove streams settled bytes. Retained bytes include left context. Earlier writes cannot be recalled.')+(count>36?' Showing up to 36 recent chunks.':'');
 }
 function stop(){
   clearInterval(timer);timer=null;
@@ -151,16 +151,18 @@ function update(){
       throw Error('Enter a valid bounded regex. Try DEMO-[0-9]{6} or choose an example above.');
     }
     chunk=+$('size').value;count=Math.ceil(input.length/chunk);blocking=$('mode').value==='Block';
+    marking=$('mode').value==='Replace';
     if(blocking){
       if(api.dlp_begin())throw Error();
       for(let i=0;i<input.length;i+=chunk)if(api.dlp_push(write(input.slice(i,i+chunk))))throw Error();
       const code=api.dlp_finish(); if(code<0)throw Error();
       output=code?new Uint8Array():input;
     }else{
-      const len=api.dlp_preview(write(input),chunk);
+      const preview=marking?api.dlp_preview_marker:api.dlp_preview;
+      const len=preview(write(input),chunk);
       if(len<0) throw Error();
       output=new Uint8Array(api.memory.buffer,ptr,len).slice();
-      trace=new DataView(api.memory.buffer,ptr+4096,count*4);
+      trace=new DataView(api.memory.buffer,ptr+(marking?16384:4096),count*4);
     }
     $('err').textContent='';$('step').disabled=$('play').disabled=false;
     $('code').value=pythonExample(rule);$('copy').disabled=false;

@@ -94,4 +94,10 @@ if (abi.dlp_preview) {
   assert.equal(Buffer.from(abi.memory.buffer, abi.dlp_buffer(), size).toString(), "a !");
   const trace = new DataView(abi.memory.buffer, abi.dlp_buffer() + 4096);
   for (const i of [0, 4, 8]) assert(trace.getUint16(i, true) <= 2);
+  // Replacement includes a split ID and leaves the incomplete suffix intact.
+  const marked = abi.dlp_preview_marker(stage("a DEMO-123456! DEMO-12"), 4);
+  assert.equal(Buffer.from(abi.memory.buffer, abi.dlp_buffer(), marked).toString(), "a [ID]! DEMO-12");
+  assert.equal(abi.dlp_begin(), 0);
+  assert.equal(abi.dlp_preview_marker(0, 1), -1);
+  assert.equal(abi.dlp_finish(), 0);
 }

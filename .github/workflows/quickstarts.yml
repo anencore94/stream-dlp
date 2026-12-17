@@ -11,9 +11,11 @@ on:
       - 'examples/streaming/recipes.py'
       - 'examples/streaming/jsonl_logs.py'
       - 'examples/streaming/frames.py'
+      - 'examples/streaming/async_dispatch.py'
       - 'integration/optional/test_quickstarts.py'
       - 'integration/optional/test_jsonl_logs.py'
       - 'integration/optional/test_frames.py'
+      - 'integration/optional/test_async_dispatch.py'
       - '.github/workflows/quickstarts.yml'
   push:
     branches: [main]
@@ -40,6 +42,7 @@ jobs:
       - run: python -I integration/optional/test_quickstarts.py -v
       - run: python -I integration/optional/test_jsonl_logs.py -v
       - run: python -I integration/optional/test_frames.py -v
+      - run: python -I integration/optional/test_async_dispatch.py -v
       - name: Run the crate and agent examples against crates.io
         if: matrix.python == '3.12'
         run: python -I integration/optional/test_rust_quickstarts.py -v

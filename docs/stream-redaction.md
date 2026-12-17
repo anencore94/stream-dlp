@@ -134,6 +134,30 @@ Rust callers use `Arc<Policy>::replacer_shared` via `policy.replacer_shared(b"[I
 
 See [shared Rust streams](../examples/redact_streams.rs) and [length and CRC32 framing](../examples/streaming/frames.py). For async sinks, push into a reusable Vec, await write_all and clear the Vec before reading more. Drain finish the same way. Abort the field on write failure. Decode protocol fields before filtering and rebuild lengths and checksums afterward. Earlier writes cannot be recalled. Hold the whole request for zero-byte denial.
 
+## Block before async dispatch
+
+For one plain byte field arriving in chunks, use the [async dispatch example](../examples/streaming/async_dispatch.py).
+From a checkout with Python 3.10+ and StreamRedact 0.2.1 installed, run
+`python -I examples/streaming/async_dispatch.py`. The example records calls locally.
+
+```text
+Denied 0 calls, 0 bytes
+Allowed 1 call, 19 bytes
+```
+
+Pass an async iterable of immutable bytes, a reusable scanner and an async
+`send(body)` callback. Open the provider connection **inside** that callback.
+A match returns `False`. A clean request calls the sender once after EOF and
+returns `True` on success. The scanner needs `finish()` to resolve a match
+that depends on a word boundary at EOF.
+
+The example limits the accumulated body to 1 MiB by default. Budget for the
+incoming chunk and an immutable copy at dispatch too. An oversized body or
+input failure stops processing before dispatch. The caller sets read deadlines
+and closes the source on early return. A send failure can occur after bytes
+leave, so the example propagates it without retrying. For a structured request,
+check all required decoded fields before dispatching anything.
+
 ## Block or rewrite binary frames
 
 With the published Python 0.2.1 wheel installed, run the [binary example](../examples/streaming/frames.py)

@@ -58,6 +58,20 @@ LAB_PYTHON="$PWD/dist/lab-python/bin/python" sh examples/stream-lab/verify.sh
 
 The [byte lab workflow](../.github/workflows/byte-lab.yml) runs [the scenarios](../examples/stream-lab/check.mjs) offline in Chrome. It checks the initial view and invalid pattern state with axe-core at each width. Automated checks cover a subset of accessibility issues. Before releasing, also check focus order and announcements with a screen reader. Download the verified HTML and checksum from the workflow run and verify with `shasum -a 256 -c SHA256SUMS` in the extracted directory.
 
+## Compare the replay with Python
+
+The [replay check](../examples/stream-lab/trace.test.mjs) runs as part of `verify.sh`. It compares the final bytes, block decision and first match offsets against the installed Python package at all six read sizes. An [independent reference](../examples/stream-lab/trace_oracle.py) uses Python byte regexes on a shared subset of the syntax. Cases include overlapping and adjacent matches, a 4,096-byte field, marker expansion, incomplete IDs and invalid UTF-8.
+
+In **Replace**, the test compares the sent and retained counts after every read. In **Remove**, a native CPU may settle bytes earlier or later than WebAssembly. The test checks each implementation against the clean prefix at its own settled position, accounting for one possible byte of left context. Compare the final bytes after `finish()` when integrating a different runtime.
+
+To rerun just this comparison after building the lab, use the installed interpreter from the previous section.
+
+```sh
+LAB_PYTHON="$PWD/dist/lab-python/bin/python" \
+STREAMREDACT_WASM="$PWD/dist/lab/target/wasm32-unknown-unknown/release/streamredact_wasm.wasm" \
+node examples/stream-lab/trace.test.mjs
+```
+
 ## Verify a saved copy
 
 If you saved the demo as `stream-lab.html`, compare it with the checksum from the successful [Byte lab workflow](https://github.com/anencore94/streamredact/actions/workflows/byte-lab.yml) for the revision being deployed. Download and extract the `verified-byte-lab` artifact into `dist/reference-lab`. From the checkout, run the following with Node 24.

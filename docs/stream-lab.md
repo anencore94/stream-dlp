@@ -79,3 +79,23 @@ curl -fsSL https://anencore94.github.io/streamredact/ | node examples/stream-lab
 Both commands should print the same verified digest. If only the first succeeds, check the Pages deployment status and retry after publication. If both fail, check which workflow run supplied the deployed artifact.
 
 The [download tests](../examples/stream-lab/download.test.mjs) cover renamed files, piped input, truncated content and ambiguous manifests.
+
+## Verify a copy after the artifact expires
+
+The workflow stores the downloadable files for seven days. For newer builds,
+the **Verified byte lab** section of the successful main workflow summary also
+records the source revision and SHA-256 of the uncompressed `index.html`.
+Use the run linked from the [deployment commit](https://github.com/anencore94/streamredact/commits/gh-pages/).
+Keep its digest with your offline copy while the run is available.
+The ZIP archive has a different checksum.
+
+To check the saved file without the manifest, replace the quoted value below
+with the 64 lowercase hexadecimal digits from that trusted run.
+
+```sh
+digest='PASTE_THE_INDEX_HTML_SHA256_HERE'
+node examples/stream-lab/verify-download.mjs --sha256 "$digest" stream-lab.html
+```
+
+Use `-` for piped input. A digest obtained from the same untrusted download
+cannot establish that the file came from the project.

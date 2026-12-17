@@ -47,3 +47,27 @@ test('verify piped bytes without saving or interpreting the page', async t => {
     assert.doesNotMatch(result.stderr,/private/);
   }
 });
+
+test('check saved or piped copies with the digest from the workflow summary', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'byte-lab-'));
+  t.after(() => rm(dir, {recursive:true, force:true}));
+  const cli = fileURLToPath(new URL('./verify-download.mjs', import.meta.url));
+  const hash = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+  const run = (...args) => spawnSync(process.execPath, [cli, '--sha256', ...args], {
+    cwd:dir, input:'abc', encoding:'utf8', timeout:5000,
+  });
+  await writeFile(join(dir, 'Saved demo.html'), 'abc');
+  for (const page of ['Saved demo.html', '-']) {
+    const result = run(hash, page);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), 'Verified SHA-256 '+hash);
+    assert.match(run('0'.repeat(64), page).stderr, /differs/);
+  }
+  for (const invalid of [hash.slice(1), hash+'0', hash+'\n', hash.toUpperCase(), 'g'.repeat(64)]) {
+    const result = run(invalid, 'missing.html');
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /64 lowercase/);
+  }
+  assert.equal(run(hash).status, 2);
+  assert.equal(run(hash, '-', 'extra').status, 2);
+});

@@ -28,4 +28,17 @@ The display decodes arbitrary bytes for readability. A split UTF-8 character may
 
 From the checkout with Rust, the wasm32-unknown-unknown target and Node 22+ installed, run `sh examples/stream-lab/build.sh`. Open `dist/stream-lab.html`. The builder checks 32 chunk sizes and embeds the engine and license notices. The lab export is optional and excluded from ordinary SDK builds.
 
-Run the [browser scenarios](../examples/stream-lab/check.mjs) with `node examples/stream-lab/check.mjs` from the root with Chrome and playwright-core installed. Set `LAB_PYTHON` to a Python executable with StreamRedact installed to also execute generated examples. The tests cover 320, 390 and 1280 pixel layouts, keyboard playback, synthetic UTF-8 input, invalid settings, clipboard fallback and both dispatch outcomes with networking disabled.
+Run the [browser scenarios](../examples/stream-lab/check.mjs) with `node examples/stream-lab/check.mjs` from the root after installing the pinned test dependencies below. Set `LAB_PYTHON` to a Python executable with StreamRedact installed to also execute generated examples. The tests cover 320, 390 and 1280 pixel layouts, keyboard playback, synthetic UTF-8 input, invalid settings, clipboard fallback and both dispatch outcomes with networking disabled.
+
+## Reproduce the release check
+
+Run the following from the checkout with Chrome, Node 24, Rust with the WebAssembly target, and Python 3.12. The temporary Python environment stays under the ignored build directory.
+
+```sh
+npm ci --prefix examples/stream-lab --ignore-scripts
+python3.12 -m venv dist/lab-python
+dist/lab-python/bin/python -m pip install --only-binary=:all: streamredact==0.2.1
+LAB_PYTHON="$PWD/dist/lab-python/bin/python" sh examples/stream-lab/verify.sh
+```
+
+The [byte lab workflow](../.github/workflows/byte-lab.yml) runs [the scenarios](../examples/stream-lab/check.mjs) offline in Chrome. It checks the initial view and invalid pattern state with axe-core at each width. Automated checks cover a subset of accessibility issues. Before releasing, also check focus order and announcements with a screen reader. Download the verified HTML and checksum from the workflow run and verify with `shasum -a 256 -c SHA256SUMS` in the extracted directory.

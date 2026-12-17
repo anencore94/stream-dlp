@@ -282,6 +282,24 @@ try {
     assert.equal(await page.textContent('#out'),'�');
     assert.doesNotMatch(await page.textContent('#byte-hint'),/not valid UTF-8/);
     await checkPython('�');
+    const literal=page.getByRole('checkbox',{name:'Match exact text (case-sensitive)'});
+    await literal.press('Space');
+    await page.fill('#field','A.+[1] a.+[1]');
+    await page.fill('#rule','A.+[1]');
+    await page.selectOption('#mode','Replace');
+    await page.selectOption('#size','1');
+    assert.equal(await page.textContent('#out'),'[ID] a.+[1]');
+    await checkAccessibility(page);
+    await page.fill('#rule','🙂'.repeat(65));
+    assert.match(await page.textContent('#err'),/256 UTF-8 bytes/);
+    await page.fill('#field','🙂!');
+    assert.equal(await page.textContent('#limit'),'5 / 4,096 UTF-8 bytes');
+    assert.equal(await page.inputValue('#code'),'');
+    assert.equal(await page.textContent('#sent'),'');
+    assert(await page.isDisabled('#copy'));
+    await page.getByRole('button',{name:'Log line'}).click();
+    assert.equal(await literal.isChecked(),false);
+    assert.equal(await page.textContent('#out'),'job=72  customer=  status=ready');
     // A long field normally advances multiple reads per tick.
     await page.getByRole('button',{name:'Block request'}).click();
     await page.fill('#field','.'.repeat(80)+'DEMO-123456');

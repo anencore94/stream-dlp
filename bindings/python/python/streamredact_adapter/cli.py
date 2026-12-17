@@ -151,6 +151,18 @@ class _Version(argparse.Action):
         parser.exit()
 
 
+def _write_filtered(sink, data):
+    """Drain each chunk before reading more. Only short writes need a view."""
+    while data:
+        written = sink.write(data)
+        if type(written) is not int or not 0 < written <= len(data):
+            raise OSError("invalid output write count")
+        if written == len(data):
+            break
+        data = memoryview(data)[written:]
+    sink.flush()
+
+
 def main(argv=None, out=None, err=None, *, prog="streamredact"):
     out = out or sys.stdout
     err = err or sys.stderr
@@ -243,13 +255,16 @@ def main(argv=None, out=None, err=None, *, prog="streamredact"):
             print("Redaction rules and marker are valid. No input read.", file=err)
             return 0
         try:
-            while chunk := sys.stdin.buffer.read1(65536):
+            while True:
+                chunk = sys.stdin.buffer.read1(65536)
+                if chunk is None:
+                    raise BlockingIOError("input would block")
+                if not chunk:
+                    break
                 data = stream.push(chunk)
                 if data:
-                    out.buffer.write(data)
-                    out.buffer.flush()
-            out.buffer.write(stream.finish())
-            out.buffer.flush()
+                    _write_filtered(out.buffer, data)
+            _write_filtered(out.buffer, stream.finish())
             if args.count:
                 print(json.dumps({"groups": stream.replacements}), file=err)
         except OSError:

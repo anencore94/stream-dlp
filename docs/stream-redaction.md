@@ -232,6 +232,12 @@ printf 'abc abc' | streamredact redact --pattern abc --count
 
 Stdout contains a single space. Stderr reports two groups in JSON after successful completion. For a nonblocking writer, pass a staging Vec to push and finish. Track the offset accepted by the sink and retry only the unsent bytes after readiness. Drain before reading another bounded chunk. Passing a failing writer directly makes the stream terminal, including WouldBlock. Replaying input after a partial write can duplicate output.
 
+### Python CLI pipe behavior on main
+
+Use blocking binary pipes for `streamredact redact`. If a write accepts only part of a chunk, the CLI writes the remaining bytes before reading more input. A stalled read or write stops the command with exit 2 and no success count. Discard incomplete output. A downstream consumer may already have received part of the stream. Use a whole-field decision when a block must release zero bytes.
+
+With the candidate binding and updated CLI, `python -I integration/test_stream_filter.py` passed eight tests on Python 3.10 and 3.12. A sink accepting three bytes per write received all 110 expected bytes, including the marker and final partial ID. A stalled sink stopped the CLI after the first 64 KiB read.
+
 ## Nonblocking sinks
 
 `PendingOutput` tracks accepted bytes for a single field. Stage one bounded input chunk with `pending.stage(|buf| field.push(chunk, buf))?`. Call `pending.drain_to(&mut socket)`. On WouldBlock, wait for writable readiness and retry only drain_to. A busy stage returns WouldBlock without calling the closure. Stage `field.finish(buf)` once after the last successful drain and drain the tail too. Flush the socket separately. Other errors end the field. This adapter stores the output of one operation, so size chunks for possible marker expansion. The [1,000-field test](../tests/redact.rs) varies partial writes, interruptions and WouldBlock.

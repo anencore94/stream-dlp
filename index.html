@@ -42,7 +42,7 @@ button[aria-pressed=true]{background:#165840;color:white}
 #examples button:hover{border-color:#143528;box-shadow:inset 0 0 0 1px}
 .buttons button{padding:8px 12px}
 #step{margin:8px 0;accent-color:#bdffac;min-height:44px}
-#code{font-size:0.875rem;white-space:pre;overflow:auto}
+#code{white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto}
 #note{margin-top:14px}
 .byte-view{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
 .byte-view input{flex:none;width:20px;height:20px;margin:0;accent-color:#bdffac}
@@ -97,8 +97,8 @@ OUTPUT SO FAR
 <section id="python" tabindex="-1" aria-labelledby="how">
 <div class="row"><h2 id="how">Run this in Python</h2><button id="copy" disabled>Copy code</button></div>
 Install with <code>python -m pip install streamredact</code> in a Python 3.10+ virtual environment.
-The snippet includes your input and runs the entire field.
-<textarea id="code" aria-label="Python example" readonly spellcheck="false" rows="9"></textarea>
+The snippet includes your input and runs the entire field. Long lines wrap only on screen.
+<textarea id="code" aria-label="Python example" wrap="soft" readonly spellcheck="false" rows="9"></textarea>
 <div role="status" id="feedback"></div>
 </section>
 <footer><div class="links"><a href="#settings">Back to settings</a>
@@ -279,10 +279,14 @@ $('play').onclick=()=>{
   },slow?1000:Math.max(90,Math.min(500,3500/(count+1))));
 };
 $('copy').onclick=async()=>{
+  $('feedback').textContent='';
+  const snippet=$('code').value;
   try{
-    await navigator.clipboard.writeText($('code').value);
+    await navigator.clipboard.writeText(snippet);
+    if(snippet!==$('code').value)return;
     $('feedback').textContent='Python example copied.';
   }catch{
+    if(snippet!==$('code').value)return;
     $('code').focus();$('code').select();
     $('feedback').textContent='Code selected. Use your device’s Copy command.';
   }

@@ -5,8 +5,11 @@
 | Start with | Try this | Expected result |
 | --- | --- | --- |
 | Log line | Set 8 bytes per read and replay | The ID crosses reads 3 and 4. The lab sends 31 of 42 bytes. |
+| Log line | Select **Replace** and try 1 byte per read | The output contains `customer=[ID]` and sends 35 bytes. |
 | Model reply | Step through the 4-byte reads | The decoded text becomes `Your case  is open.` |
 | Block request | Change the final digit to X | A match sends zero bytes. The near miss sends the complete field after inspection. |
+
+**Replace** uses the Rust streaming replacer. Each group of overlapping matches becomes one `[ID]`. A short match can grow the output. The [browser test](../examples/stream-lab/check.mjs) compares the generated Python example at all six read sizes. Use **Block** if denial must send zero bytes.
 
 ## Controls
 
@@ -14,7 +17,7 @@ Choose a preset to reset all settings. To step manually, focus the slider and us
 
 Choose **Copy code** to reproduce the complete run in Python, even if playback is paused. If your browser blocks clipboard access, the lab selects the code for manual copying. In a fresh Python 3.10+ virtual environment, run `python -m pip install streamredact`, save the example as `demo.py` and run `python demo.py`. The Block example uses an in-memory list as a recording sink.
 
-The lab holds the entire input and trace for replay. The retained counter describes the engine in Remove mode and the simulated host buffer in Block mode. Invalid patterns or more than 4,096 UTF-8 bytes clear the results and disable copying.
+The lab holds the entire input and trace for replay. The retained counter describes the engine in Remove and Replace modes and the simulated host buffer in Block mode. Invalid patterns or more than 4,096 UTF-8 bytes clear the results and disable copying.
 
 [![Byte lab displaying an ID removed across two reads](stream-lab.png)](https://anencore94.github.io/streamredact/)
 

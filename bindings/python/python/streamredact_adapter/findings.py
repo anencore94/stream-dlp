@@ -5,6 +5,8 @@ rule fired and where, so a caller can report or mask. They never return the
 matched bytes themselves.
 """
 
+from heapq import merge
+from operator import itemgetter
 from pathlib import Path
 
 from streamredact_native import CodeIndex, Scanner
@@ -61,6 +63,11 @@ class NamedRules:
         previous one, so a word boundary at the restart point sees no preceding
         byte. A protected-code match is reported once per field.
         """
+        found = yield from self._pattern_findings(data, limit)
+        if self.code is not None and found < limit:
+            yield from self._code_findings(data)
+
+    def _pattern_findings(self, data, limit):
         found = 0
         offset = 0
         while self.scanner is not None and offset < len(data) and found < limit:
@@ -80,11 +87,13 @@ class NamedRules:
             yield self.names[rule], offset + start, offset + end
             found += 1
             offset += max(end, start + 1)
-        if self.code is not None and found < limit:
-            hit = self.code.scan_chunks([data])
-            if hit is not None:
-                rule, start, end = hit
-                yield self.code_names[rule], start, end
+        return found
+
+    def _code_findings(self, data):
+        hit = self.code.scan_chunks([data])
+        if hit is not None:
+            rule, start, end = hit
+            yield self.code_names[rule], start, end
 
     def first(self, data):
         return next(self.findings(data, limit=1), None)
@@ -92,20 +101,29 @@ class NamedRules:
     def mask(self, text, template="[REDACTED:{rule}]"):
         """Replace each match in a str and return (masked text, rule names)."""
         data = text.encode("utf-8", errors="surrogatepass")
-        spans = list(self.findings(data))
-        if not spans:
-            return text, []
+        # Report limits must never truncate a transformation. Each match
+        # advances at least one byte. Merge the single code hit in byte order.
+        spans = self._pattern_findings(data, len(data))
+        code = list(self._code_findings(data)) if self.code is not None else []
+        if code:
+            spans = merge(spans, code, key=itemgetter(1))
+        names = []
         out = bytearray()
         cursor = 0
-        for rule, start, end in sorted(spans, key=lambda s: s[1]):
+        for rule, start, end in spans:
+            if not rule.startswith("code/"):
+                names.append(rule)
             if start < cursor:
                 start = cursor
             if end <= start:
                 continue
             out += data[cursor:start] + template.format(rule=rule).encode()
             cursor = end
+        if not names and not code:
+            return text, []
+        names.extend(rule for rule, _, _ in code)
         out += data[cursor:]
-        return out.decode("utf-8", errors="replace"), [rule for rule, _, _ in spans]
+        return out.decode("utf-8", errors="replace"), names
 
 
 def unified_rules(settings):

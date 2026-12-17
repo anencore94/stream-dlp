@@ -15,6 +15,7 @@ on:
       - 'integration/optional/test_cli_entrypoints.py'
       - 'integration/optional/test_redact_check.py'
       - 'integration/optional/test_chunk_iterators.py'
+      - 'integration/optional/test_dense_masking.py'
       - '.github/workflows/candidate-wheels.yml'
 
 permissions:
@@ -72,6 +73,7 @@ jobs:
           "$py" -I -m pip install --no-deps dist/candidate/*.whl
           "$py" -I integration/test_stream.py -v
           scripts/check-python-first-run.sh "$py"
+          "$py" -I integration/optional/test_dense_masking.py DenseMasking -v
           "$py" -I integration/test_chat_decoder.py -v
           "$py" -I integration/test_code.py -v
           "$py" -I integration/test_agent.py -v

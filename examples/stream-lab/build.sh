@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/../.."
-manifest=bindings/wasm/Cargo.toml
-mkdir -p dist/lab
+node examples/stream-lab/workspace.mjs
+manifest=dist/lab/workspace/Cargo.toml
 # Cargo splits plain RUSTFLAGS on spaces, including those in checkout paths.
 sep=$(printf '\037')
 # Resolve relative cache paths before Cargo invokes rustc from a crate directory.

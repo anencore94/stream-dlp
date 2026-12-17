@@ -11,7 +11,7 @@
 
 ## Quickstart
 
-Try **Log line** in the [interactive lab](https://anencore94.github.io/streamredact/). Press **Previous** to rewind, then **Next** to follow each read. Choose **Block request** to see zero bytes sent. **Copy code** gives you the equivalent Python example.
+Try **Log line** in the [interactive lab](https://anencore94.github.io/streamredact/). Press **Previous** to rewind, then **Next** to follow each read. Switch to **Replace** to keep a visible `[ID]` marker. Choose **Block request** to see zero bytes sent. **Copy code** gives you the equivalent Python example.
 
 Use Python 3.10+ in a virtual environment. For Rust, run `cargo add streamredact@0.2.1` in your project.
 
@@ -36,7 +36,7 @@ print(out.decode())
 
 Omit `replacement` to delete the ID. Keep every return value in order and call `finish()` once per field. The trailing `\b` prevents a partial match on `DEMO-1234567`.
 
-Try `python -I examples/streaming/recipes.py` for log pipes, model text deltas, JSON tool results, trace attributes and pre-dispatch checks. Parse structured protocols first. Use a fresh redactor per decoded field.
+From a checkout, run [five Python recipes](examples/streaming/recipes.py) with `python -I examples/streaming/recipes.py`. The first four print the filtered log, model text, tool result and trace. The last uses a recording sink and shows zero calls on denial and one call for a seven-digit near miss. Parse structured protocols first. Use a fresh redactor per decoded field.
 
 | Goal | Where to start |
 | --- | --- |

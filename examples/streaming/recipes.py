@@ -5,7 +5,7 @@ import json
 
 from streamredact import Scanner
 
-policy = Scanner([r"DEMO-[0-9]{6}"], [])
+policy = Scanner([r"DEMO-[0-9]{6}\b"], [])
 
 
 def log_pipe(source, sink):
@@ -56,19 +56,28 @@ async def demo():
     sink = io.BytesIO()
     log_pipe(io.BytesIO(b"job DEMO-123456 done"), sink)
     assert sink.getvalue() == b"job  done"
+    print("Log pipe     ", sink.getvalue())
 
     async def chunks():
         for part in ["Hello DEM", "O-123", "456!"]:
             yield part
 
-    assert b"".join([part async for part in model_text(chunks())]) == b"Hello !"
-    assert json.loads(tool_result('{"message":"DEMO-123456","ok":true}')) == {"message": "", "ok": True}
-    assert trace_attributes({"id": "DEMO-123456", "n": 4}) == {"id": "", "n": 4}
+    text = b"".join([part async for part in model_text(chunks())])
+    assert text == b"Hello !"
+    print("Model deltas ", text)
+    payload = tool_result('{"message":"DEMO-123456","ok":true}')
+    assert json.loads(payload) == {"message": "", "ok": True}
+    print("Tool result  ", payload)
+    span = trace_attributes({"id": "DEMO-123456", "n": 4})
+    assert span == {"id": "", "n": 4}
+    print("Trace        ", span)
     sent = []
     forward_if_clean(b"late DEMO-123456", sent.append)
     assert not sent
-    forward_if_clean(b"safe", sent.append)
-    assert sent == [b"safe"]
+    print("Denied       ", len(sent), "calls,", sum(map(len, sent)), "bytes sent")
+    forward_if_clean(b"DEMO-1234567", sent.append)
+    assert sent == [b"DEMO-1234567"]
+    print("Allowed      ", len(sent), "call,", sum(map(len, sent)), "bytes sent")
     print("5 examples passed")
 
 

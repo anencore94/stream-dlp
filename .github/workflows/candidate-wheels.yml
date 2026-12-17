@@ -1,6 +1,11 @@
 name: Build and verify Python release candidates
 on:
   workflow_dispatch:
+    inputs:
+      endurance:
+        description: Run the full Linux x64 endurance checks on the candidate wheel
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -10,6 +15,11 @@ on:
       - 'examples/private-policy/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
+      - 'benchmarks/check_soak.py'
+      - 'benchmarks/test_check_soak.py'
+      - 'benchmarks/gateway_soak.py'
+      - 'benchmarks/slot_soak.py'
+      - 'examples/soak.rs'
       - 'scripts/audit-candidate.py'
       - 'scripts/test_audit_candidate.py'
       - 'scripts/check-installed-scenarios.sh'
@@ -30,9 +40,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+        os: ${{ fromJSON(inputs.endurance && '["ubuntu-24.04"]' || '["ubuntu-24.04","ubuntu-24.04-arm","macos-15"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: ${{ inputs.endurance && 100 || 30 }}
     env:
       RUSTUP_TOOLCHAIN: '1.100.0'
     steps:
@@ -121,6 +131,33 @@ jobs:
           "$py" -E -s benchmarks/test_check_soak.py
           "$py" -I benchmarks/slot_soak.py --seconds 3
           "$py" -I benchmarks/gateway_soak.py --seconds 6
+      - name: Verify full Linux endurance on the installed wheel
+        if: inputs.endurance && runner.os == 'Linux'
+        shell: bash
+        run: |
+          py="$RUNNER_TEMP/wheel/bin/python"
+          dir="$RUNNER_TEMP/endurance"
+          mkdir "$dir"
+          sha256sum dist/candidate/*.whl > "$dir/wheel.sha256"
+          git rev-parse HEAD > "$dir/revision.txt"
+          cargo run --locked --release --example soak -- 3600 > "$dir/soak.csv" &
+          core=$!
+          "$py" -I benchmarks/slot_soak.py --seconds 1800 > "$dir/slots.csv" &
+          slots=$!
+          "$py" -I benchmarks/gateway_soak.py --seconds 1800 > "$dir/gateway-soak.jsonl" &
+          proxy=$!
+          wait "$slots"
+          wait "$proxy"
+          wait "$core"
+          "$py" -I benchmarks/check_soak.py "$dir" | tee "$dir/summary.json"
+      - name: Save verified endurance counters and candidate identity
+        if: inputs.endurance && runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: endurance-Linux-X64-${{ github.sha }}
+          path: ${{ runner.temp }}/endurance/
+          retention-days: 30
+          if-no-files-found: error
       - name: Save rollout counters
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

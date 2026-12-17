@@ -74,7 +74,20 @@ Use a dedicated local path with a trusted parent directory. The optional file si
 
 ## Linux endurance checks before release
 
-Use an isolated Linux environment with Rust and Python 3.12. Install the wheel under test with the `litellm,gateway,signed-approval` extras, `litellm[proxy]==1.113.0` and `psutil`. Use the corresponding source checkout for the harnesses. Run against synthetic loopback services only.
+For the [candidate workflow](../.github/workflows/candidate-wheels.yml), select
+**Run workflow**, choose the revision and enable the full Linux x64 endurance
+check. This manual run builds the wheel, tests the installed package and runs
+the three timed commands below concurrently on one Ubuntu runner. It does
+not publish a package. Ordinary candidate runs keep the short smoke tests
+on both Linux architectures and the macOS installation checks.
+
+After a successful run, extract the `endurance-Linux-X64-<commit>` artifact.
+Compare `revision.txt` with the chosen commit and `wheel.sha256` with the wheel
+from the same run. Rerun `python -I benchmarks/check_soak.py` with the extracted
+directory as its argument. Compare the result with `summary.json`. All three
+timed processes must exit successfully before a summary can be accepted.
+
+To run locally, use an isolated Linux environment with Rust and Python 3.12. Install the wheel under test with the `litellm,gateway,signed-approval` extras, `litellm[proxy]==1.113.0` and `psutil`. Use the corresponding source checkout for the harnesses. Run against synthetic loopback services only.
 
 ```sh
 set -e

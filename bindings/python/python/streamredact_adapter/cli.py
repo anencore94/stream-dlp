@@ -12,6 +12,7 @@ filtering, including when it removes matches. Invalid settings return 2.
 
 import argparse
 import codecs
+import io
 import json
 import os
 import sys
@@ -174,7 +175,20 @@ class _Version(argparse.Action):
         parser.exit()
 
 
+def _write_filtered(sink, data):
+    """Drain each chunk before reading more. Only short writes need a view."""
+    while data:
+        written = sink.write(data)
+        if type(written) is not int or not 0 < written <= len(data):
+            raise OSError("invalid output write count")
+        if written == len(data):
+            break
+        data = memoryview(data)[written:]
+    sink.flush()
+
+
 def main(argv=None, out=None, err=None, *, prog="streamredact"):
+    process_stdout = argv is None and out is None
     out = out or sys.stdout
     err = err or sys.stderr
     parser = argparse.ArgumentParser(
@@ -266,13 +280,22 @@ def main(argv=None, out=None, err=None, *, prog="streamredact"):
             print("Redaction rules and marker are valid. No input read.", file=err)
             return 0
         try:
-            while chunk := sys.stdin.buffer.read1(65536):
+            sink = out.buffer
+            # A failed BufferedWriter flush can retry at interpreter shutdown,
+            # replacing our exit status with 120. The CLI already drains each chunk.
+            if process_stdout and type(sink) is io.BufferedWriter:
+                sink.flush()
+                sink = sink.raw
+            while True:
+                chunk = sys.stdin.buffer.read1(65536)
+                if chunk is None:
+                    raise BlockingIOError("input would block")
+                if not chunk:
+                    break
                 data = stream.push(chunk)
                 if data:
-                    out.buffer.write(data)
-                    out.buffer.flush()
-            out.buffer.write(stream.finish())
-            out.buffer.flush()
+                    _write_filtered(sink, data)
+            _write_filtered(sink, stream.finish())
             if args.count:
                 print(json.dumps({"groups": stream.replacements}), file=err)
         except OSError:

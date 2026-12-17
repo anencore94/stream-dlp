@@ -12,6 +12,7 @@ filtering, including when it removes matches. Invalid settings return 2.
 
 import argparse
 import codecs
+import io
 import json
 import os
 import sys
@@ -164,6 +165,7 @@ def _write_filtered(sink, data):
 
 
 def main(argv=None, out=None, err=None, *, prog="streamredact"):
+    process_stdout = argv is None and out is None
     out = out or sys.stdout
     err = err or sys.stderr
     parser = argparse.ArgumentParser(
@@ -255,6 +257,12 @@ def main(argv=None, out=None, err=None, *, prog="streamredact"):
             print("Redaction rules and marker are valid. No input read.", file=err)
             return 0
         try:
+            sink = out.buffer
+            # A failed BufferedWriter flush can retry at interpreter shutdown,
+            # replacing our exit status with 120. The CLI already drains each chunk.
+            if process_stdout and type(sink) is io.BufferedWriter:
+                sink.flush()
+                sink = sink.raw
             while True:
                 chunk = sys.stdin.buffer.read1(65536)
                 if chunk is None:
@@ -263,8 +271,8 @@ def main(argv=None, out=None, err=None, *, prog="streamredact"):
                     break
                 data = stream.push(chunk)
                 if data:
-                    _write_filtered(out.buffer, data)
-            _write_filtered(out.buffer, stream.finish())
+                    _write_filtered(sink, data)
+            _write_filtered(sink, stream.finish())
             if args.count:
                 print(json.dumps({"groups": stream.replacements}), file=err)
         except OSError:

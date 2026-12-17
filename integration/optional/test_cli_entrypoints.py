@@ -18,6 +18,20 @@ def call(command, *args, data=b""):
 
 
 class Entrypoints(unittest.TestCase):
+    @unittest.skipUnless(os.name == "posix", "requires POSIX pipe errors")
+    def test_closed_reader_preserves_cli_error_and_exit_code(self):
+        for command in (*COMMANDS, [sys.executable, "-I", "-u", "-m", "streamredact"]):
+            with self.subTest(command=command):
+                reader, writer = os.pipe()
+                os.close(reader)
+                with os.fdopen(writer, "wb") as sink:
+                    result = subprocess.run(
+                        [*command, "redact", "--pattern", "abc", "--count"],
+                        input=b"xyz", stdout=sink, stderr=subprocess.PIPE, timeout=10,
+                    )
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(result.stderr, b"redact stopped after an I/O error\n")
+
     def test_identity_and_help(self):
         for command in COMMANDS:
             result = call(command, "--version")

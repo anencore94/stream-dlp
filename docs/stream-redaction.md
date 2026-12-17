@@ -236,7 +236,7 @@ Stdout contains a single space. Stderr reports two groups in JSON after successf
 
 Use blocking binary pipes for `streamredact redact`. If a write accepts only part of a chunk, the CLI writes the remaining bytes before reading more input. A stalled read or write stops the command with exit 2 and no success count. Discard incomplete output. A downstream consumer may already have received part of the stream. Use a whole-field decision when a block must release zero bytes.
 
-With the candidate binding and updated CLI, `python -I integration/test_stream_filter.py` passed eight tests on Python 3.10 and 3.12. A sink accepting three bytes per write received all 110 expected bytes, including the marker and final partial ID. A stalled sink stopped the CLI after the first 64 KiB read.
+With the candidate binding and updated CLI, `python -I integration/test_stream_filter.py` passed eight tests on Python 3.10 and 3.12. A sink accepting three bytes per write received all 110 expected bytes, including the marker and final partial ID. A stalled sink stopped the CLI after the first 64 KiB read. The [entry point tests](../integration/optional/test_cli_entrypoints.py) also closed the receiving end of a POSIX pipe. Both the installed command and Python module returned 2 with one diagnostic and no count.
 
 ## Nonblocking sinks
 

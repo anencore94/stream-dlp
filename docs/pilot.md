@@ -71,7 +71,7 @@ The [offline check](../scripts/check-python-first-run.sh) prints the installed v
 
 ## Build the local pilot kit
 
-On Apple silicon, start with the HTML above and the macOS wheel from the [candidate workflow](../.github/workflows/candidate-wheels.yml) in `dist/candidate`. From the repository root, run the checks below with Python 3.12.
+On Apple silicon, place the HTML above at `dist/streamredact.html` and the matching macOS wheel from the [candidate workflow](../.github/workflows/candidate-wheels.yml) in `dist/candidate`. From the repository root, run the checks below with Python 3.12.
 
 ```sh
 python3.12 -I scripts/audit-candidate.py dist/candidate/*.whl
@@ -84,7 +84,7 @@ run the audit with the same `CARGO_HOME` as the build. If it reports an unmapped
 path, rebuild with path remapping before distributing the kit. The check covers
 known path prefixes and cannot identify every possible private string.
 
-The [test](../examples/playground/check-kit.sh) builds a ZIP under `dist`, verifies its checksums, installs from the extracted wheel with the package index disabled, and checks the demo, restored rule and missing rule. The kit is a local candidate. No step publishes it.
+The [test](../examples/playground/check-kit.sh) reads the version from the Python project, builds the ZIP twice under `dist` and compares the bytes. It verifies the extracted checksums and installed version offline. With the 0.2.1 candidate on Apple silicon, the demo passed all eight cases and the complete policy passed all four. The incomplete policy missed line 2 and returned exit 1. The kit is a local candidate. No step publishes it.
 
 ## Outputs from adjacent tools
 

@@ -1,6 +1,6 @@
 # StreamRedact · Local pilot
 
-Built by [Jaeyeon Kim](https://github.com/anencore94) · 0.2.0 · MIT
+Built by [Jaeyeon Kim](https://github.com/anencore94) · MIT
 
 ## Start in the browser
 
@@ -13,7 +13,7 @@ This kit includes a wheel for Apple silicon on macOS 11 or later. Use an ARM64 b
 ```sh
 shasum -a 256 -c SHA256SUMS
 python3 -m venv .venv
-.venv/bin/python -m pip install --no-index --find-links wheels streamredact==0.2.0
+.venv/bin/python -m pip install --no-index --no-deps wheels/*.whl
 .venv/bin/streamredact evaluate --demo
 ```
 

@@ -110,7 +110,15 @@ The column verifier checks widths from 8 through 16 in fixed groups. It can read
 
 ## Reproduce
 
-`cargo test --locked --release -p streamredact --lib --test redact` passed 4 unit and 32 integration tests on Rust 1.85.0 and 1.100.0. They cover split points, greedy expressions, binary data, overlapping matches, errors and independent whole-field comparisons.
+To verify the package as a Rust consumer, run these commands from the extracted candidate crate with Rust 1.85.0.
+
+```sh
+cargo test --locked --release --all-targets
+cargo test --locked --release --doc
+cargo run --locked --release --example redact_streams
+```
+
+The candidate passed 85 unit and integration tests and seven documentation tests. The example verified 1,000 independent fields. For a focused run, `cargo test --locked --release --lib --test redact` selects four unit tests and 38 redaction tests. They cover split points, greedy expressions, binary data, overlapping matches, errors and independent whole-field comparisons.
 
 See the [32-byte comparison and longer checks](../benchmarks/results/redact-32/README.md) for all 415 cases and individual run variation. See the [earlier comparison and profiles](../benchmarks/results/redact-small/README.md) for the effect of short reads, repeated delimiters and chunk size. Run `cargo run --release --locked --manifest-path benchmarks/redact/Cargo.toml --features pcre2 -- --full` to compare equivalent output on literals, fixed and variable IDs and mixed regexes. See the [256-byte results and reproduction steps](../benchmarks/results/redact-256/README.md), the [previous comparison](../benchmarks/results/redact-followup/README.md) and the [original baseline](../benchmarks/results/stream-redaction/README.md) for engine versions, per-workload results and the distinction between push latency and throughput.
 
@@ -118,7 +126,7 @@ See the [32-byte comparison and longer checks](../benchmarks/results/redact-32/R
 
 A forwarder can run `streamredact redact --pattern 'DEMO-[0-9]{6}'` on a binary pipe. Treat stdin as one field. To keep separate messages independent, create a fresh `Redactor` for each message. Use [the Python API](../bindings/python/README.md#filter-a-byte-stream) or run `python -I examples/streaming/recipes.py` after installing the wheel. The five examples cover binary logs, model text deltas, a JSON tool message, trace attributes and a whole-field dispatch decision. Use an incremental decoder for text output. A byte regex can cut a multi-byte character.
 
-With the candidate wheel installed, `python -I integration/test_stream_filter.py -v` passed three scenarios including a marker across a 64 KiB read boundary. All five recipe checks passed. `cargo test --locked --release -p streamredact --test redact` passed 33 cases, including independent streams that outlive the original policy handle.
+With the candidate wheel installed, `python -I integration/test_stream_filter.py -v` passed eight scenarios including a marker across a 64 KiB read boundary. All five recipe checks passed.
 
 ## Visible markers and framed data
 

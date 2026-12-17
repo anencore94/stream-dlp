@@ -90,6 +90,41 @@ class ScanCliTests(unittest.TestCase):
             self.assertEqual((code, out), (0, ""))
             self.assertIn("0 finding(s)", err)
 
+    def test_byte_positions_include_split_and_invalid_utf8(self):
+        with TemporaryDirectory() as temp:
+            policy = Path(temp) / "rules.json"
+            policy.write_text(json.dumps({"dlp_patterns": [r"(?-u:.)"]}))
+            path = Path(temp) / "data"
+            raw = ("é한🙂".encode() + b"\xff\xed\xb3A\xe2\x82\n\n\xf0\x90A\r\n") * 12
+            path.write_bytes(raw)
+            code, out, err = self.run_cli("scan", "--json", "--policy", str(policy), str(path))
+            self.assertEqual((code, err), (1, ""))
+            rows = [json.loads(line) for line in out.splitlines()]
+            starts = [i for i, byte in enumerate(raw) if byte != 10]
+            self.assertEqual([r["start"] for r in rows], starts)
+            for row in rows:
+                start = row["start"]
+                prefix = raw[:start].split(b"\n")
+                self.assertEqual(row["line"], len(prefix))
+                self.assertEqual(row["column"], len(prefix[-1].decode("utf-8", "replace")) + 1)
+
+    def test_late_code_report_and_pattern_across_reader_boundary(self):
+        with TemporaryDirectory() as temp:
+            reference = Path(temp) / "source"
+            reference.write_bytes(b"def calculate_usage(units): return units*137+1234567")
+            policy = Path(temp) / "rules.json"
+            policy.write_text(json.dumps({"dlp_patterns": [r"ID-[0-9]{6}\b"],
+                                          "dlp_code_files": [str(reference)], "dlp_code_width": 32}))
+            path = Path(temp) / "data"
+            first = reference.read_bytes() + b"\nID-123456"
+            raw = first + b" " * (32768 - 3) + b"ID-123456\n" + b"x" * 70000
+            path.write_bytes(raw)
+            code, out, err = self.run_cli("scan", "--json", "--policy", str(policy), str(path))
+            self.assertEqual((code, err), (1, ""))
+            rows = [json.loads(line) for line in out.splitlines()]
+            self.assertEqual([(r["rule"], r["line"], r["column"]) for r in rows],
+                             [("pattern/0", 2, 1), ("pattern/0", 2, 32775), ("code/source", 1, 1)])
+
     def test_policy_file_errors_and_presets_listing(self):
         with TemporaryDirectory() as temp:
             policy = Path(temp) / "p.json"

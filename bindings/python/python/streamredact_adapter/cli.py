@@ -11,6 +11,7 @@ filtering, including when it removes matches. Invalid settings return 2.
 """
 
 import argparse
+import codecs
 import json
 import os
 import sys
@@ -37,11 +38,30 @@ def _rules(presets, policy):
     return NamedRules(settings)
 
 
-def _position(data, offset):
-    """One-based line and character column. Each invalid UTF-8 sequence counts as one column."""
-    line_start = data.rfind(b"\n", 0, offset) + 1
-    prefix = data[line_start:offset].decode("utf-8", errors="replace")
-    return data.count(b"\n", 0, offset) + 1, len(prefix) + 1
+def _located(data, findings):
+    """Count each prefix once. A final code finding may precede the regex hits."""
+    line = column = 1
+    previous = 0
+    decoder = None
+    for rule, start, end in findings:
+        if start < previous:
+            line = column = 1
+            previous = 0
+            decoder = None
+        breaks = data.count(b"\n", previous, start)
+        if breaks:
+            line += breaks
+            previous = data.rfind(b"\n", previous, start) + 1
+            column = 1
+            decoder = None
+        if decoder is None:
+            decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        column += len(decoder.decode(data[previous:start]))
+        # A hit can begin inside a code point. Decode the pending bytes as EOF
+        # for this column only. Invalid prefixes can yield multiple replacements.
+        pending, _ = decoder.getstate()
+        yield rule, start, end, line, column + len(pending.decode("utf-8", "replace"))
+        previous = start
 
 
 def _paths(args):
@@ -82,9 +102,8 @@ def _scan(args, out, err):
             print(f"streamredact: {name}: skipped, larger than 16 MiB", file=err)
             problems += 1
             continue
-        for rule, start, end in rules.findings(data):
+        for rule, start, end, line, column in _located(data, rules.findings(data)):
             total += 1
-            line, column = _position(data, start)
             if args.json:
                 out.write(json.dumps({"path": name, "rule": rule, "line": line, "column": column,
                                       "start": start, "end": end}) + "\n")

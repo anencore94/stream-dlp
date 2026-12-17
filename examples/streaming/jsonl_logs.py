@@ -1,5 +1,6 @@
 """Filter a fixed JSON Lines log schema, one complete UTF-8 record at a time."""
 import json
+import os
 import sys
 
 from streamredact import Scanner
@@ -31,6 +32,16 @@ def filter_record(line):
     return (json.dumps(result, ensure_ascii=False) + "\n").encode("utf-8")
 
 
+def write_record(fd, record):
+    # Write directly so interpreter shutdown cannot retry a failed buffer flush.
+    remaining = memoryview(record)
+    while remaining:
+        written = os.write(fd, remaining)
+        if written == 0:
+            raise OSError("output stalled")
+        remaining = remaining[written:]
+
+
 def main():
     number = 0
     try:
@@ -44,8 +55,7 @@ def main():
             except (ValueError, RecursionError):
                 print(f"Line {number} is not a valid UTF-8 log record.", file=sys.stderr)
                 return 2
-            sys.stdout.buffer.write(output)
-            sys.stdout.buffer.flush()
+            write_record(sys.stdout.fileno(), output)
     except OSError:
         print("Log stream stopped after an I/O error.", file=sys.stderr)
         return 2

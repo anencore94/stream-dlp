@@ -220,7 +220,15 @@ A final newline is optional. The 64 KiB input limit per line includes line endin
 On malformed, duplicate-key or oversized records the filter stops with exit code 2
 and reports the line number on stderr without printing the record. Check the
 exit code before using the output. Earlier records have already been sent.
-For zero-byte denial, validate the entire request before forwarding anything.
+Use blocking pipes. The filter drains each line before reading the next.
+If the receiver closes or stalls with a nonblocking write, the filter exits 2.
+Discard the incomplete last line. For zero-byte denial, validate the entire
+request before forwarding anything.
+
+With PyPI 0.2.1 installed, `python -I integration/optional/test_jsonl_logs.py`
+passed five tests on Python 3.10 and 3.12. Three-byte writes preserved the
+entire UTF-8 record. Closed and full sockets returned 2 with one diagnostic
+under both standard and unbuffered Python output.
 
 ## Count deleted groups
 

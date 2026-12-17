@@ -1,0 +1,8 @@
+{
+  "name": "streamredact-byte-lab",
+  "private": true,
+  "devDependencies": {
+    "playwright-core": "1.62.1",
+    "axe-core": "4.11.0"
+  }
+}

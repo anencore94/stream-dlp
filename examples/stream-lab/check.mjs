@@ -2,11 +2,22 @@ import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
 import { chromium } from 'playwright-core';
+const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
+async function checkAccessibility(page) {
+  const violations = await page.evaluate(async () => {
+    const {violations} = await window.axe.run();
+    return violations.map(({id, nodes}) => ({id, targets:nodes.map(n=>n.target)}));
+  });
+  assert.deepEqual(violations, []);
+}
+
 const browser=await chromium.launch({channel:'chrome'});
 try {
   for(const width of [320,390,1280]){
     const page=await browser.newPage({viewport:{width,height:960},offline:true});
+    await page.addInitScript({path: axePath});
     const issues=[];
     page.on('pageerror',e=>issues.push(e.message));
     page.on('request',r=>{if(/^https?:/.test(r.url()))issues.push(r.url())});
@@ -14,6 +25,7 @@ try {
     await page.waitForFunction(()=>document.querySelector('#stage').textContent.startsWith('Finished'),null,{timeout:7000});
     assert.equal(await page.textContent('#out'),'job=72  customer=  status=ready');
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await checkAccessibility(page);
     await page.screenshot({path:'dist/lab/preview-'+width+'.png',fullPage:true});
     const checkPython = async expected => {
       const code = await page.inputValue('#code');
@@ -86,6 +98,7 @@ try {
     await page.fill('#rule','[');
     assert(await page.isDisabled('#play'));
     assert.equal(await page.textContent('#out'),'');
+    await checkAccessibility(page);
     assert.deepEqual(issues,[]);
     console.log(width,'OK');
     await page.close();

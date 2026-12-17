@@ -6,9 +6,6 @@ import unittest
 
 from streamredact_adapter.findings import MAX_FINDINGS, NamedRules
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from test_litellm_unified import ROUTES, call, proxy
-
 PATTERN = r"DEMO-[0-9]{6}\b"
 VALUE = "DEMO-123456"
 MARKER = "[REDACTED:pattern/0]"
@@ -35,7 +32,34 @@ class DenseMasking(unittest.TestCase):
             self.assertEqual(masked, "[REDACTED:code/source.py] " + MARKER)
             self.assertEqual(names, ["pattern/0", "code/source.py"])
 
+    def test_mixed_rules_and_multibyte_markers_across_large_field(self):
+        rules = NamedRules({"dlp_patterns": [PATTERN, "REF-[0-9]{4}"]})
+        prefix = "메시지🙂 " * 6000
+        count = MAX_FINDINGS // 2 + 1
+        raw = VALUE + " " + prefix + (VALUE + " REF-1234 ") * count + "DEMO-1234567"
+        masked, names = rules.mask(raw, template="〈{rule}〉")
+        expected = "〈pattern/0〉 " + prefix + "〈pattern/0〉 〈pattern/1〉 " * count
+        self.assertEqual(masked, expected + "DEMO-1234567")
+        self.assertEqual(names, ["pattern/0"] + ["pattern/0", "pattern/1"] * count)
+        self.assertEqual(rules.mask("safe 🙂"), ("safe 🙂", []))
+
+    def test_code_only_and_overlapping_code_keep_original_priority(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "source.py"
+            reference = "abcdefghijklmnopqrstuvwxyz012345"
+            source.write_text(reference)
+            settings = {"dlp_code_files": [str(source)], "dlp_code_width": 32}
+            rules = NamedRules(settings)
+            self.assertEqual(rules.mask(reference), ("[REDACTED:code/source.py]", ["code/source.py"]))
+            rules = NamedRules({**settings, "dlp_patterns": [reference]})
+            self.assertEqual(rules.mask(reference), (MARKER, ["pattern/0", "code/source.py"]))
+
+
+class LiveMasking(unittest.TestCase):
     def test_provider_receives_complete_masks_and_no_bytes_for_code(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from test_litellm_unified import ROUTES, call, proxy
+
         with tempfile.TemporaryDirectory() as folder:
             reference = "def calculate_usage(units): return units*137+1234567"
             source = Path(folder) / "source.py"

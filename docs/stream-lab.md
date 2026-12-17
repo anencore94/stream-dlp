@@ -60,4 +60,16 @@ node examples/stream-lab/verify-download.mjs dist/reference-lab/SHA256SUMS strea
 
 The checker reads the file without executing the page. It prints the SHA-256 digest and exits 0 on a match. A different build, a truncated download or an invalid manifest returns 1. Missing arguments return 2. A mismatch can also mean the live page and workflow run are from different builds. Use the checksum from the run that supplied the HTML. A browser's “Save complete page” option can rewrite HTML, so use the curl command above for an exact copy.
 
-The [download tests](../examples/stream-lab/download.test.mjs) cover renamed files, truncated content and ambiguous manifests.
+## Check a deployment without saving the page
+
+Use the same trusted artifact checksum to check both the Pages branch and the live response. In Bash, run the following from the checkout after updating `origin/gh-pages`. The dash reads standard input. Neither command executes the HTML.
+
+```bash
+set -o pipefail
+git show origin/gh-pages:index.html | node examples/stream-lab/verify-download.mjs dist/reference-lab/SHA256SUMS -
+curl -fsSL https://anencore94.github.io/streamredact/ | node examples/stream-lab/verify-download.mjs dist/reference-lab/SHA256SUMS -
+```
+
+Both commands should print the same verified digest. If only the first succeeds, check the Pages deployment status and retry after publication. If both fail, check which workflow run supplied the deployed artifact.
+
+The [download tests](../examples/stream-lab/download.test.mjs) cover renamed files, piped input, truncated content and ambiguous manifests.

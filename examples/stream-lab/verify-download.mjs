@@ -10,7 +10,8 @@ export async function verifyDownload(checksum, page) {
   const expected = /^([a-f0-9]{64}) [ *]index\.html\r?\n?$/.exec(manifest);
   if (!expected) throw new Error('Expected one SHA-256 entry for index.html.');
   const hash = createHash('sha256');
-  for await (const chunk of createReadStream(page)) hash.update(chunk);
+  const source = page === '-' ? process.stdin : createReadStream(page);
+  for await (const chunk of source) hash.update(chunk);
   const digest = hash.digest('hex');
   if (digest !== expected[1]) {
     throw new Error('Page differs from the verified build. Check the selected workflow run and retry the download.');
@@ -21,7 +22,7 @@ export async function verifyDownload(checksum, page) {
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   const [, , checksum, page] = process.argv;
   if (!checksum || !page || process.argv.length !== 4) {
-    console.error('Usage: node examples/stream-lab/verify-download.mjs SHA256SUMS saved-page.html');
+    console.error('Usage: node examples/stream-lab/verify-download.mjs SHA256SUMS <saved-page.html|->');
     process.exitCode = 2;
   } else {
     try {

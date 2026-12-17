@@ -13,6 +13,25 @@ r.finish(&mut output)?;
 assert_eq!(output, b"completed  at noon");
 ```
 
+## Filter a buffered reader (source build)
+
+When EOF marks the end of one field, use `copy_from` with a Rust `BufRead` and a `Write`. This API is available in the checkout. For crates.io 0.2.1 use the `push` and `finish` loop above.
+
+Run the [stdin example](../examples/filter.rs) from the repository root.
+
+```sh
+printf 'ticket DEMO-123456 closed\n' | cargo run --quiet --release --locked --example filter
+```
+
+Standard output contains `ticket [ID] closed`. Standard error reports `groups=1`. The example buffers writes for throughput. For a long-lived stream, choose a flush strategy appropriate for your sink.
+
+- `policy.redactor().copy_from(&mut reader, &mut writer)?` deletes matches. For a marker, use `policy.replacer_shared(b"[ID]").copy_from(&mut reader, &mut writer)?` with an `Arc<Policy>`.
+- Both methods consume the stream and finish at EOF. Pass the same writer if you already pushed a prefix. The marker count includes that prefix. Flush the writer yourself.
+- Interrupted reads retry. Other read errors stop without treating the pending suffix as complete. After any error, discard the stream. Earlier output may already have reached the sink.
+- Use a fresh stream per logical field. Keep the full request buffered for block decisions that require zero provider bytes on denial.
+
+The [buffered input tests](../tests/buffered.rs) exercise different reader capacities, early failures, an incomplete suffix and an allowed seven-digit ID.
+
 ## Contract
 
 - For each rule and original byte offset, use the match chosen by the regex at that start, including greediness and alternative order. Delete the union of these ranges, so a second overlapping rule can extend a deletion. Only original bytes are inspected. Deletion can join unrelated fragments into new text.

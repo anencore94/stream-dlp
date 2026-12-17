@@ -1,5 +1,6 @@
 """Run the public first-use examples from a trusted checkout against an installed wheel."""
 import asyncio
+import io
 import re
 import runpy
 import shlex
@@ -94,6 +95,55 @@ class Quickstarts(unittest.TestCase):
             self.assertNotIn("DEMO", "".join(output))
 
         asyncio.run(verify())
+
+    def test_log_pipe_drains_short_writes_and_eof(self):
+        pipe = runpy.run_path(str(ROOT / "examples/streaming/recipes.py"))["log_pipe"]
+        prefix = b"\x00" * (65536 - len(b"DEMO-12"))
+        data = prefix + b"DEMO-123456\xffDEMO-1234567 DEMO-12"
+
+        class ShortSink(io.BytesIO):
+            def write(self, data):
+                return super().write(data[:3])
+
+        sink = ShortSink()
+        pipe(io.BytesIO(data), sink)
+        self.assertEqual(sink.getvalue(), prefix + b"\xffDEMO-1234567 DEMO-12")
+
+    def test_log_pipe_stops_on_stalled_or_failed_io(self):
+        pipe = runpy.run_path(str(ROOT / "examples/streaming/recipes.py"))["log_pipe"]
+
+        class BrokenSink(io.BytesIO):
+            calls = 0
+
+            def write(self, data):
+                self.calls += 1
+                if self.calls > 2:
+                    raise AssertionError("retried after a failed write")
+                if self.calls == 1:
+                    return super().write(data[:2])
+                if isinstance(failure, Exception):
+                    raise failure
+                return failure
+
+        for failure in [None, 0, -1, True, 65537, BrokenPipeError()]:
+            with self.subTest(failure=failure):
+                source = io.BytesIO(b"a" * 70000)
+                sink = BrokenSink()
+                with self.assertRaises(OSError):
+                    pipe(source, sink)
+                self.assertEqual(source.tell(), 65536)
+                self.assertEqual(sink.getvalue(), b"aa")
+
+        class StalledReader:
+            parts = iter([b"DEMO-12", None, b"3456", b""])
+
+            def read1(self, size):
+                return next(self.parts)
+
+        sink = io.BytesIO()
+        with self.assertRaises(BlockingIOError):
+            pipe(StalledReader(), sink)
+        self.assertEqual(sink.getvalue(), b"")
 
     def test_recipes(self):
         output = run_local(sys.executable, "-I", ROOT / "examples/streaming/recipes.py")

@@ -158,6 +158,20 @@ including a rewritten payload that grew beyond the limit. Earlier frames may hav
 been delivered. If a request spans multiple frames, assemble and check the entire
 request before sending any of them.
 
+## Pipe a plain binary log in Python
+
+The [log_pipe example](../examples/streaming/recipes.py) reads up to 64 KiB at a
+time from a blocking source with `read1`. It treats the entire stream as one
+field. Each write must return the number of bytes accepted. A short write
+advances only by that count, including when sending the final bytes at EOF.
+The caller flushes or closes the sink.
+
+If a read or write fails, stop the pipe. A sink might have already accepted a
+prefix. Replaying the chunk can duplicate bytes. For nonblocking I/O, keep
+the pending output and offset until the sink becomes writable.
+The [pipe tests](../integration/optional/test_quickstarts.py) cover a match
+across the 64 KiB boundary, three-byte writes and interrupted transfers.
+
 ## Filter JSON Lines logs
 
 From a checkout with Python 3.10 or later, try the [log filter](../examples/streaming/jsonl_logs.py).

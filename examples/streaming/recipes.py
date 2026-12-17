@@ -9,12 +9,31 @@ from streamredact import Scanner
 policy = Scanner([r"DEMO-[0-9]{6}\b"], [])
 
 
+def write_all(sink, data):
+    """Drain a filtered chunk before reading more input."""
+    if not data:
+        return
+    remaining = memoryview(data)
+    while remaining:
+        written = sink.write(remaining)
+        if written is None:
+            raise BlockingIOError("log sink would block")
+        if type(written) is not int or not 0 < written <= len(remaining):
+            raise OSError("invalid log write count")
+        remaining = remaining[written:]
+
+
 def log_pipe(source, sink):
-    """Filter a binary log stream without loading the whole file."""
+    """Filter one blocking binary stream. The caller owns and flushes the sink."""
     field = policy.redactor()
-    while chunk := source.read1(65536):
-        sink.write(field.push(chunk))
-    sink.write(field.finish())
+    while True:
+        chunk = source.read1(65536)
+        if chunk is None:
+            raise BlockingIOError("log source would block")
+        if not chunk:
+            break
+        write_all(sink, field.push(chunk))
+    write_all(sink, field.finish())
 
 
 async def model_text(deltas):

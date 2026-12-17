@@ -60,6 +60,16 @@ Presets are not a complete secret scanner. A vendor can change a format. Generic
 
 Use `streamredact scan --json --preset secrets .` for one JSON object per finding. Line and column numbers start at 1. Byte offsets start at 0 and exclude the end. A column counts decoded Unicode code points with replacement for invalid UTF-8. For binary input use the byte range. Reports are capped at 1,000 findings per file. A code-reference match may be listed after a later regex match. See the [file reporting benchmark](../benchmarks/scan-reporting.md) for dense inputs.
 
+### Diagnose a rejected policy
+
+In a source build, `scan` exits 2 before reading the target when the policy
+cannot compile. Check the supported keys in the diagnostic, run
+`streamredact presets` for available names, and verify that the process can
+read any `dlp_code_files` references. Policy errors omit unrecognized keys,
+preset values and reference paths. Successful reports still identify the
+scanned path and may name a matching reference file. Keep those reports local
+if filenames are sensitive.
+
 ### Check scan coverage
 
 With a source build, run `python -m streamredact scan --json --preset secrets .`

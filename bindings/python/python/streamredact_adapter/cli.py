@@ -19,22 +19,38 @@ from pathlib import Path
 
 from streamredact_native import preset_names, preset_rules
 
-from .findings import NamedRules, redaction_scanner
+from .findings import FIELDS, NamedRules, redaction_scanner
 from .rules import PolicyFileError, read_policy
 
 _SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", "target", ".venv", "venv", "__pycache__", ".tox"}
 _MAX_FILE = 16 * 1024 * 1024
 
 
+def _preset_hint():
+    return f"unknown preset; choose from {', '.join(preset_names())}"
+
+
 def _rules(presets, policy):
     settings = read_policy(policy) if policy is not None else {}
     if not presets and policy is None:
-        raise ValueError("choose at least one --preset or a --policy file")
-    configured = settings.get("dlp_presets", [])
+        raise PolicyFileError("choose at least one --preset or a --policy file")
+    if settings.keys() - FIELDS:
+        hint = "dlp_cross_turn is for agent policies. " if "dlp_cross_turn" in settings else ""
+        raise PolicyFileError(hint + "Supported scan keys: " + ", ".join(sorted(FIELDS)))
+    names = settings.get("dlp_presets", [])
+    if not isinstance(names, list):
+        raise PolicyFileError("dlp_presets must be a list of distinct preset names")
     if presets:
-        if not isinstance(configured, list):
-            raise ValueError("dlp_presets must be a list of distinct preset names")
-        settings["dlp_presets"] = configured + [p for p in dict.fromkeys(presets) if p not in configured]
+        names = names + [p for p in dict.fromkeys(presets) if p not in names]
+        settings["dlp_presets"] = names
+    if names:
+        known = preset_names()
+        if any(name not in known for name in names):
+            raise PolicyFileError(_preset_hint())
+        if len(set(names)) != len(names):
+            raise PolicyFileError("dlp_presets must contain distinct names")
+    if not any(settings.get(key) for key in ("dlp_patterns", "dlp_presets", "dlp_proximity", "dlp_code_files")):
+        raise PolicyFileError("the policy has no rules; add a pattern, preset, proximity pair or reference")
     return NamedRules(settings)
 
 
@@ -89,8 +105,15 @@ def _paths(args, onerror):
 def _scan(args, out, err):
     try:
         rules = _rules(args.preset, args.policy)
-    except (ValueError, OSError, TypeError) as exc:
+    except PolicyFileError as exc:
         print(f"streamredact: {exc}", file=err)
+        return 2
+    except OSError:
+        print("streamredact: cannot read a reference in dlp_code_files; check paths and permissions", file=err)
+        return 2
+    except (ValueError, TypeError, OverflowError):
+        print("streamredact: check scan rules, bounded regexes (1..1024 bytes), "
+              "preset lists and code reference settings", file=err)
         return 2
     total = 0
     problems = 0
@@ -135,7 +158,7 @@ def _presets(args, out, err):
         try:
             rules = preset_rules(name)
         except ValueError:
-            print(f"streamredact: unknown preset {name!r}; choose from {', '.join(preset_names())}", file=err)
+            print(f"streamredact: {_preset_hint()}", file=err)
             return 2
         for rule, pattern, luhn in rules:
             suffix = "  [Luhn]" if luhn else ""

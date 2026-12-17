@@ -185,6 +185,32 @@ class ScanCliTests(unittest.TestCase):
         self.assertIn("pii-kr/payment-card  [Luhn]", out)
         self.assertEqual(self.run_cli("presets", "nope")[0], 2)
 
+    def test_scan_errors_do_not_echo_untrusted_policy_fields_or_paths(self):
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "private-policy.json"
+            missing = str(Path(temp) / "private-reference.txt")
+            for config, hint in [
+                ({"private-key\nextra": True}, "dlp_patterns"),
+                ({"dlp_presets": ["private-preset"]}, "secrets"),
+                ({"dlp_code_files": [missing]}, "dlp_code_files"),
+                ({"dlp_patterns": ["private["]}, "bounded"),
+                ({"dlp_patterns": ["private.*"]}, "1024"),
+                ({"dlp_patterns": []}, "rules"),
+                ({"dlp_presets": ["secrets", "secrets"]}, "distinct"),
+            ]:
+                path.write_text(json.dumps(config))
+                with self.subTest(hint=hint):
+                    code, out, err = self.run_cli("scan", "--json", "--policy", str(path), "-")
+                    self.assertEqual((code, out), (2, ""))
+                    self.assertIn(hint, err)
+                    self.assertNotIn("private", err)
+                    self.assertEqual(len(err.splitlines()), 1)
+            for args in [("presets", "private-preset"), ("scan", "--preset", "private-preset")]:
+                code, out, err = self.run_cli(*args)
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn("pii-kr", err)
+                self.assertNotIn("private", err)
+
     def test_tool_hook_denies_a_preset_match_and_allows_clean_calls(self):
         with TemporaryDirectory() as temp:
             policy = Path(temp) / "policy.json"

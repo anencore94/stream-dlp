@@ -134,6 +134,30 @@ Rust callers use `Arc<Policy>::replacer_shared` via `policy.replacer_shared(b"[I
 
 See [shared Rust streams](../examples/redact_streams.rs) and [length and CRC32 framing](../examples/streaming/frames.py). For async sinks, push into a reusable Vec, await write_all and clear the Vec before reading more. Drain finish the same way. Abort the field on write failure. Decode protocol fields before filtering and rebuild lengths and checksums afterward. Earlier writes cannot be recalled. Hold the whole request for zero-byte denial.
 
+## Block or rewrite binary frames
+
+With the published Python 0.2.1 wheel installed, run the [binary example](../examples/streaming/frames.py)
+from a checkout. It uses a four-byte big-endian payload length, up to 65,536 payload bytes
+and a four-byte big-endian CRC32 of the payload.
+
+```sh
+python -I examples/streaming/frames.py
+```
+
+The last line reads `Denied frame sent 0 bytes`. Choose the function that fits your protocol.
+
+- `forward_frames(chunks, scanner, send)` treats **one frame as one request**.
+  It checks the full payload before calling `send` with the complete frame.
+  Use a callback that writes all bytes or raises, such as `socket.sendall`.
+  A match raises `PermissionError` before even the length header is sent.
+- `filter_frames(chunks, scanner)` yields rewritten frames with an `[ID]` marker,
+  updated lengths and new checksums. It starts a fresh redactor for each payload.
+
+Both stop with `ValueError` on truncation, checksum failure or an oversized frame,
+including a rewritten payload that grew beyond the limit. Earlier frames may have
+been delivered. If a request spans multiple frames, assemble and check the entire
+request before sending any of them.
+
 ## Filter JSON Lines logs
 
 From a checkout with Python 3.10 or later, try the [log filter](../examples/streaming/jsonl_logs.py).

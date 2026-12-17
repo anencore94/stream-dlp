@@ -5,6 +5,7 @@ from pathlib import Path
 import shlex
 import subprocess
 import sys
+import tempfile
 import unittest
 
 COMMANDS = ([sys.executable, "-I", "-m", "streamredact"],
@@ -24,6 +25,36 @@ class Entrypoints(unittest.TestCase):
             self.assertEqual(result.stdout.decode().strip(), f"streamredact {version('streamredact')}")
             self.assertEqual(result.stderr, b"")
             self.assertIn(b"evaluate --demo", call(command, "--help").stdout)
+
+    def test_one_policy_from_preflight_to_binary_pipe_and_sdk(self):
+        import json
+        from streamredact import Scanner, redact_chunks
+
+        patterns = [r"DEMO-[0-9]{6}\b"]
+        policy = Scanner(patterns)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "sample rules.json"
+            path.write_text(json.dumps({"dlp_patterns": patterns}), encoding="utf-8")
+            args = ["redact", "--policy", str(path), "--replacement", "[ID]"]
+            checked = call(COMMANDS[0], *args, "--check")
+            self.assertEqual(checked.returncode, 0, checked.stderr)
+            self.assertEqual(checked.stdout, b"")
+            for raw, expected, groups in [
+                (b"\xffDEMO-123456\x00DEMO-123456", b"\xff[ID]\x00[ID]", 2),
+                (b"DEMO-1234567", b"DEMO-1234567", 0),
+            ]:
+                result = call(COMMANDS[1], *args, "--count", data=raw)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, expected)
+                self.assertEqual(json.loads(result.stderr), {"groups": groups})
+                for i in range(len(raw)+1):
+                    parts = [raw[:i], raw[i:]]
+                    output = redact_chunks(parts, policy=policy, replacement=b"[ID]")
+                    self.assertEqual(b"".join(output), result.stdout)
+                    sent = []
+                    if policy.scan_chunks(parts) is None:
+                        sent.append(raw)
+                    self.assertEqual(sent, [] if groups else [raw])
 
     def test_copyable_help_with_binary_pipe_and_invalid_rule(self):
         for command in COMMANDS:

@@ -39,8 +39,14 @@ assert.equal(api.dlp_preview_marker(4097,1), -1);
 assert.equal(api.dlp_preview_marker(1,0), -1);
 assert.equal(api.dlp_preview(4097,1), -1);
 assert.equal(api.dlp_preview(1,0), -1);
-const links = ['LICENSE','dist/lab/NOTICE.txt','bindings/python/licenses/RUST-STANDARD-LIBRARY-COPYRIGHT.html'].map(path =>
-  '<a download="'+path.split('/').pop()+'" href="data:application/octet-stream;base64,'+
-  readFileSync(path).toString('base64')+'">'+path.split('/').pop()+'</a>').join(' · ');
+const links = [
+  ['LICENSE','License'],
+  ['dist/lab/NOTICE.txt','Notices'],
+  ['bindings/python/licenses/RUST-STANDARD-LIBRARY-COPYRIGHT.html','Rust standard library copyright'],
+].map(([path,label]) => {
+  const name = path.split('/').pop();
+  const data = readFileSync(path).toString('base64');
+  return `<a download="${name}" href="data:application/octet-stream;base64,${data}">${label}</a>`;
+}).join(' ');
 writeFileSync('dist/stream-lab.html', readFileSync('examples/stream-lab/page.html','utf8')
   .replace('/*MODULE*/',wasm.toString('base64')).replace('<!--LICENSES-->',links));

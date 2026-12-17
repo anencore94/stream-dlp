@@ -7,6 +7,12 @@
 *{box-sizing:border-box}body{margin:0;background:#f2f5ef;color:#17372f;font:16px/1.5 system-ui,sans-serif}main{max-width:960px;padding:30px 22px;margin:auto}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #cad7cf;padding-bottom:18px;font-weight:720}small,label,footer{font-size:13px}small{font-weight:600;color:#396557}h1{font-size:clamp(30px,5vw,48px);line-height:1.08;letter-spacing:-.045em;margin:32px 0 10px}p{margin:0 0 22px}section{padding:22px;background:white;border:1px solid #d2ddd4;border-radius:16px;margin-top:14px}label{display:block;font-weight:650}input,textarea,select,button{font:inherit;color:inherit;accent-color:#0c7654}textarea,input[type=text],select,button{width:100%;background:#fafbf9;border:1px solid #bccdc3;border-radius:8px;padding:10px;margin-top:6px}textarea,input[type=text],pre,#packets,b{font:15px/1.6 ui-monospace,monospace}textarea{resize:vertical}button{cursor:pointer;width:auto;background:#beffad;color:#143528;padding:8px 16px;font-weight:700}button:hover{background:#e4ffcf}.controls,.metrics{display:grid;gap:16px;grid-template-columns:2fr 1fr 1fr;margin-top:10px}.metrics{grid-template-columns:repeat(3,1fr);border-top:1px solid #46655d;padding-top:15px}.metrics b{display:block;font-size:23px;color:white}.screen{background:#11382f;color:#b9d9c8;font-size:13px}#packets{max-height:125px;overflow:auto;margin:12px 0 20px}span{display:inline-block;border-radius:5px;border:1px solid #548e79;margin:2px;padding:3px 7px;white-space:pre-wrap;max-width:100%;overflow-wrap:anywhere}span:last-child{background:#e1ffc7;color:#153b32}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#c8ffac;min-height:30px;font-size:18px;margin:6px 0 16px}input[type=range]{width:100%;margin:16px 0}footer{margin:22px 0;overflow-wrap:anywhere}a{color:inherit}#err{color:#9e2419}#err:empty{display:none}
 @media(max-width:620px){main{padding:18px 12px}section{padding:15px}.controls{grid-template-columns:1fr 1fr}.controls label:first-child{grid-column:1/-1}.metrics{gap:8px}.metrics b{font-size:18px}}
 
+nav,.links{display:flex;gap:8px;flex-wrap:wrap}
+nav{margin-bottom:12px}
+nav a,footer a{display:inline-flex;align-items:center;min-height:44px;min-width:44px;padding:6px 10px;text-underline-offset:3px}
+nav a{font-size:15px;font-weight:650;border:1px solid #647f74;border-radius:8px}
+nav a:hover,footer a:hover{background:#caffae}
+section{scroll-margin-top:12px}
 :focus-visible{outline:3px solid #3858d0;outline-offset:3px}
 .screen :focus-visible{outline-color:#caffae}
 label,small,footer,.screen{font-size:14px}
@@ -39,7 +45,10 @@ button[aria-pressed=true]{background:#165840;color:white}
 <header>▰ &nbsp; StreamRedact &nbsp; / &nbsp; Byte lab <small>● &nbsp; Runs locally · Rust + WebAssembly</small></header>
 <h1>Split the ID. Keep the sentence.</h1>
 <p>Try a split match in your browser. Remove the ID, replace it with [ID], or hold the whole field and block delivery.</p>
-<section aria-label="Simulation settings">
+<nav aria-label="Jump to">
+<a href="#settings">Settings</a><a href="#output">Output</a><a href="#python">Python</a>
+</nav>
+<section id="settings" tabindex="-1" aria-label="Simulation settings">
 <div id="examples" role="group" aria-label="Load an example">
 <button aria-pressed="true">Log line</button>
 <button aria-pressed="false">Model reply</button>
@@ -56,7 +65,7 @@ button[aria-pressed=true]{background:#165840;color:white}
 <p role="alert" id="err"></p>
 <noscript>Enable JavaScript to run the lab, or use the Python example in the <a href="https://github.com/anencore94/streamredact#quickstart">quickstart</a>.</noscript>
 </section>
-<section class="screen" aria-label="Replay and results">
+<section id="output" tabindex="-1" class="screen" aria-label="Replay and results">
 <div class="row"><h2 id="stage">Loading engine…</h2>
 <div class="buttons">
 <button id="prev" disabled>Previous</button><button id="play" disabled>Replay</button><button id="next" disabled>Next</button>
@@ -70,15 +79,16 @@ OUTPUT SO FAR<pre id="out" tabindex="0" role="region" aria-label="Output so far"
 <div id="note"></div>
 <div id="status" role="status" aria-atomic="true"></div>
 </section>
-<section aria-labelledby="how">
+<section id="python" tabindex="-1" aria-labelledby="how">
 <div class="row"><h2 id="how">Run this in Python</h2><button id="copy" disabled>Copy code</button></div>
 Install with <code>python -m pip install streamredact</code> in a Python 3.10+ virtual environment.
 The snippet includes your input and runs the entire field.
 <textarea id="code" aria-label="Python example" readonly spellcheck="false" rows="9"></textarea>
 <div role="status" id="feedback"></div>
 </section>
-<footer><a href="https://github.com/anencore94/streamredact#quickstart">Quickstart</a> · <a href="https://github.com/anencore94/streamredact/blob/main/examples/streaming/recipes.py">Five recipes</a><br>
-The lab processes input in this tab. No input is uploaded. Output is displayed as UTF-8. A partial character may appear as �. Counts use raw bytes.<br><!--LICENSES--></footer>
+<footer><div class="links"><a href="#settings">Back to settings</a>
+<a href="https://github.com/anencore94/streamredact#quickstart">Quickstart</a> <a href="https://github.com/anencore94/streamredact/blob/main/examples/streaming/recipes.py">Five recipes</a></div>
+The lab processes input in this tab. No input is uploaded. Output is displayed as UTF-8. A partial character may appear as �. Counts use raw bytes.<div class="links"><!--LICENSES--></div></footer>
 </main>
 <script type="module">
 const $=id=>document.getElementById(id), encoder=new TextEncoder();

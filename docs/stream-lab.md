@@ -13,6 +13,8 @@
 
 ## Controls
 
+Use the first three links to jump to **Settings**, **Output** or **Python**. Press **Enter** on a link, then **Tab** to reach the first available control in that section. On a phone, tap **Python** to reach the generated snippet without scrolling through the replay. **Back to settings** returns to the examples without resetting your input.
+
 Choose a preset to reset all settings. To step manually, focus the slider and use **Home**, **Left**, **Right** and **End**, or press **Previous** and **Next**. **Pause** stops playback. The last step calls `finish()`. A screen reader can announce the current position and byte counts. Retained bytes include left context used by the matcher.
 
 Choose **Copy code** to reproduce the complete run in Python, even if playback is paused. If your browser blocks clipboard access, the lab selects the code for manual copying. In a fresh Python 3.10+ virtual environment, run `python -m pip install streamredact`, save the example as `demo.py` and run `python demo.py`. The Block example uses an in-memory list as a recording sink.

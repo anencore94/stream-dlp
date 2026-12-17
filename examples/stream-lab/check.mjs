@@ -16,7 +16,7 @@ async function checkAccessibility(page) {
 const browser=await chromium.launch({channel:'chrome'});
 try {
   for(const width of [320,390,1280]){
-    const page=await browser.newPage({viewport:{width,height:960},offline:true});
+    const page=await browser.newPage({viewport:{width,height:width<500?568:960},isMobile:width<500,hasTouch:width<500,offline:true});
     await page.addInitScript({path: axePath});
     const issues=[];
     page.on('pageerror',e=>issues.push(e.message));
@@ -27,6 +27,33 @@ try {
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await checkAccessibility(page);
     await page.screenshot({path:'dist/lab/preview-'+width+'.png',fullPage:true});
+    const jumps=page.getByRole('navigation',{name:'Jump to'});
+    assert.equal(await jumps.getByRole('link').count(),3);
+    await page.keyboard.press('Tab');
+    assert(await jumps.getByRole('link',{name:'Settings'}).evaluate(e=>e===document.activeElement));
+    assert.deepEqual(await page.locator('footer a[download]').evaluateAll(links=>links.map(a=>a.download)),
+      ['LICENSE','NOTICE.txt','RUST-STANDARD-LIBRARY-COPYRIGHT.html']);
+    for(const link of await page.locator('nav a,footer a').all()){
+      const box=await link.boundingBox();
+      assert(box.width>=44 && box.height>=44 && box.x>=0 && box.x+box.width<=width);
+    }
+    for(const [name,id,first] of [
+      ['Output','output','prev'],['Python','python','copy'],['Settings','settings',null]
+    ]){
+      const link=jumps.getByRole('link',{name,exact:true});
+      if(width<500)await link.tap();
+      else await link.press('Enter');
+      assert.equal(await page.evaluate(()=>document.activeElement.id),id);
+      assert(await page.locator('#'+id).evaluate(e=>{
+        const top=e.getBoundingClientRect().top;
+        return top>=0 && top<innerHeight;
+      }));
+      await page.keyboard.press('Tab');
+      const control=page.locator(first?'#'+first:'#examples button:first-child');
+      assert(await control.evaluate(e=>document.activeElement===e));
+    }
+    await page.getByRole('link',{name:'Back to settings'}).press('Enter');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'settings');
     const checkPython = async expected => {
       const code = await page.inputValue('#code');
       assert(code.includes('policy = Scanner('));

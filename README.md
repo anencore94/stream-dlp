@@ -138,13 +138,13 @@ The host controls tool permissions, sandboxing, destination policy and network a
 
 ## Try a coding agent locally
 
-The agent APIs ship in Python and Rust `0.2.0`. Build the extension from this repository with Rust and Python 3.10+ in a virtual environment.
+Use the Python 3.10+ environment from the quickstart, or install the published wheel in a fresh virtual environment.
 
 ```sh
-python -m pip install ./bindings/python
+python -m pip install --only-binary=:all: 'streamredact==0.2.1'
 ```
 
-An agent can run these checks without a proxy, provider credentials or a network service.
+The example runs locally. A list records which tool calls would run. Only the allowed call should reach it. No proxy, provider credentials or network service are needed after installation.
 
 ```python
 from streamredact_native import CodeIndex, Scanner
@@ -155,8 +155,22 @@ policy = AgentPolicy(
     Scanner([r"\bDEMO-[0-9]{6}\b"], []),
     code_index=CodeIndex([reference], width=48),
 )
-assert not policy.inspect_tool_call("read_file", '{"path":"README.md"}')
-assert policy.inspect_tool_call("upload", r'{"key":"DEMO-\u003123456"}')
+calls = []
+
+def dispatch(name, arguments):
+    try:
+        if policy.inspect_tool_call(name, arguments):
+            return
+    except ValueError:
+        return
+    calls.append(name)  # Recording sink for this demo.
+
+dispatch("upload", r'{"key":"DEMO-\u003123456"}')
+dispatch("upload", "{")
+assert calls == []
+dispatch("read_file", '{"path":"README.md"}')
+assert calls == ["read_file"]
+print("Dispatched:", *calls)
 assert not policy.inspect_tool_result("All tests passed.")
 assert policy.inspect_tool_result("def estimate_quota(units):\n\treturn units*137+1234567")
 ```
@@ -165,7 +179,7 @@ A match returns `True`. Stop before invoking the tool or appending the result. R
 
 ### Protect an excerpt in Rust
 
-Use the checkout as a path dependency for this example.
+Use the project from the [Cargo quickstart](CRATE.md#try-it-in-a-new-project) with the published `streamredact` crate. Replace `src/main.rs` with this example and run `cargo run`. A successful run exits silently.
 
 ```rust
 use streamredact::CodeIndex;

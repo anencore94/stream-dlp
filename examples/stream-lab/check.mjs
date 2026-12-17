@@ -1,3 +1,4 @@
+import { checkSnippets } from './snippets.mjs';
 import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
@@ -297,6 +298,7 @@ try {
     assert.equal(await page.textContent('#stage'),'Blocked');
     assert.equal(await page.textContent('#sent'),'0');
     assert.equal(await page.inputValue('#code'),replayCode);
+    if(width===320 && process.env.LAB_PYTHON)await checkSnippets(page, process.env.LAB_PYTHON);
     assert.deepEqual(issues,[]);
     console.log(width,'OK');
     await page.close();

@@ -17,7 +17,9 @@ Use the first three links to jump to **Settings**, **Output** or **Python**. Pre
 
 The lab follows your browser’s default text size. With larger text on a narrow screen, the controls stack vertically. Browsers that support automatic textarea sizing show up to six lines before the input scrolls. The [browser tests](../examples/stream-lab/check.mjs) check a doubled root font size and horizontal overflow at each viewport.
 
-Choose a preset to reset all settings. To step manually, focus the slider and use **Home**, **Left**, **Right** and **End**, or press **Previous** and **Next**. **Pause** stops playback. The last step calls `finish()`. A screen reader can announce the current position and byte counts. Retained bytes include left context used by the matcher.
+For a long field, **Replay** groups reads to finish quickly. Check **One read per second** to see every read, then press **Replay** or **Resume**. Changing speed pauses at the current step. The final flush takes one more step. Speed only affects the display. It stays selected when you switch examples.
+
+Choose a preset to reset the input, rule, read size and mode. To step manually, focus the slider and use **Home**, **Left**, **Right** and **End**, or press **Previous** and **Next**. Press **Pause** or **Escape** to stop playback. Leaving the tab also pauses it. The last step calls `finish()`. A screen reader can announce the current position and byte counts. Retained bytes include left context used by the matcher.
 
 Choose **Copy code** to reproduce the complete run in Python, even if playback is paused. If your browser blocks clipboard access, the lab selects the code for manual copying. In a fresh Python 3.10+ virtual environment, run `python -m pip install streamredact`, save the example as `demo.py` and run `python demo.py`. The Block example uses an in-memory list as a recording sink.
 

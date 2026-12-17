@@ -45,7 +45,7 @@ button[aria-pressed=true]{background:#165840;color:white}
 #code{font-size:0.875rem;white-space:pre;overflow:auto}
 #note{margin-top:14px}
 .byte-view{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
-#hex{width:20px;height:20px;margin:0;accent-color:#bdffac}
+.byte-view input{flex:none;width:20px;height:20px;margin:0;accent-color:#bdffac}
 #out{overflow:auto;max-height:14em}
 #byte-hint{margin:0 0 12px}
 #err{margin:12px 0 0}
@@ -83,8 +83,9 @@ button[aria-pressed=true]{background:#165840;color:white}
 <button id="prev" disabled>Previous</button><button id="play" disabled>Replay</button><button id="next" disabled>Next</button>
 </div></div>
 <input type="range" disabled id="step" min="0" value="0" aria-label="Replay step">
-<div class="row">INPUT CHUNKS<label class="byte-view"><input id="hex" type="checkbox" disabled>Show hex bytes</label></div>
+<div class="row"><label class="byte-view"><input id="slow" type="checkbox" disabled>One read per second</label><label class="byte-view"><input id="hex" type="checkbox" disabled>Show hex bytes</label></div>
 <p id="byte-hint" hidden></p>
+INPUT CHUNKS
 <div id="packets" tabindex="0" role="region" aria-label="Recent input chunks"></div>
 OUTPUT SO FAR<pre id="out" tabindex="0" role="region" aria-label="Output so far" aria-describedby="byte-hint"></pre>
 <div class="metrics"><div>Bytes read<b id="read"></b></div><div>Retained<b id="held"></b></div><div>Bytes sent<b id="sent"></b></div></div>
@@ -222,7 +223,7 @@ function update(){
       output=new Uint8Array(api.memory.buffer,ptr,len).slice();
       trace=new DataView(api.memory.buffer,ptr+(marking?16384:4096),count*4);
     }
-    $('err').textContent='';$('step').disabled=$('play').disabled=false;
+    $('err').textContent='';$('slow').disabled=$('step').disabled=$('play').disabled=false;
     $('prev').disabled=$('next').disabled=$('hex').disabled=false;
     $('code').value=pythonExample(rule);$('copy').disabled=false;
     $('step').max=count+1;$('step').value=count+1;stop();draw();
@@ -232,7 +233,7 @@ function update(){
     $('byte-hint').textContent='';
     $('code').value=$('status').textContent='';
     $('step').removeAttribute('aria-valuetext');
-    $('step').disabled=$('play').disabled=true;
+    $('slow').disabled=$('step').disabled=$('play').disabled=true;
     for(const id of ['read','held','sent','out','packets','note'])$(id).textContent='';
     $('stage').textContent='Stopped';
     $('err').textContent=error.message || 'Cannot preview this input. Choose an example to reset.';
@@ -247,14 +248,23 @@ for(const id of ['prev','next']){
     stop();draw();
   };
 }
+function pause(){
+  if(timer){stop();draw()}
+}
+$('slow').onchange=pause;
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&!event.defaultPrevented&&!event.isComposing)pause();
+});
 $('play').onclick=()=>{
-  if(timer){stop();draw();return}
+  if(timer){pause();return}
+  const slow=$('slow').checked;
   if(+$('step').value>count)$('step').value=0;
   draw();$('play').textContent='Pause';
   timer=setInterval(()=>{
-    $('step').stepUp(Math.max(1,Math.ceil(count/40)));
+    $('step').stepUp(slow?1:Math.max(1,Math.ceil(count/40)));
     draw();if(+$('step').value>count)stop();
-  },Math.max(90,Math.min(500,3500/(count+1))));
+  },slow?1000:Math.max(90,Math.min(500,3500/(count+1))));
 };
 $('copy').onclick=async()=>{
   try{

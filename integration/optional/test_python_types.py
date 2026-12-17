@@ -1,7 +1,8 @@
 """Type-check the installed wheel from a consumer's perspective."""
+from collections.abc import AsyncIterator, Iterator
 from typing import TYPE_CHECKING, Literal
 
-from streamredact import Redactor, Scanner
+from streamredact import Redactor, Scanner, redact_chunks, redact_chunks_async
 from streamredact_native import Scan
 
 if TYPE_CHECKING:
@@ -18,6 +19,11 @@ def exercise() -> None:
     hit = scanner.scan_chunks([b"DEMO-", b"123456"])
     assert hit == (0, 0, 11)
     if TYPE_CHECKING:
+        async def chunks() -> AsyncIterator[bytes]:
+            yield b"abc"
+
+        assert_type(redact_chunks_async(chunks(), policy=scanner), AsyncIterator[bytes])
+        assert_type(redact_chunks([b"abc"], policy=scanner), Iterator[bytes])
         assert_type(stream, Redactor)
         assert_type(output, bytes)
         assert_type(stream.retained_bytes, int)

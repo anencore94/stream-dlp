@@ -288,6 +288,10 @@ Verify a deny case when deploying. LiteLLM can continue starting when custom gua
 
 The Rust regex engine defaults to ASCII case-insensitive matching. A pattern must consume between 1 and 1,024 bytes, and assertions are limited to ASCII word boundaries and their negation. A proximity rule matches two whole ASCII words in either order. The gap counts bytes, including punctuation and newlines. The policy supports up to 128 rules. Each regex pattern source is limited to 4,096 bytes.
 
+## Editor support in source builds
+
+The source build ships type information for `streamredact` and `streamredact_native`. Select the environment where you installed it in your editor. With a type checker enabled, passing `"[ID]"` as a replacement is flagged before execution. Use `b"[ID]"` instead. A scan returns either `None` or a tuple of rule index, start byte and exclusive end byte. The [consumer test](https://github.com/anencore94/streamredact/blob/main/integration/optional/test_python_types.py) checks the declared types and exercises a split ID.
+
 ## Filter a byte stream
 
 From a source build, run `streamredact redact --check --pattern 'DEMO-[0-9]{6}' --replacement '[ID]'` before attaching a pipe. This checks the policy and marker without reading stdin or writing stdout. A diagnostic goes to stderr. Exit 0 means the configuration compiled, and 2 means invalid settings. Remove `--check` to process data. Use `evaluate` on labeled cases to test whether the policy makes the intended decisions. The [preflight tests](https://github.com/anencore94/streamredact/blob/main/integration/optional/test_redact_check.py) exercise valid and invalid policies.

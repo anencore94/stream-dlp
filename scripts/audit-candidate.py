@@ -51,7 +51,9 @@ def check_archive(path, project):
     for name in project["license-files"]:
         if entries[licenses + name] != (BINDING / name).read_bytes():
             raise ValueError(f"incorrect license file {name}")
-    for source in (BINDING / "python").rglob("*.py"):
+    for source in (BINDING / "python").rglob("*"):
+        if source.suffix not in (".py", ".pyi") and source.name != "py.typed":
+            continue
         name = source.relative_to(BINDING / "python").as_posix()
         if entries[sources + name] != source.read_bytes():
             raise ValueError(f"packaged module differs from source: {name}")

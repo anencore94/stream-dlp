@@ -54,3 +54,12 @@ jobs:
             byte lab/dist/verified-lab/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
+      - name: Record the verified HTML digest in the run summary
+        run: |
+          digest=$(cut -d ' ' -f 1 dist/verified-lab/SHA256SUMS)
+          node examples/stream-lab/verify-download.mjs --sha256 "$digest" dist/verified-lab/index.html
+          {
+            echo '### Verified byte lab'
+            printf 'Revision `%s`\n\n' "$GITHUB_SHA"
+            printf 'SHA-256 of `index.html`\n\n```text\n%s\n```\n' "$digest"
+          } >> "$GITHUB_STEP_SUMMARY"

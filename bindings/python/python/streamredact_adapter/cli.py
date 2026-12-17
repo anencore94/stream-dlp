@@ -1,4 +1,4 @@
-"""Inspect files and evaluate agent policies locally.
+"""Redact a byte stream, inspect files or evaluate policies locally.
 
     streamredact redact (--pattern REGEX | --preset NAME | --policy FILE)
     streamredact evaluate (--demo | --policy FILE CASES) [--json]
@@ -118,7 +118,10 @@ def main(argv=None, out=None, err=None):
                             description="Delete matches by default. ASCII matching ignores case. "
                             "Use (?-i:ABC) for exact case. Regex width must be 1..1024 bytes. "
                             "Output may leave before EOF. Parse framed data first.")
-    redact.add_argument("--count", action="store_true", help="report overlapping group count as JSON on stderr")
+    reporting = redact.add_mutually_exclusive_group()
+    reporting.add_argument("--check", action="store_true",
+                           help="compile rules and validate the marker without reading stdin or writing stdout")
+    reporting.add_argument("--count", action="store_true", help="report overlapping group count as JSON on stderr")
     redact.add_argument("--replacement", default="", help="literal UTF-8 marker, up to 128 bytes per group")
     redact.add_argument("--pattern", action="append", default=[], help="bounded byte regex (repeatable)")
     redact.add_argument("--preset", action="append", default=[], help="built-in preset (repeatable)")
@@ -156,19 +159,33 @@ def main(argv=None, out=None, err=None):
         print(f"Unified policy compiled offline (request action {action}). Verify live routes separately.", file=out)
         return 0
     if args.command == "redact":
-        try:
-            if args.policy is not None:
-                if args.pattern or args.preset:
-                    raise ValueError
-                settings = read_policy(args.policy)
-            else:
-                settings = {"dlp_patterns": args.pattern, "dlp_presets": args.preset}
-            if set(settings) - {"dlp_patterns", "dlp_presets", "dlp_proximity", "dlp_luhn"}:
-                raise ValueError
-            stream = NamedRules(settings).scanner.redactor(replacement=args.replacement.encode(), count=args.count)
-        except (ValueError, TypeError, OverflowError):
-            print("redact needs valid rules (1..1024 bytes per match), presets and a marker up to 128 bytes. See --help.", file=err)
+        if args.policy is not None and (args.pattern or args.preset):
+            print("Use --policy alone or combine --pattern and --preset.", file=err)
             return 2
+        if args.policy is None and not (args.pattern or args.preset):
+            print("Choose --pattern, --preset or --policy. Try --pattern 'DEMO-[0-9]{6}'.", file=err)
+            return 2
+        try:
+            marker = args.replacement.encode()
+            if len(marker) > 128:
+                raise ValueError
+        except ValueError:
+            print("Use a valid UTF-8 replacement of at most 128 bytes.", file=err)
+            return 2
+        try:
+            settings = (read_policy(args.policy) if args.policy is not None else
+                        {"dlp_patterns": args.pattern, "dlp_presets": args.preset})
+            if set(settings) - {"dlp_patterns", "dlp_presets", "dlp_proximity", "dlp_luhn"}:
+                print("Supported keys are dlp_patterns, dlp_presets, dlp_proximity and dlp_luhn.", file=err)
+                return 2
+            stream = NamedRules(settings).scanner.redactor(replacement=marker, count=args.count)
+        except (ValueError, TypeError, OverflowError):
+            print("Check the policy JSON, preset names and bounded regexes (1..1024 bytes). "
+                  "Run streamredact presets to list available names.", file=err)
+            return 2
+        if args.check:
+            print("Redaction rules and marker are valid. No input read.", file=err)
+            return 0
         try:
             while chunk := sys.stdin.buffer.read1(65536):
                 data = stream.push(chunk)

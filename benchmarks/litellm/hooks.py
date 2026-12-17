@@ -11,26 +11,26 @@ from pathlib import Path
 
 from litellm.exceptions import GuardrailRaisedException
 from streamredact_adapter.litellm import StreamRedact
-from routes import SEED, payload, timings
+from routes import SEED, check_install, payload, timings
 
 
 async def passthrough(user_api_key_dict, cache, data, call_type):
     return data
 
 
-async def run(published, full):
+async def run(full):
     rng = random.Random(SEED)
     rows = []
     for rule_count in ((1, 64) if full else (1,)):
         # The matching rule is last. The added bounded regexes never match these fixtures.
         patterns = [rf"EXAMPLE{i:03}-[0-9]{{6}}" for i in range(rule_count-1)] + [r"\bDEMO-[0-9]{6}\b"]
         hook = StreamRedact(guardrail_name="bench", dlp_patterns=patterns, dlp_proximity=[],
-                         **({} if published else {"dlp_agent_mode": True}))
+                         dlp_agent_mode=True)
         for size in ((1024, 65536, 1048576) if full else (1024,)):
             for field in ("text", "argument", "result"):
                 for hit in (False, True):
                     body = json.loads(payload("chat", field, size, deny=hit))
-                    blocked = hit or (published and field != "text")
+                    blocked = hit
                     arms = {"noop": passthrough, "guarded": hook.async_pre_call_hook}
                     samples = {a: [] for a in arms}
                     for i in range((128 if full else 16)+4):
@@ -61,10 +61,9 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     published = args.package == "published"
-    if published != (version("streamredact") == "0.1.3"):
-        parser.error("installed package does not match selection")
+    check_install(published)
     result = {"schema": 1, "package": args.package, "profile": args.profile,
               "python": platform.python_version(), "litellm": version("litellm"), "streamredact": version("streamredact"),
-              "seed": SEED, "rows": asyncio.run(run(published, args.profile == "full"))}
+              "seed": SEED, "rows": asyncio.run(run(args.profile == "full"))}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2) + "\n")

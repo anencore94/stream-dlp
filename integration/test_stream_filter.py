@@ -1,7 +1,10 @@
 """Public installed API and binary pipe contract."""
+import io
 import subprocess
 import sys
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from streamredact import Redactor, Scanner
 
@@ -64,6 +67,45 @@ class StreamFilter(unittest.TestCase):
         result = subprocess.run(cmd, input=raw, capture_output=True, check=True)
         self.assertEqual(result.stdout, b"!abcd.")
         self.assertEqual(result.stderr.strip(), b'{"groups": 2}')
+
+    def test_cli_short_writes_across_marker_and_eof(self):
+        from streamredact_adapter.cli import main
+
+        class ShortSink(io.BytesIO):
+            def write(self, data):
+                return super().write(data[:3])
+
+        source = io.BytesIO(b"safe-" * 20 + b"DEMO-123456!DEMO-")
+        sink, errors = ShortSink(), io.StringIO()
+        with patch("sys.stdin", SimpleNamespace(buffer=source)):
+            code = main(["redact", "--pattern", "DEMO-[0-9]{6}", "--replacement", "[ID]", "--count"],
+                        out=SimpleNamespace(buffer=sink), err=errors)
+        self.assertEqual(code, 0)
+        self.assertEqual(sink.getvalue(), b"safe-" * 20 + b"[ID]!DEMO-")
+        self.assertEqual(errors.getvalue(), '{"groups": 1}\n')
+
+    def test_cli_stalled_io_never_reports_success(self):
+        from streamredact_adapter.cli import main
+
+        for invalid in (None, 0, -1, True, 999999):
+            with self.subTest(write=invalid):
+                source = io.BytesIO(b"private" * 10000)
+                sink = SimpleNamespace(write=lambda data: invalid, flush=lambda: None)
+                errors = io.StringIO()
+                with patch("sys.stdin", SimpleNamespace(buffer=source)):
+                    code = main(["redact", "--pattern", "abc", "--count"],
+                                out=SimpleNamespace(buffer=sink), err=errors)
+                self.assertEqual(code, 2)
+                self.assertEqual(errors.getvalue(), "redact stopped after an I/O error\n")
+                self.assertEqual(source.tell(), 65536)
+
+        stalled = SimpleNamespace(read1=lambda size: None)
+        errors = io.StringIO()
+        with patch("sys.stdin", SimpleNamespace(buffer=stalled)):
+            code = main(["redact", "--pattern", "abc", "--count"],
+                        out=SimpleNamespace(buffer=io.BytesIO()), err=errors)
+        self.assertEqual(code, 2)
+        self.assertEqual(errors.getvalue(), "redact stopped after an I/O error\n")
 
     def test_pipe(self):
         for args, status in [([], 2), (["--pattern", "["], 2), (["--pattern", "abc"], 0)]:

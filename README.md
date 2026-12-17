@@ -5,9 +5,9 @@
 - **Filter a stream** to delete matches or replace them with a marker. Earlier bytes can leave immediately and cannot be recalled.
 - **Block a request** when denial must mean zero provider bytes. Hold the entire request, scan it and only connect or send after an allow decision. [Try the async Python example](docs/stream-redaction.md#block-before-async-dispatch).
 
-**[Try it in your browser](https://anencore94.github.io/streamredact/)** · [Download offline (0.2.1)](https://github.com/anencore94/streamredact/releases/download/v0.2.1/stream-lab.html) · [Demo walkthrough](docs/stream-lab.md) · [README for coding agents](README.agent.md) · [Rust API](docs/stream-redaction.md) · MIT
+**[Try it in your browser](https://anencore94.github.io/streamredact/)** · [Download offline (0.2.2)](https://github.com/anencore94/streamredact/releases/download/v0.2.2/stream-lab.html) · [Demo walkthrough](docs/stream-lab.md) · [README for coding agents](README.agent.md) · [Rust API](docs/stream-redaction.md) · MIT
 
-**0.2.1** · [PyPI](https://pypi.org/project/streamredact/0.2.1/) · [crates.io](https://crates.io/crates/streamredact/0.2.1) · [Changelog](CHANGELOG.md) · [Run a three-route LiteLLM pilot](docs/rollout.md#repeat-a-local-rollout)
+**0.2.2** · [PyPI](https://pypi.org/project/streamredact/0.2.2/) · [crates.io](https://crates.io/crates/streamredact/0.2.2) · [Changelog](CHANGELOG.md) · [Run a three-route LiteLLM pilot](docs/rollout.md#repeat-a-local-rollout)
 
 ## Quickstart
 
@@ -16,7 +16,7 @@ Try **Log line** in the [interactive lab](https://anencore94.github.io/streamred
 Use Python 3.10+ in a virtual environment. For Rust, follow the [runnable Cargo quickstart](CRATE.md#try-it-in-a-new-project).
 
 ```sh
-python -m pip install 'streamredact==0.2.1'
+python -m pip install 'streamredact==0.2.2'
 printf 'ticket DEMO-123456 closed' | streamredact redact --pattern 'DEMO-[0-9]{6}\b'
 # ticket  closed
 ```
@@ -74,9 +74,9 @@ echo '{"dlp_presets": ["secrets", "pii-kr"]}' > .streamredact/example.json
 streamredact-tool-hook --print-config .streamredact/example.json
 ```
 
-**3. Install the optional proxy adapter** with `python -m pip install 'streamredact[litellm]==0.2.1'`. It checks Chat Completions, Anthropic Messages and Responses requests and replies, including streams ([guide](integration/gateways.md#litellm-on-every-route)).
+**3. Install the optional proxy adapter** with `python -m pip install 'streamredact[litellm]==0.2.2'`. It checks Chat Completions, Anthropic Messages and Responses requests and replies, including streams ([guide](integration/gateways.md#litellm-on-every-route)).
 
-**LiteLLM on PyPI 0.2.1** can leave matches after the first 1,000 in a field unchanged in mask mode. Keep the default `block` action when fields can exceed this limit. [Check your installed masker](integration/gateways.md#check-the-installed-request-masker) before switching. This limit does not apply to the streaming redactor in the quickstart.
+**Upgrade to 0.2.2 before using LiteLLM request masking.** PyPI 0.2.1 can leave matches after the first 1,000 in a field unchanged in mask mode. On 0.2.1, keep the default `block` action when fields can exceed this limit. [Check your installed masker](integration/gateways.md#check-the-installed-request-masker) before switching. This limit does not apply to the streaming redactor in the quickstart.
 
 ```yaml
 guardrails:
@@ -114,7 +114,7 @@ The gateway examples below use configuration files from this repository. Run the
 For an existing gateway, set distinct `STREAMREDACT_CLIENT_TOKEN` and `STREAMREDACT_UPSTREAM_TOKEN` secrets. Clients use the exact configured model, the client token and base URL `http://127.0.0.1:8787/v1`. The example policy contains synthetic patterns.
 
 ```sh
-python -m pip install 'streamredact[gateway]==0.2.1'
+python -m pip install 'streamredact[gateway]==0.2.2'
 # Choose one backend.
 streamredact-gateway --gateway bifrost --base-url http://127.0.0.1:8080 --model openai/gpt-4o-mini --policy integration/gateway-policy.json
 streamredact-gateway --gateway litellm --base-url http://127.0.0.1:4000 --model demo --policy integration/gateway-policy.json
@@ -143,7 +143,7 @@ The host controls tool permissions, sandboxing, destination policy and network a
 Use the Python 3.10+ environment from the quickstart, or install the published wheel in a fresh virtual environment.
 
 ```sh
-python -m pip install --only-binary=:all: 'streamredact==0.2.1'
+python -m pip install --only-binary=:all: 'streamredact==0.2.2'
 ```
 
 The example runs locally. A list records which tool calls would run. Only the allowed call should reach it. No proxy, provider credentials or network service are needed after installation.
@@ -205,7 +205,7 @@ From a checkout with Rust 1.85+, run `cargo run --locked --example quickstart`. 
 
 To try concurrent streams, run `cargo run --locked --release --example redact_streams`. It shares one policy across 1,000 streams on eight threads.
 
-For a whole-field verdict, use the scanner below. Add `streamredact = "0.2.1"` to your dependencies.
+For a whole-field verdict, use the scanner below. Add `streamredact = "0.2.2"` to your dependencies.
 
 ```rust
 use streamredact::{Hit, Policy};
@@ -240,7 +240,7 @@ The development `CodeIndex` accepts 32–1,024 non-whitespace bytes per window (
 
 ## Use with LiteLLM
 
-Install `python -m pip install 'streamredact[litellm]==0.2.1'`. Follow the [gateway guide](integration/gateways.md#litellm-on-every-route) for unified rules with LiteLLM 1.113.0. The [strict upload ingress](integration/README.md#inspect-chat-completions-during-upload) handles Chat Completions only. Blocked requests send zero provider bytes. A blocked reply has already reached the gateway from the provider.
+Install `python -m pip install 'streamredact[litellm]==0.2.2'`. Follow the [gateway guide](integration/gateways.md#litellm-on-every-route) for unified rules with LiteLLM 1.113.0. The [strict upload ingress](integration/README.md#inspect-chat-completions-during-upload) handles Chat Completions only. Blocked requests send zero provider bytes. A blocked reply has already reached the gateway from the provider.
 
 ## Performance and verification
 
@@ -354,4 +354,4 @@ Phases 1 through 3 are in version 0.2.0. Phase 4 is a development preview for co
 
 ## Migrating from stream-dlp 0.2.0
 
-Install `streamredact==0.2.1` in a fresh environment. Switch Python imports from `stream_dlp` to `streamredact` and from `stream_dlp_adapter` to `streamredact_adapter`. Use the `streamredact`, `streamredact-gateway` and `streamredact-tool-hook` commands. Update LiteLLM class names from `StreamDlp` and `StreamDlpGuardrail` to `StreamRedact` and `StreamRedactGuardrail`. Change the default guardrail name to `streamredact` and the environment variable prefix to `STREAMREDACT_`. Keep existing `dlp_` policy keys. Recheck a permitted and a denied request before switching traffic.
+Install `streamredact==0.2.2` in a fresh environment. Switch Python imports from `stream_dlp` to `streamredact` and from `stream_dlp_adapter` to `streamredact_adapter`. Use the `streamredact`, `streamredact-gateway` and `streamredact-tool-hook` commands. Update LiteLLM class names from `StreamDlp` and `StreamDlpGuardrail` to `StreamRedact` and `StreamRedactGuardrail`. Change the default guardrail name to `streamredact` and the environment variable prefix to `STREAMREDACT_`. Keep existing `dlp_` policy keys. Recheck a permitted and a denied request before switching traffic.

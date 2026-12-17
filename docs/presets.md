@@ -62,7 +62,7 @@ Use `streamredact scan --json --preset secrets .` for one JSON object per findin
 
 ### Diagnose a rejected policy
 
-In a source build, `scan` exits 2 before reading the target when the policy
+In 0.2.2, `scan` exits 2 before reading the target when the policy
 cannot compile. Check the supported keys in the diagnostic, run
 `streamredact presets` for available names, and verify that the process can
 read any `dlp_code_files` references. Policy errors omit unrecognized keys,
@@ -72,7 +72,7 @@ if filenames are sensitive.
 
 ### Check scan coverage
 
-With a source build, run `python -m streamredact scan --json --preset secrets .`
+Run `python -m streamredact scan --json --preset secrets .`
 to scan a checkout. A path of `-` reads stdin. Use `./-` for a file named
 `-`. Directory scans handle that filename automatically.
 

@@ -60,7 +60,7 @@ The evaluator measures policy decisions. It cannot observe the routing, moderati
 
 ## Check a Python candidate before adding gateway dependencies
 
-From a checkout matching the [candidate workflow](../.github/workflows/candidate-wheels.yml) revision, extract one compatible wheel into an empty `dist/candidate` directory. Use a fresh environment on Linux or macOS. These checks require features from the checkout that the public 0.2.1 wheel does not include.
+From a checkout matching the [candidate workflow](../.github/workflows/candidate-wheels.yml) revision, extract one compatible wheel into an empty `dist/candidate` directory. Use a fresh environment on Linux or macOS. These checks require StreamRedact 0.2.2 or later.
 
 ```sh
 python3.12 -m venv dist/first-run

@@ -13,9 +13,9 @@ r.finish(&mut output)?;
 assert_eq!(output, b"completed  at noon");
 ```
 
-## Filter a buffered reader (source build)
+## Filter a buffered reader
 
-When EOF marks the end of one field, use `copy_from` with a Rust `BufRead` and a `Write`. This API is available in the checkout. For crates.io 0.2.1 use the `push` and `finish` loop above.
+When EOF marks the end of one field, use `copy_from` with a Rust `BufRead` and a `Write`. This API is available in 0.2.2. For crates.io 0.2.1 use the `push` and `finish` loop above.
 
 Run the [stdin example](../examples/filter.rs) from the repository root.
 
@@ -145,7 +145,7 @@ See [shared Rust streams](../examples/redact_streams.rs) and [length and CRC32 f
 ## Block before async dispatch
 
 For one plain byte field arriving in chunks, use the [async dispatch example](../examples/streaming/async_dispatch.py).
-From a checkout with Python 3.10+ and StreamRedact 0.2.1 installed, run
+From a checkout with Python 3.10+ and StreamRedact 0.2.2 installed, run
 `python -I examples/streaming/async_dispatch.py`. The example records calls locally.
 
 ```text
@@ -168,7 +168,7 @@ check all required decoded fields before dispatching anything.
 
 ## Block or rewrite binary frames
 
-With the published Python 0.2.1 wheel installed, run the [binary example](../examples/streaming/frames.py)
+With the published Python 0.2.2 wheel installed, run the [binary example](../examples/streaming/frames.py)
 from a checkout. It uses a four-byte big-endian payload length, up to 65,536 payload bytes
 and a four-byte big-endian CRC32 of the payload.
 
@@ -210,7 +210,7 @@ From a checkout with Python 3.10 or later, try the [log filter](../examples/stre
 It decodes each message before matching, so even an escaped digit counts.
 
 ```sh
-python -m pip install streamredact==0.2.1
+python -m pip install streamredact==0.2.2
 printf '%s\n' '{"level":"info","message":"ticket DEMO-\u003123456 closed"}' | python -I examples/streaming/jsonl_logs.py
 ```
 
@@ -233,7 +233,7 @@ If the receiver closes or stalls with a nonblocking write, the filter exits 2.
 Discard the incomplete last line. For zero-byte denial, validate the entire
 request before forwarding anything.
 
-With PyPI 0.2.1 installed, `python -I integration/optional/test_jsonl_logs.py`
+With PyPI 0.2.2 installed, `python -I integration/optional/test_jsonl_logs.py`
 passed five tests on Python 3.10 and 3.12. Three-byte writes preserved the
 entire UTF-8 record. Closed and full sockets returned 2 with one diagnostic
 under both standard and unbuffered Python output.

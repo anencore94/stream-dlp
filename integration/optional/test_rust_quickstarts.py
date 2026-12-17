@@ -16,7 +16,7 @@ class RustQuickstarts(unittest.TestCase):
             binaries.mkdir(parents=True)
             (project / "Cargo.toml").write_text(
                 '[package]\nname = "guide-check"\nversion = "0.0.0"\nedition = "2024"\n'
-                '[dependencies]\nstreamredact = "=0.2.1"\n', encoding="utf-8")
+                '[dependencies]\nstreamredact = "=0.2.2"\n', encoding="utf-8")
             for name, programs in [("CRATE.md", ["quickstart"]), ("README.md", ["excerpt", "scan"])]:
                 guide = (ROOT / name).read_text(encoding="utf-8")
                 blocks = re.findall(r"^```rust\n(.*?)^```$", guide, re.M | re.S)

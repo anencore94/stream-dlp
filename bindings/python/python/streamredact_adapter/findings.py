@@ -9,25 +9,10 @@ from pathlib import Path
 
 from streamredact_native import CodeIndex, Scanner
 
-from .agent import _load_json
-from .rules import expand_presets
+from .rules import expand_presets, read_policy
 
 FIELDS = frozenset({"dlp_patterns", "dlp_presets", "dlp_proximity", "dlp_luhn", "dlp_code_files", "dlp_code_width"})
 MAX_FINDINGS = 1000
-
-
-def read_policy(path):
-    """Read a strict JSON policy file of at most 1 MiB."""
-    try:
-        raw = Path(path).read_bytes()
-        if len(raw) > 1024 * 1024:
-            raise ValueError
-        data = _load_json(raw.decode("utf-8"))
-    except (OSError, ValueError, UnicodeError):
-        raise ValueError("expected a readable UTF-8 JSON policy up to 1 MiB") from None
-    if not isinstance(data, dict):
-        raise ValueError("expected a JSON object policy")
-    return data
 
 
 class NamedRules:

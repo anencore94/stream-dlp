@@ -38,10 +38,13 @@ Omit `replacement` to delete the ID. Keep every return value in order and call `
 
 From a checkout, run [five Python recipes](examples/streaming/recipes.py) with `python -I examples/streaming/recipes.py`. The first four print the filtered log, model text, tool result and trace. The last uses a recording sink and shows zero calls on denial and one call for a seven-digit near miss. Parse structured protocols first. Use a fresh redactor per decoded field.
 
+**Already using SSE?** [Replay two text events locally](docs/stream-redaction.md#try-a-split-id-with-httpx-sse) and compare per-event regex replacement with one redactor across events. No model or API key required.
+
 For a chat UI, pass a single response’s decoded text deltas to [`model_strings`](examples/streaming/recipes.py). It yields strings you can append as they arrive. A redactor can split an emoji across output chunks, even when each input was valid text. The recipe keeps one UTF-8 decoder across chunks. Use `model_text` for a byte sink. Both can release earlier output before the stream ends.
 
 | Goal | Where to start |
 | --- | --- |
+| Scrub a compressed log before sharing it | [Rust gzip filter with flate2](docs/stream-redaction.md#filter-a-gzip-log-with-flate2) |
 | Remove matches while forwarding earlier bytes | [Streaming deletion](docs/stream-redaction.md) |
 | Replace sensitive values in supported requests | [Check gateway masking before enabling it](integration/gateways.md#check-the-installed-request-masker) |
 | Send zero bytes on denial | [Hold the whole request until the verdict](integration/gateways.md) |

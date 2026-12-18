@@ -13,6 +13,28 @@ r.finish(&mut output)?;
 assert_eq!(output, b"completed  at noon");
 ```
 
+## Try a split ID with httpx-sse
+
+A UI receives `ticket DEMO-12` and `3456 closed` as separate text events. A regex applied to each event misses the ID. If you already buffer the entire response, a single regex on the joined text works too. Use a stream filter when you need to send settled bytes before the response ends.
+
+Use a fresh Python 3.10+ environment. From the repository root, run the [local example](../examples/streaming/sse_text.py). You can also save that single file as `sse_text.py` and run `python -I sse_text.py` after installing the dependencies.
+
+```sh
+python -m pip install streamredact==0.2.2 httpx==0.28.1 httpx-sse==0.4.3
+python -I examples/streaming/sse_text.py
+```
+
+```text
+Per-event regex: ticket DEMO-123456 closed
+StreamRedact:    ticket [ID] closed
+Per-event regex: ticket DEMO-1234567 closed
+StreamRedact:    ticket DEMO-1234567 closed
+```
+
+The second run adds a seventh digit. Both filters preserve it because the rule requires a word boundary after six digits. Only print the baseline with synthetic inputs. The [tests](../integration/optional/test_sse_text.py) exercise splits inside UTF-8 and CRLF, independent responses, HTTP errors and interrupted input. Run `python -I integration/optional/test_sse_text.py` to repeat them.
+
+The example uses [httpx-sse](https://github.com/florimondmanca/httpx-sse) with an in-memory HTTP transport and a synthetic JSON schema. Check the HTTP status before consuming any events. In your application, adapt `text_deltas` to your event schema. Keep one filter per logical field and send only the bytes from `filtered`. Decode incrementally for a text UI. A disconnect can leave earlier output visible. To withhold an entire request, [check before dispatch](#block-before-async-dispatch).
+
 ## Filter a buffered reader
 
 When EOF marks the end of one field, use `copy_from` with a Rust `BufRead` and a `Write`. This API is available in 0.2.2. For crates.io 0.2.1 use the `push` and `finish` loop above.
@@ -31,6 +53,30 @@ Standard output contains `ticket [ID] closed`. Standard error reports `groups=1`
 - Use a fresh stream per logical field. Keep the full request buffered for block decisions that require zero provider bytes on denial.
 
 The [buffered input tests](../tests/buffered.rs) exercise different reader capacities, early failures, an incomplete suffix and an allowed seven-digit ID.
+
+## Filter a gzip log with flate2
+
+A support engineer needs a copy of a compressed log with ticket IDs removed. For a small file, decompressing it and replacing matches in memory is simpler. For a large log, the [Rust filter](../examples/streaming/gzip_log.rs) reads from stdin and writes a new gzip stream without storing a decompressed file.
+
+Try two gzip members that make up **one logical log**. From the repository root with Rust 1.85+ and gzip installed, run these commands in Bash.
+
+```bash
+set -o pipefail
+demo=$(mktemp -d)
+cargo new --quiet --vcs none "$demo/log-filter"
+cp examples/streaming/gzip_log.rs "$demo/log-filter/src/main.rs"
+(
+  cd "$demo/log-filter" || exit 1
+  cargo add -q streamredact@=0.2.2 flate2@=1.1.11 || exit 1
+  { printf 'ticket DEMO-12' | gzip -c; printf '3456 closed\n' | gzip -c; } | cargo run --quiet | gzip -dc
+)
+```
+
+Expect `ticket [ID] closed` on stdout and `groups=1` on stderr. Change `3456` to `34567` to keep the original seven-digit ID. The example project stays under `$demo`.
+
+[MultiGzDecoder](https://docs.rs/flate2/1.1.11/flate2/read/struct.MultiGzDecoder.html) reads both members. One filter spans their boundary, so it sees the full ID. Separate files need separate filters. The output combines the members and drops the original gzip headers. Only text matching the configured rule is replaced. This example does not parse archives or structured logs.
+
+Write to a temporary destination and share it only on success. A truncated final member or write failure can leave partial output. The [test](../integration/optional/test_rust_quickstarts.py) checks every member split, a clean log and a truncated input. Run `python3 -I integration/optional/test_rust_quickstarts.py -v` to reproduce it.
 
 ## Contract
 

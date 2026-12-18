@@ -52,6 +52,30 @@ Standard output contains `ticket [ID] closed`. Standard error reports `groups=1`
 
 The [buffered input tests](../tests/buffered.rs) exercise different reader capacities, early failures, an incomplete suffix and an allowed seven-digit ID.
 
+## Filter a gzip log with flate2
+
+A support engineer needs a copy of a compressed log with ticket IDs removed. For a small file, decompressing it and replacing matches in memory is simpler. For a large log, the [Rust filter](../examples/streaming/gzip_log.rs) reads from stdin and writes a new gzip stream without storing a decompressed file.
+
+Try two gzip members that make up **one logical log**. From the repository root with Rust 1.85+ and gzip installed, run these commands in Bash.
+
+```bash
+set -o pipefail
+demo=$(mktemp -d)
+cargo new --quiet --vcs none "$demo/log-filter"
+cp examples/streaming/gzip_log.rs "$demo/log-filter/src/main.rs"
+(
+  cd "$demo/log-filter" || exit 1
+  cargo add -q streamredact@=0.2.2 flate2@=1.1.11 || exit 1
+  { printf 'ticket DEMO-12' | gzip -c; printf '3456 closed\n' | gzip -c; } | cargo run --quiet | gzip -dc
+)
+```
+
+Expect `ticket [ID] closed` on stdout and `groups=1` on stderr. Change `3456` to `34567` to keep the original seven-digit ID. The example project stays under `$demo`.
+
+[MultiGzDecoder](https://docs.rs/flate2/1.1.11/flate2/read/struct.MultiGzDecoder.html) reads both members. One filter spans their boundary, so it sees the full ID. Separate files need separate filters. The output combines the members and drops the original gzip headers. Only text matching the configured rule is replaced. This example does not parse archives or structured logs.
+
+Write to a temporary destination and share it only on success. A truncated final member or write failure can leave partial output. The [test](../integration/optional/test_rust_quickstarts.py) checks every member split, a clean log and a truncated input. Run `python3 -I integration/optional/test_rust_quickstarts.py -v` to reproduce it.
+
 ## Contract
 
 - For each rule and original byte offset, use the match chosen by the regex at that start, including greediness and alternative order. Delete the union of these ranges, so a second overlapping rule can extend a deletion. Only original bytes are inspected. Deletion can join unrelated fragments into new text.

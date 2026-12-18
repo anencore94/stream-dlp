@@ -44,6 +44,7 @@ For a chat UI, pass a single response’s decoded text deltas to [`model_strings
 
 | Goal | Where to start |
 | --- | --- |
+| Scrub a compressed log before sharing it | [Rust gzip filter with flate2](docs/stream-redaction.md#filter-a-gzip-log-with-flate2) |
 | Remove matches while forwarding earlier bytes | [Streaming deletion](docs/stream-redaction.md) |
 | Replace sensitive values in supported requests | [Check gateway masking before enabling it](integration/gateways.md#check-the-installed-request-masker) |
 | Send zero bytes on denial | [Hold the whole request until the verdict](integration/gateways.md) |

@@ -1,16 +1,32 @@
 """Exercise the public wheel with a real SSE parser and synthetic transport."""
 import runpy
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 import httpx
 
-demo = runpy.run_path(str(Path(__file__).resolve().parents[2] / "examples/streaming/sse_text.py"))
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "examples/streaming/sse_text.py"
+demo = runpy.run_path(str(SCRIPT))
 replay, response = demo["replay"], demo["response"]
 
 
 class TextEvents(unittest.TestCase):
+    def test_standalone_output_matches_guide(self):
+        guide = (ROOT / "docs/stream-redaction.md").read_text(encoding="utf-8")
+        section = guide.split("## Try a split ID with httpx-sse", 1)[1].split("\n## ", 1)[0]
+        expected = section.split("```text\n", 1)[1].split("```", 1)[0]
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "sse_text.py").write_bytes(SCRIPT.read_bytes())
+            result = subprocess.run([sys.executable, "-I", "sse_text.py"], cwd=folder,
+                                    capture_output=True, check=True, timeout=15)
+        self.assertEqual(result.stdout, expected.encode())
+        self.assertEqual(result.stderr, b"")
+
     def test_every_event_split(self):
         for text, expected in [("한🙂 DEMO-123456", "한🙂 [ID]"),
                                ("한🙂 DEMO-1234567", "한🙂 DEMO-1234567")]:

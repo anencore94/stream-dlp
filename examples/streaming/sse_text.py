@@ -44,9 +44,10 @@ def replay(wire, transform=filtered):
 
 
 if __name__ == "__main__":
-    wire = response(["ticket DEMO-12", "3456 closed"])
-    # Baseline for synthetic data only. Never log the original deltas.
-    per_event = [re.sub(PATTERN.encode(), b"[ID]", part, flags=re.I)
-                 for part in replay(wire, text_deltas)]
-    print("Per-event regex missed the ID:", b"DEMO-123456" in b"".join(per_event))
-    print("StreamRedact:", b"".join(replay(wire)).decode())
+    # Show the unfiltered baseline only for these synthetic inputs.
+    for suffix in ("3456 closed", "34567 closed"):
+        wire = response(["ticket DEMO-12", suffix])
+        per_event = (re.sub(PATTERN.encode(), b"[ID]", part, flags=re.I)
+                     for part in replay(wire, text_deltas))
+        print("Per-event regex:", b"".join(per_event).decode())
+        print("StreamRedact:   ", b"".join(replay(wire)).decode())

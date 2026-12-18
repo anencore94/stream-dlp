@@ -5,6 +5,7 @@ on:
     paths: &inputs
       - 'README.md'
       - 'CRATE.md'
+      - 'docs/stream-redaction.md'
       - 'examples/streaming/gzip_log.rs'
       - 'integration/optional/test_rust_quickstarts.py'
       - 'README.agent.md'

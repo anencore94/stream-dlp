@@ -13,6 +13,26 @@ r.finish(&mut output)?;
 assert_eq!(output, b"completed  at noon");
 ```
 
+## Try a split ID with httpx-sse
+
+A UI receives `ticket DEMO-12` and `3456 closed` as separate text events. A regex applied to each event misses the ID. If you already buffer the entire response, a single regex on the joined text works too. Use a stream filter when you need to send settled bytes before the response ends.
+
+From a checkout in a fresh Python 3.10+ environment, run the [local example](../examples/streaming/sse_text.py).
+
+```sh
+python -m pip install streamredact==0.2.2 httpx==0.28.1 httpx-sse==0.4.3
+python -I examples/streaming/sse_text.py
+```
+
+```text
+Per-event regex missed the ID: True
+StreamRedact: ticket [ID] closed
+```
+
+Change `3456 closed` to `34567 closed` and rerun. The seven-digit value should survive unchanged. The [tests](../integration/optional/test_sse_text.py) exercise splits inside UTF-8 and CRLF, independent responses, HTTP errors and interrupted input. Run `python -I integration/optional/test_sse_text.py` to repeat them.
+
+The example uses [httpx-sse](https://github.com/florimondmanca/httpx-sse) with an in-memory HTTP transport and a synthetic JSON schema. Check the HTTP status before consuming any events. In your application, adapt `text_deltas` to your event schema. Keep one filter per logical field and send only the bytes from `filtered`. Decode incrementally for a text UI. A disconnect can leave earlier output visible. To withhold an entire request, [check before dispatch](#block-before-async-dispatch).
+
 ## Filter a buffered reader
 
 When EOF marks the end of one field, use `copy_from` with a Rust `BufRead` and a `Write`. This API is available in 0.2.2. For crates.io 0.2.1 use the `push` and `finish` loop above.

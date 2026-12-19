@@ -4,6 +4,8 @@ Use this guide when adding StreamRedact to an application. For a walkthrough see
 
 ## Choose the output contract first
 
+Place the filter where the application already has the field. Skip intermediate JSON encoding and parsing when the input is plain bytes or decoded text. Keep required protocol decoding and final serialization. [Compare filter placement](benchmarks/json-placement.md) before attributing a speedup to the matcher.
+
 - **Delete or replace** matches in an independent byte field when earlier output may be released. Send only the bytes returned by the redactor.
 - **Block** when a denied request must send zero provider bytes. Buffer the complete request within an application limit. Inspect every required field before opening the upstream connection. Deny on inspection error, missing required fields or overflow.
 - If the caller has not specified whether partial output is acceptable, clarify before connecting a sink. Streaming output cannot be recalled.

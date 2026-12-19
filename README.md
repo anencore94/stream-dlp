@@ -1,15 +1,23 @@
 # StreamRedact
 
-**Redact sensitive bytes before they leave your stream.** A log reader gets `ticket DEMO-12` and then `3456 closed`. Neither chunk contains the full ID. StreamRedact remembers enough of the first read to produce `ticket [ID] closed`.
+**Redact before you serialize. Skip the extra JSON round trip.**
 
-- **Filter a stream** to delete matches or replace them with a marker. Earlier bytes can leave immediately and cannot be recalled.
-- **Block a request** when denial must mean zero provider bytes. Hold the entire request, scan it and only connect or send after an allow decision. [Try the async Python example](docs/stream-redaction.md#block-before-async-dispatch).
+A log producer already has the message. Filter it there and encode the result once. For plain byte streams, StreamRedact can replace `DEMO-12` followed by `3456` with `[ID]` across reads without building a JSON document or waiting for the whole field.
+
+| What the application does | With intermediate JSON | Directly on the field | Speedup |
+| --- | ---: | ---: | ---: |
+| [Mask a 1 MiB log and emit JSON](benchmarks/json-placement.md) · Python json | 5.98 ms | 2.67 ms | **2.24×** |
+| [Same log and output](benchmarks/json-placement.md) · Python orjson | 0.579 ms | 0.268 ms | **2.16×** |
+| [Check a 1 MiB tool result before dispatch](benchmarks/go-sdk.md#per-request-cost) · Bifrost Go, native | 2.02 ms | 0.155 ms | **13.08×** |
+
+Apple M2, synthetic inputs. Compare within each row. Both Python paths mask the same late match and produce identical JSON bytes. The Go row measures an allow decision on a supported SDK request. Reading the fields directly reduced Go heap allocations from 6,029,092 to 3,993 bytes per check. This excludes Rust allocations, final serialization and network time. [See the trade-offs and raw samples](benchmarks/json-placement.md).
+
+- **Already receiving JSON or SSE?** [Decode the field first](docs/json-and-media.md). Escapes can hide matches from a raw byte search. If you already filter before encoding, you have already saved the round trip.
+- **Need zero provider bytes on denial?** [Hold the entire request until it passes](docs/stream-redaction.md#block-before-async-dispatch). Streaming output cannot be recalled.
 
 **[Try it in your browser](https://anencore94.github.io/streamredact/)** · [Download offline (0.2.2)](https://github.com/anencore94/streamredact/releases/download/v0.2.2/stream-lab.html) · [Demo walkthrough](docs/stream-lab.md) · [README for coding agents](README.agent.md) · [Rust API](docs/stream-redaction.md) · MIT
 
 **0.2.2** · [PyPI](https://pypi.org/project/streamredact/0.2.2/) · [crates.io](https://crates.io/crates/streamredact/0.2.2) · [Changelog](CHANGELOG.md) · [Run a three-route LiteLLM pilot](docs/rollout.md#repeat-a-local-rollout)
-
-**Why not just serialize JSON?** JSON preserves the text you send. Two messages carrying `DEMO-12` and `3456` still reveal the ID when displayed together. If you can wait, join the decoded text and run a regex once. To show text as it arrives, filter across decoded fragments and serialize only the filtered output.
 
 **Working with images or audio?** [Mask a ticket in a PNG and mute one spoken digit in a WAV](examples/media/README.md). The optional offline adapters use OCR coordinates and word timestamps to edit the files. For text-only exports, [filter a support summary or live captions](docs/json-and-media.md).
 

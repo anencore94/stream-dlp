@@ -160,6 +160,42 @@ impl Field {
         }
     }
 
+    // Enter only at a complete simple escape. Copy its whole wire run once,
+    // validate UTF-8 in bulk and leave split encodings to the scalar reader.
+    fn push_run(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let bytes = &bytes[..bytes.len().min(BLOCK)];
+        let mut at = 0;
+        let start = self.text.len();
+        let base = if self.offsets.is_empty() {
+            start
+        } else {
+            self.wire.len()
+        };
+        self.text.reserve(bytes.len());
+        while at + 1 < bytes.len() && bytes[at] == b'\\' && bytes[at + 1] != b'u' {
+            self.text.push(simple_escape(bytes[at + 1])?.as_bytes()[0]);
+            at += 2;
+            self.offsets
+                .push((self.text.len(), base + at - self.text.len()));
+            let n = plain_prefix(&bytes[at..]);
+            self.text.extend_from_slice(&bytes[at..at + n]);
+            at += n;
+        }
+        if let Err(err) = std::str::from_utf8(&self.text[start..]) {
+            if err.error_len().is_some() {
+                return Err(invalid());
+            }
+            let valid = start + err.valid_up_to();
+            at -= self.text.len() - valid;
+            self.text.truncate(valid);
+        }
+        if self.wire.is_empty() {
+            self.wire.extend_from_slice(&self.text[..start]);
+        }
+        self.wire.extend_from_slice(&bytes[..at]);
+        Ok(at)
+    }
+
     fn extra(&self, at: usize) -> usize {
         let i = self.offsets.partition_point(|&(end, _)| end <= at);
         if i == 0 { 0 } else { self.offsets[i - 1].1 }
@@ -318,14 +354,20 @@ impl<R: BufRead, W: Write> Parser<'_, '_, R, W> {
                 self.take()?;
                 if path.is_some() {
                     self.report.fields += 1;
-                    string(self.input, |text, raw| {
-                        self.field.push(text, raw);
+                    while !fragment(
+                        self.input,
+                        &mut self.field,
+                        |field, raw| field.push_run(raw),
+                        |field, text, raw| {
+                            field.push(text, raw);
+                            Ok(())
+                        },
+                    )? {
                         if self.field.text.len() >= self.plan.batch {
                             self.report.replacements +=
                                 self.field.emit(self.plan, self.output, false)?;
                         }
-                        Ok(())
-                    })?;
+                    }
                     self.report.replacements += self.field.emit(self.plan, self.output, true)?;
                 } else {
                     string(self.input, |_, raw| self.output.write_all(raw))?;
@@ -443,66 +485,91 @@ fn string(
     input: &mut impl BufRead,
     mut visit: impl FnMut(&str, &[u8]) -> io::Result<()>,
 ) -> io::Result<()> {
-    loop {
-        let buf = input.fill_buf()?;
-        let first = *buf.first().ok_or_else(invalid)?;
-        match first {
-            b'"' => {
-                input.consume(1);
-                return Ok(());
-            }
-            0..=31 => return Err(invalid()),
-            b'\\' if buf.len() >= 2 && buf[1] != b'u' => {
-                visit(simple_escape(buf[1])?, &buf[..2])?;
-                input.consume(2);
-            }
-            b'\\' => {
-                input.consume(1);
-                let mut raw = [0; 12];
-                raw[0] = b'\\';
-                input.read_exact(&mut raw[1..2])?;
-                if raw[1] != b'u' {
-                    visit(simple_escape(raw[1])?, &raw[..2])?;
-                    continue;
+    while !fragment(
+        input,
+        &mut (),
+        |_, _| Ok(0),
+        |_, text, raw| visit(text, raw),
+    )? {}
+    Ok(())
+}
+#[inline]
+fn fragment<T>(
+    input: &mut impl BufRead,
+    state: &mut T,
+    batch: impl FnOnce(&mut T, &[u8]) -> io::Result<usize>,
+    visit: impl FnOnce(&mut T, &str, &[u8]) -> io::Result<()>,
+) -> io::Result<bool> {
+    let buf = input.fill_buf()?;
+    let first = *buf.first().ok_or_else(invalid)?;
+    match first {
+        b'"' => {
+            input.consume(1);
+            return Ok(true);
+        }
+        0..=31 => return Err(invalid()),
+        b'\\' if buf.len() >= 2 && buf[1] != b'u' => {
+            if buf.len() >= 8 {
+                let used = batch(state, buf)?;
+                if used > 0 {
+                    input.consume(used);
+                    return Ok(false);
                 }
-                let mut len = 6;
+            }
+            visit(state, simple_escape(buf[1])?, &buf[..2])?;
+            input.consume(2);
+        }
+        b'\\' => {
+            input.consume(1);
+            let mut raw = [0; 12];
+            raw[0] = b'\\';
+            input.read_exact(&mut raw[1..2])?;
+            if raw[1] != b'u' {
+                visit(state, simple_escape(raw[1])?, &raw[..2])?;
+                return Ok(false);
+            }
+            let mut len = 6;
 
-                input.read_exact(&mut raw[2..6])?;
+            input.read_exact(&mut raw[2..6])?;
 
-                let mut code = hex(&raw[2..6])?;
-                if (0xd800..=0xdbff).contains(&code) {
-                    input.read_exact(&mut raw[6..12])?;
-                    len = 12;
-                    let low = hex(&raw[8..])?;
-                    if &raw[6..8] != b"\\u" || !(0xdc00..=0xdfff).contains(&low) {
-                        return Err(invalid());
-                    }
-                    code = 0x10000 + ((code - 0xd800) << 10) + low - 0xdc00;
+            let mut code = hex(&raw[2..6])?;
+            if (0xd800..=0xdbff).contains(&code) {
+                input.read_exact(&mut raw[6..12])?;
+                len = 12;
+                let low = hex(&raw[8..])?;
+                if &raw[6..8] != b"\\u" || !(0xdc00..=0xdfff).contains(&low) {
+                    return Err(invalid());
                 }
-                let ch = char::from_u32(code).ok_or_else(invalid)?;
-                visit(ch.encode_utf8(&mut [0; 4]), &raw[..len])?;
+                code = 0x10000 + ((code - 0xd800) << 10) + low - 0xdc00;
             }
-            _ => {
-                let chunk = &buf[..buf.len().min(BLOCK)];
-                let n = plain_prefix(chunk);
-                let text = match std::str::from_utf8(&chunk[..n]) {
-                    Ok(s) => s,
-                    Err(e) if e.error_len().is_some() => return Err(invalid()),
-                    Err(e) if e.valid_up_to() > 0 => {
-                        std::str::from_utf8(&chunk[..e.valid_up_to()]).unwrap()
-                    }
-                    Err(_) => {
-                        let mut bytes = [0; 4];
-                        let scalar = &mut bytes[..first.leading_ones() as usize];
-                        input.read_exact(scalar)?;
-                        visit(std::str::from_utf8(scalar).map_err(|_| invalid())?, scalar)?;
-                        continue;
-                    }
-                };
-                visit(text, text.as_bytes())?;
-                let consumed = text.len();
-                input.consume(consumed);
-            }
+            let ch = char::from_u32(code).ok_or_else(invalid)?;
+            visit(state, ch.encode_utf8(&mut [0; 4]), &raw[..len])?;
+        }
+        _ => {
+            let chunk = &buf[..buf.len().min(BLOCK)];
+            let n = plain_prefix(chunk);
+            let text = match std::str::from_utf8(&chunk[..n]) {
+                Ok(s) => s,
+                Err(e) if e.error_len().is_some() => return Err(invalid()),
+                Err(e) if e.valid_up_to() > 0 => {
+                    std::str::from_utf8(&chunk[..e.valid_up_to()]).unwrap()
+                }
+                Err(_) => {
+                    let mut bytes = [0; 4];
+                    let scalar = &mut bytes[..first.leading_ones() as usize];
+                    input.read_exact(scalar)?;
+                    visit(
+                        state,
+                        std::str::from_utf8(scalar).map_err(|_| invalid())?,
+                        scalar,
+                    )?;
+                    return Ok(false);
+                }
+            };
+            visit(state, text, text.as_bytes())?;
+            let consumed = text.len();
+            input.consume(consumed);
         }
     }
+    Ok(false)
 }

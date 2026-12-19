@@ -203,3 +203,26 @@ fn matches_at_staging_boundaries_match_the_whole_field() {
         }
     }
 }
+
+#[test]
+fn escape_batches_preserve_spelling_and_reject_invalid_runs() {
+    let p = policy();
+    let plan = p.json_path("$", "!").unwrap().with_batch_bytes(24).unwrap();
+    let raw = r#"\nabc\t🙂\r한\b\f\/\"\\\nDEMO-123456\u0020"#.repeat(600);
+    let input = format!("\"{raw}\"");
+    let expected = input.replace("DEMO-123456", "!");
+    for cap in (1..64).chain([256, 8192, 65536]) {
+        let mut out = Vec::new();
+        let stats = plan
+            .redact_json_stream(
+                &mut BufReader::with_capacity(cap, input.as_bytes()),
+                &mut out,
+            )
+            .unwrap();
+        assert_eq!(stats.replacements, 600);
+        assert_eq!(out, expected.as_bytes());
+    }
+    for mut bad in [br#""\nabc\q12345""#.as_slice(), b"\"\\t\\n\xffmore\""] {
+        assert!(plan.redact_json_stream(&mut bad, &mut io::sink()).is_err());
+    }
+}

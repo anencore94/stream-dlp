@@ -22,6 +22,40 @@ def run_local(*args, data=b""):
 
 
 class Quickstarts(unittest.TestCase):
+    def test_media_text(self):
+        path = ROOT / "examples/streaming/media_text.py"
+        output = run_local(sys.executable, "-I", str(path)).decode().splitlines()
+        self.assertEqual(output, ['{"summary": "Screenshot: [ID] closed"}', 'Call: [ID] closed'])
+        demo = runpy.run_path(str(path))
+        for token, expected in [("DEMO-123456", "[ID]"), ("DEMO-1234567", "DEMO-1234567")]:
+            for i in range(len(token) + 1):
+                parts = ['한글🙂 "ticket"\n' + token[:i], token[i:] + " closed"]
+                want = '한글🙂 "ticket"\n' + expected + " closed"
+                self.assertEqual(json.loads(demo["ticket"](parts)), {"summary": want})
+                events = [json.dumps({"final": False, "text": "discard this draft"})]
+                events.extend(json.dumps({"final": True, "text": part}) for part in parts)
+                frames = [json.loads(frame) for frame in demo["captions"](events)]
+                self.assertTrue(all(set(frame) == {"delta"} for frame in frames))
+                self.assertEqual("".join(frame["delta"] for frame in frames), want)
+        with self.assertRaises(ValueError):
+            list(demo["captions"](['{"final":"false","text":"draft"}']))
+
+    def test_caption_output_before_end(self):
+        captions = runpy.run_path(str(ROOT / "examples/streaming/media_text.py"))["captions"]
+        consumed = []
+
+        def events():
+            for text in ("x" * 256 + " DEMO-12", "3456 closed"):
+                consumed.append(text)
+                yield json.dumps({"final": True, "text": text})
+
+        frames = captions(events())
+        first = json.loads(next(frames))["delta"]
+        self.assertTrue(first)
+        self.assertEqual(len(consumed), 1)
+        self.assertEqual(first + "".join(json.loads(f)["delta"] for f in frames),
+                         "x" * 256 + " [ID] closed")
+
     def test_python(self):
         for name in ("README.md", "bindings/python/README.md", "README.agent.md"):
             with self.subTest(guide=name):

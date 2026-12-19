@@ -43,6 +43,8 @@ mod checksum;
 mod code;
 pub mod hooks;
 mod identifiers;
+mod json_stream;
+pub use json_stream::{JsonPlan, JsonReport};
 pub mod presets;
 mod redact;
 mod renames;

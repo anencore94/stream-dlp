@@ -1,6 +1,6 @@
 """Public byte-oriented interface. Offsets are zero-based with an exclusive end."""
 from collections.abc import Sequence
-from typing import Literal, TypeAlias, final
+from typing import BinaryIO, Literal, TypeAlias, final
 
 __all__ = [
     "normalize_for_match", "_tool_string_fields", "preset_names", "preset_rules",
@@ -26,6 +26,8 @@ class Scanner:
                  proximity: Sequence[tuple[str, str, int]] = ..., *,
                  reference: bool = ..., luhn: Sequence[int] | None = ...,
                  presets: Sequence[str] = ...) -> Scanner: ...
+    def redact_json(self, source: BinaryIO, sink: BinaryIO, paths: Sequence[str], *,
+                    replacement: str = "", when: tuple[str, str, int] | None = None) -> tuple[int, int]: ...
     def redactor(self, *, replacement: bytes | None = ..., count: bool = ...) -> Redactor: ...
     def scan_chunks(self, chunks: Sequence[bytes]) -> _Hit | None: ...
     def scan(self) -> Scan: ...

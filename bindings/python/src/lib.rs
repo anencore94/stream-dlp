@@ -1,5 +1,6 @@
 mod chat;
 mod json_escape;
+mod json_stream;
 mod tool_arguments;
 
 use pyo3::{
@@ -60,6 +61,31 @@ impl Scanner {
         policy
             .map(|policy| Self(Arc::new(policy)))
             .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    /// Stream one document between blocking binary files. Returns fields and replacements.
+    /// when is an optional (sibling key, required value, maximum object bytes).
+    /// Errors can leave partial output. The caller owns and flushes the sink.
+    #[pyo3(signature=(source,sink,paths,*,replacement="",when=None))]
+    fn redact_json(
+        &self,
+        source: &Bound<'_, PyAny>,
+        sink: &Bound<'_, PyAny>,
+        paths: Vec<String>,
+        replacement: &str,
+        when: Option<(String, String, usize)>,
+    ) -> PyResult<(u64, u64)> {
+        let names: Vec<_> = paths.iter().map(String::as_str).collect();
+        let mut plan = self
+            .0
+            .json_paths(&names, replacement)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        if let Some((key, value, limit)) = when {
+            plan = plan
+                .when_sibling_eq(&key, &value, limit)
+                .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        }
+        json_stream::run(&plan, source, sink)
     }
 
     /// Reuse this compiled policy for one independent deletion stream.

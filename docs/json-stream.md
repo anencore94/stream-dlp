@@ -72,3 +72,22 @@ Each selected parent object must contain exactly one string role. Key and value 
 **Errors.** Invalid syntax, bad Unicode, excess depth and I/O errors stop processing. A prefix can already have left the process. Discard partial files and do not forward the original on failure. This API does not implement a block verdict.
 
 [Correctness tests](../tests/json_stream.rs) · [Comparison with serde_json and memory measurements](../benchmarks/json-stream/README.md)
+
+## Python binary streams
+
+Build the development wheel from this checkout. The Rust extension drives blocking binary file objects incrementally. Pass paths as a sequence. Omit `when` for unconditional filtering.
+
+```python
+from io import BytesIO
+from streamredact import Scanner
+
+source = BytesIO(b'{"messages":[{"content":"DEMO-123456","role":"user"}]}')
+sink = BytesIO()
+scanner = Scanner([r"DEMO-[0-9]{6}\b"])
+counts = scanner.redact_json(source, sink, ["$.messages[*].content"],
+                             replacement="[ID]", when=("role", "user", 65536))
+assert counts == (1, 1)
+assert sink.getvalue() == b'{"messages":[{"content":"[ID]","role":"user"}]}'
+```
+
+Only a successful return completes the document. Flush your sink and discard partial files after errors. A live sink can observe earlier bytes. The caller must enforce framing and authorization before dispatch. [Installed wheel tests](../integration/optional/test_json_stream.py) exercise partial I/O and cancellation by a failing sink.

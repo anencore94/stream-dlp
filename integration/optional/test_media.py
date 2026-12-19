@@ -1,4 +1,5 @@
 """Verify exported pixels and samples using local OCR and speech recognition."""
+from base64 import b64encode
 import io
 import os
 from pathlib import Path
@@ -26,12 +27,23 @@ def read_pcm(path):
 
 
 class FileExports(unittest.TestCase):
+    def test_portable_demo(self):
+        with tempfile.TemporaryDirectory() as d:
+            output = Path(d) / "media.html"
+            subprocess.run([sys.executable, "-I", str(ROOT / "offline.py"), str(output)], check=True)
+            page = output.read_text(encoding="utf-8")
+            for name in ("ticket.png", "masked.png", "digits.wav", "muted.wav"):
+                self.assertIn(f'download="{name}"', page)
+                self.assertEqual(page.count(b64encode((ROOT / name).read_bytes()).decode()), 2)
+
     def test_ticket_pixels(self):
         data, boxes = api["mask_png"](ROOT / "ticket.png", ID, DATA)
         self.assertEqual(len(boxes), 1)
         with Image.open(ROOT / "ticket.png") as before, Image.open(io.BytesIO(data)) as after:
             self.assertEqual(after.size, before.size)
             self.assertEqual(after.info, {})
+            with Image.open(ROOT / "masked.png") as sample:
+                self.assertIsNone(ImageChops.difference(sample, after).getbbox())
             self.assertEqual(after.crop((438, 258, 687, 285)).getextrema(), ((0, 0),) * 3)
             region = (425, 245, 700, 300)
             before.paste(after.crop(region), region)

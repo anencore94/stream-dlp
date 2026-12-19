@@ -1,6 +1,6 @@
 # Mask an image and mute a recording
 
-Open [index.html](index.html) locally to compare and play the saved files. No uploads or browser dependencies. These are synthetic inputs. The optional Python adapters below process actual PNG pixels and PCM samples locally using the published StreamRedact scanner.
+Open [index.html](index.html) locally to compare and play the saved files. To make a single file with downloadable samples, run `python -I examples/media/offline.py demo.html` from the repository root. Both versions work without a network connection. These are synthetic inputs. The optional Python adapters below process actual PNG pixels and PCM samples locally using the published StreamRedact scanner.
 
 | Original | Masked |
 | --- | --- |

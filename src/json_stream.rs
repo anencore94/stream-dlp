@@ -1,4 +1,4 @@
-//! Single-pass projection of one JSON path. Only string contents enter the matcher.
+//! Single-pass projection of JSON paths. Only string contents enter the matcher.
 use crate::{Policy, PolicyError};
 use std::io::{self, BufRead, Write};
 
@@ -11,10 +11,36 @@ enum Step<'a> {
     Each,
 }
 
+// A shared prefix is inspected once. A node can require exactly one JSON type.
+enum Node<'a> {
+    Field,
+    Object(Vec<(&'a str, Node<'a>)>),
+    Array(Box<Node<'a>>),
+}
+
+impl<'a> Node<'a> {
+    fn merge(&mut self, other: Self) -> Result<(), PolicyError> {
+        match (self, other) {
+            (Self::Array(a), Self::Array(b)) => a.merge(*b),
+            (Self::Object(keys), Self::Object(branch)) => {
+                for (name, child) in branch {
+                    if let Some((_, existing)) = keys.iter_mut().find(|(key, _)| *key == name) {
+                        existing.merge(child)?;
+                    } else {
+                        keys.push((name, child));
+                    }
+                }
+                Ok(())
+            }
+            _ => Err(PolicyError("duplicate or incompatible JSON paths")),
+        }
+    }
+}
+
 /// A compiled selector and JSON-escaped replacement. Reuse across documents.
 pub struct JsonPlan<'a> {
     policy: &'a Policy,
-    steps: Vec<Step<'a>>,
+    root: Node<'a>,
     marker: Vec<u8>,
     batch: usize,
 }
@@ -36,28 +62,22 @@ impl Policy {
         path: &'a str,
         marker: &str,
     ) -> Result<JsonPlan<'a>, PolicyError> {
-        let bad = || PolicyError("expected $ followed by .key or [*], up to 64 steps");
-        let mut rest = path.strip_prefix('$').ok_or_else(bad)?;
-        let mut steps = Vec::new();
-        while !rest.is_empty() {
-            if steps.len() == DEPTH {
-                return Err(bad());
-            }
-            if let Some(tail) = rest.strip_prefix("[*]") {
-                steps.push(Step::Each);
-                rest = tail;
-            } else {
-                let tail = rest.strip_prefix('.').ok_or_else(bad)?;
-                let n = tail
-                    .bytes()
-                    .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_')
-                    .count();
-                if n == 0 || tail.as_bytes()[0].is_ascii_digit() {
-                    return Err(bad());
-                }
-                steps.push(Step::Key(&tail[..n]));
-                rest = &tail[n..];
-            }
+        self.json_paths(&[path], marker)
+    }
+
+    /// Apply the same rules and replacement to 1–128 distinct, compatible paths
+    /// in a single traversal. Conflicting string, array and object types fail.
+    pub fn json_paths<'a>(
+        &'a self,
+        paths: &[&'a str],
+        marker: &str,
+    ) -> Result<JsonPlan<'a>, PolicyError> {
+        if paths.is_empty() || paths.len() > 128 {
+            return Err(PolicyError("expected 1 to 128 JSON paths"));
+        }
+        let mut root = parse_path(paths[0])?;
+        for path in &paths[1..] {
+            root.merge(parse_path(path)?)?;
         }
         let mut encoded = Vec::new();
         for b in marker.bytes() {
@@ -69,11 +89,44 @@ impl Policy {
         }
         Ok(JsonPlan {
             policy: self,
-            steps,
+            root,
             marker: encoded,
             batch: BLOCK,
         })
     }
+}
+
+fn parse_path(path: &str) -> Result<Node<'_>, PolicyError> {
+    let bad = || PolicyError("expected $ followed by .key or [*], up to 64 steps");
+    let mut rest = path.strip_prefix('$').ok_or_else(bad)?;
+    let mut steps = Vec::new();
+    while !rest.is_empty() {
+        if steps.len() == DEPTH {
+            return Err(bad());
+        }
+        if let Some(tail) = rest.strip_prefix("[*]") {
+            steps.push(Step::Each);
+            rest = tail;
+        } else {
+            let tail = rest.strip_prefix('.').ok_or_else(bad)?;
+            let n = tail
+                .bytes()
+                .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_')
+                .count();
+            if n == 0 || tail.as_bytes()[0].is_ascii_digit() {
+                return Err(bad());
+            }
+            steps.push(Step::Key(&tail[..n]));
+            rest = &tail[n..];
+        }
+    }
+    Ok(steps
+        .into_iter()
+        .rev()
+        .fold(Node::Field, |child, step| match step {
+            Step::Each => Node::Array(Box::new(child)),
+            Step::Key(name) => Node::Object(vec![(name, child)]),
+        }))
 }
 
 impl JsonPlan<'_> {
@@ -116,7 +169,7 @@ impl JsonPlan<'_> {
             field: Field::default(),
             report: JsonReport::default(),
         };
-        parser.value(Some(&self.steps), 0)?;
+        parser.value(Some(&self.root), 0)?;
         parser.space()?;
         if parser.peek()?.is_some() {
             return Err(invalid());
@@ -340,12 +393,12 @@ impl<R: BufRead, W: Write> Parser<'_, '_, R, W> {
         Ok(())
     }
 
-    fn value(&mut self, path: Option<&[Step<'_>]>, depth: usize) -> io::Result<()> {
+    fn value(&mut self, path: Option<&Node<'_>>, depth: usize) -> io::Result<()> {
         self.space()?;
         let first = self.peek()?.ok_or_else(invalid)?;
-        if let Some(steps) = path {
-            match (steps.first(), first) {
-                (None, b'"') | (Some(Step::Key(_)), b'{') | (Some(Step::Each), b'[') => {}
+        if let Some(node) = path {
+            match (node, first) {
+                (Node::Field, b'"') | (Node::Object(_), b'{') | (Node::Array(_), b'[') => {}
                 _ => return Err(invalid()),
             }
         }
@@ -386,21 +439,44 @@ impl<R: BufRead, W: Write> Parser<'_, '_, R, W> {
                     return Ok(());
                 }
                 loop {
-                    let mut child = path.map(|s| &s[1..]);
+                    let mut child = match path {
+                        Some(Node::Array(items)) => Some(items.as_ref()),
+                        _ => None,
+                    };
                     if object {
                         if self.take()? != b'"' {
                             return Err(invalid());
                         }
-                        let mut key = match path.and_then(|p| p.first()) {
-                            Some(Step::Key(k)) => Some(*k),
-                            _ => None,
+                        let keys = match path {
+                            Some(Node::Object(keys)) => keys.as_slice(),
+                            _ => &[],
+                        };
+                        // Compare decoded fragments without storing arbitrary input keys.
+                        let mut offset = 0;
+                        let mut candidates = if keys.is_empty() {
+                            0
+                        } else {
+                            u128::MAX >> (128 - keys.len())
                         };
                         string(self.input, |text, raw| {
-                            key = key.and_then(|rest| rest.strip_prefix(text));
+                            let mut bits = candidates;
+                            while bits != 0 {
+                                let i = bits.trailing_zeros() as usize;
+                                if !keys[i].0.as_bytes()[offset..].starts_with(text.as_bytes()) {
+                                    candidates &= !(1u128 << i);
+                                }
+                                bits &= bits - 1;
+                            }
+                            offset += text.len();
                             self.output.write_all(raw)
                         })?;
-                        if key != Some("") {
-                            child = None;
+                        while candidates != 0 {
+                            let (name, node) = &keys[candidates.trailing_zeros() as usize];
+                            if name.len() == offset {
+                                child = Some(node);
+                                break;
+                            }
+                            candidates &= candidates - 1;
                         }
                         self.output.write_all(b"\"")?;
                         self.space()?;

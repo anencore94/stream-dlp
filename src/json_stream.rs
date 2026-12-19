@@ -37,12 +37,60 @@ impl<'a> Node<'a> {
     }
 }
 
+struct Condition {
+    key: String,
+    expected: String,
+    limit: usize,
+}
+
+impl Node<'_> {
+    fn field_parent(&self) -> bool {
+        matches!(self,Self::Object(keys) if keys.iter().all(|(_,n)|matches!(n,Self::Field)))
+    }
+
+    fn supports_condition(&self, key: &str) -> bool {
+        match self {
+            Self::Field => false,
+            Self::Array(child) => child.supports_condition(key),
+            Self::Object(keys) if self.field_parent() => keys.iter().all(|(name, _)| *name != key),
+            Self::Object(keys) => keys.iter().all(|(_, n)| n.supports_condition(key)),
+        }
+    }
+}
+
+struct Capture {
+    bytes: Vec<u8>,
+    limit: usize,
+}
+
+impl Write for Capture {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        if data.len() > self.limit - self.bytes.len() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "conditional JSON object exceeds byte limit",
+            ));
+        }
+        self.bytes.extend_from_slice(data);
+        Ok(data.len())
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+struct Predicate<'a> {
+    condition: &'a Condition,
+    matched: Option<bool>,
+}
+
 /// A compiled selector and JSON-escaped replacement. Reuse across documents.
 pub struct JsonPlan<'a> {
     policy: &'a Policy,
     root: Node<'a>,
     marker: Vec<u8>,
     batch: usize,
+    condition: Option<Condition>,
 }
 
 /// Counts from one successfully validated JSON document.
@@ -92,6 +140,7 @@ impl Policy {
             root,
             marker: encoded,
             batch: BLOCK,
+            condition: None,
         })
     }
 }
@@ -130,6 +179,38 @@ fn parse_path(path: &str) -> Result<Node<'_>, PolicyError> {
 }
 
 impl JsonPlan<'_> {
+    /// Only mask fields whose enclosing object has exactly one string sibling
+    /// with the given key and decoded value. Missing, duplicate or non-string
+    /// predicates fail. Buffer at most `limit` input bytes per such object.
+    /// Sibling targets must all be direct strings, with no nested targets.
+    pub fn when_sibling_eq(
+        mut self,
+        key: &str,
+        expected: &str,
+        limit: usize,
+    ) -> Result<Self, PolicyError> {
+        if self.condition.is_some()
+            || key.is_empty()
+            || limit == 0
+            || !self.root.supports_condition(key)
+        {
+            return Err(PolicyError(
+                "expected a single sibling condition on object fields and a positive limit",
+            ));
+        }
+        self.condition = Some(Condition {
+            key: key.into(),
+            expected: expected.into(),
+            limit,
+        });
+        Ok(self)
+    }
+
+    /// Raw object byte limit, or None for a plan that only stages string windows.
+    pub fn object_limit(&self) -> Option<usize> {
+        self.condition.as_ref().map(|c| c.limit)
+    }
+
     /// Maximum decoded match width in bytes. Word boundaries can need one more byte.
     pub fn max_match_bytes(&self) -> usize {
         self.policy.overlap
@@ -393,6 +474,134 @@ impl<R: BufRead, W: Write> Parser<'_, '_, R, W> {
         Ok(())
     }
 
+    // First pass validates and copies exactly this object into a capped sink.
+    // Only a matching object needs a second, selective pass over its wire bytes.
+    fn conditional(
+        &mut self,
+        node: &Node<'_>,
+        depth: usize,
+        condition: &Condition,
+    ) -> io::Result<()> {
+        let mut capture = Capture {
+            bytes: Vec::new(),
+            limit: condition.limit,
+        };
+        let mut predicate = Predicate {
+            condition,
+            matched: None,
+        };
+        Parser {
+            input: self.input,
+            output: &mut capture,
+            plan: self.plan,
+            report: JsonReport::default(),
+            field: Field::default(),
+        }
+        .container(None, depth, Some(&mut predicate))?;
+        if !predicate.matched.ok_or_else(invalid)? {
+            return self.output.write_all(&capture.bytes);
+        }
+        let mut bytes = capture.bytes.as_slice();
+        let mut replay = Parser {
+            input: &mut bytes,
+            output: self.output,
+            plan: self.plan,
+            report: JsonReport::default(),
+            field: std::mem::take(&mut self.field),
+        };
+        replay.container(Some(node), depth, None)?;
+        self.field = replay.field;
+        self.report.fields += replay.report.fields;
+        self.report.replacements += replay.report.replacements;
+        Ok(())
+    }
+
+    fn container(
+        &mut self,
+        path: Option<&Node<'_>>,
+        depth: usize,
+        mut probe: Option<&mut Predicate<'_>>,
+    ) -> io::Result<()> {
+        let object = self.take()? == b'{';
+        let close = if object { b'}' } else { b']' };
+        self.space()?;
+        if self.peek()? == Some(close) {
+            self.take()?;
+            return Ok(());
+        }
+        loop {
+            let mut sibling = probe.as_ref().map(|p| p.condition.key.as_str());
+            let mut child = match path {
+                Some(Node::Array(items)) => Some(items.as_ref()),
+                _ => None,
+            };
+            if object {
+                if self.take()? != b'"' {
+                    return Err(invalid());
+                }
+                let keys = match path {
+                    Some(Node::Object(keys)) => keys.as_slice(),
+                    _ => &[],
+                };
+                // Compare decoded fragments without storing arbitrary input keys.
+                let mut offset = 0;
+                let mut candidates = if keys.is_empty() {
+                    0
+                } else {
+                    u128::MAX >> (128 - keys.len())
+                };
+                string(self.input, |text, raw| {
+                    sibling = sibling.and_then(|rest| rest.strip_prefix(text));
+                    let mut bits = candidates;
+                    while bits != 0 {
+                        let i = bits.trailing_zeros() as usize;
+                        if !keys[i].0.as_bytes()[offset..].starts_with(text.as_bytes()) {
+                            candidates &= !(1u128 << i);
+                        }
+                        bits &= bits - 1;
+                    }
+                    offset += text.len();
+                    self.output.write_all(raw)
+                })?;
+                while candidates != 0 {
+                    let (name, node) = &keys[candidates.trailing_zeros() as usize];
+                    if name.len() == offset {
+                        child = Some(node);
+                        break;
+                    }
+                    candidates &= candidates - 1;
+                }
+                self.output.write_all(b"\"")?;
+                self.space()?;
+                if self.take()? != b':' {
+                    return Err(invalid());
+                }
+            }
+            if sibling == Some("") {
+                let pred = probe.as_deref_mut().ok_or_else(invalid)?;
+                self.space()?;
+                if pred.matched.is_some() || self.take()? != b'"' {
+                    return Err(invalid());
+                }
+                let mut remaining = Some(pred.condition.expected.as_str());
+                string(self.input, |text, raw| {
+                    remaining = remaining.and_then(|rest| rest.strip_prefix(text));
+                    self.output.write_all(raw)
+                })?;
+                self.output.write_all(b"\"")?;
+                pred.matched = Some(remaining == Some(""));
+            } else {
+                self.value(child, depth + 1)?;
+            }
+            self.space()?;
+            match self.take()? {
+                b if b == close => break,
+                b',' => self.space()?,
+                _ => return Err(invalid()),
+            }
+        }
+        Ok(())
+    }
     fn value(&mut self, path: Option<&Node<'_>>, depth: usize) -> io::Result<()> {
         self.space()?;
         let first = self.peek()?.ok_or_else(invalid)?;
@@ -431,68 +640,12 @@ impl<R: BufRead, W: Write> Parser<'_, '_, R, W> {
                 if depth == DEPTH {
                     return Err(invalid());
                 }
-                let object = self.take()? == b'{';
-                let close = if object { b'}' } else { b']' };
-                self.space()?;
-                if self.peek()? == Some(close) {
-                    self.take()?;
-                    return Ok(());
-                }
-                loop {
-                    let mut child = match path {
-                        Some(Node::Array(items)) => Some(items.as_ref()),
-                        _ => None,
-                    };
-                    if object {
-                        if self.take()? != b'"' {
-                            return Err(invalid());
-                        }
-                        let keys = match path {
-                            Some(Node::Object(keys)) => keys.as_slice(),
-                            _ => &[],
-                        };
-                        // Compare decoded fragments without storing arbitrary input keys.
-                        let mut offset = 0;
-                        let mut candidates = if keys.is_empty() {
-                            0
-                        } else {
-                            u128::MAX >> (128 - keys.len())
-                        };
-                        string(self.input, |text, raw| {
-                            let mut bits = candidates;
-                            while bits != 0 {
-                                let i = bits.trailing_zeros() as usize;
-                                if !keys[i].0.as_bytes()[offset..].starts_with(text.as_bytes()) {
-                                    candidates &= !(1u128 << i);
-                                }
-                                bits &= bits - 1;
-                            }
-                            offset += text.len();
-                            self.output.write_all(raw)
-                        })?;
-                        while candidates != 0 {
-                            let (name, node) = &keys[candidates.trailing_zeros() as usize];
-                            if name.len() == offset {
-                                child = Some(node);
-                                break;
-                            }
-                            candidates &= candidates - 1;
-                        }
-                        self.output.write_all(b"\"")?;
-                        self.space()?;
-                        if self.take()? != b':' {
-                            return Err(invalid());
-                        }
-                    }
-                    self.value(child, depth + 1)?;
-                    self.space()?;
-                    match self.take()? {
-                        b if b == close => break,
-                        b',' => self.space()?,
-                        _ => return Err(invalid()),
+                if let (Some(node), Some(condition)) = (path, self.plan.condition.as_ref()) {
+                    if node.field_parent() {
+                        return self.conditional(node, depth, condition);
                     }
                 }
-                Ok(())
+                self.container(path, depth, None)
             }
             b'-' | b'0'..=b'9' => self.number(),
             b't' | b'f' | b'n' => {

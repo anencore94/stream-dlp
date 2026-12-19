@@ -43,9 +43,13 @@ Use a buffered writer for an actual file or socket and check the final flush. Th
 | Requirement | Execution |
 | --- | --- |
 | Plain bytes, already decoded | Use the [byte redactor](stream-redaction.md) without JSON processing. |
-| One known string path | Compile a JSON plan once and reuse it across documents. Use an empty replacement to delete. |
+| One or more known string paths | Compile a JSON plan once and reuse it across documents. Use an empty replacement to delete. |
 | Only messages whose role is user | Buffer the message and use a [field-aware hook](private-hooks.md). The role may arrive after the text. Predicates fail at plan construction. |
 | No bytes released on denial, malformed input or a missing field | Hold the entire bounded request until validation and the policy decision succeed. Never retry a failed stream on a live sink. |
+
+## Select several paths
+
+Use `policy.json_paths(&["$.messages[*].content", "$.messages[*].name", "$.audit.tag"], "[ID]")?` to apply one policy in a single pass. The plan shares prefixes and compares decoded key fragments without buffering the whole key. Declare 1–128 distinct paths. Duplicate paths, a field and its descendant, or a prefix used as both array and object are rejected at construction. Counts include all selected fields.
 
 **Selector.** Use `$` for a root string, ASCII identifiers such as `.messages` and `[*]` for every array element. The maximum nesting depth is 64. Every duplicate key is visited. Absent keys and empty arrays select nothing. Wrong types on the selected path, including null, are errors. This selector does not recursively inspect JSON encoded inside a string. Keep strict schema and duplicate-key checks at trust boundaries that require them.
 

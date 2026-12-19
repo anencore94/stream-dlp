@@ -226,3 +226,63 @@ fn escape_batches_preserve_spelling_and_reject_invalid_runs() {
         assert!(plan.redact_json_stream(&mut bad, &mut io::sink()).is_err());
     }
 }
+
+#[test]
+fn multiple_paths_share_prefixes_and_preserve_siblings() {
+    let p = policy();
+    let plan = p
+        .json_paths(
+            &[
+                PATH,
+                "$.messages[*].content_id",
+                "$.log[*][*]",
+                "$.audit.tag",
+            ],
+            "X",
+        )
+        .unwrap();
+    let src = r#"{"messages":[{"content_id":"DEMO-000001","cont\u0065nt":"DEMO-000002","content_more":"DEMO-000003"}],"log":[["DEMO-000004"]],"audit":{"tag":"DEMO-000005"},"content":"DEMO-000006"}"#;
+    let expected = r#"{"messages":[{"content_id":"X","cont\u0065nt":"X","content_more":"DEMO-000003"}],"log":[["X"]],"audit":{"tag":"X"},"content":"DEMO-000006"}"#;
+    for size in 1..=src.len() {
+        let mut out = Vec::new();
+        let stats = plan
+            .redact_json_stream(
+                &mut BufReader::with_capacity(size, src.as_bytes()),
+                &mut out,
+            )
+            .unwrap();
+        assert_eq!(
+            stats,
+            JsonReport {
+                fields: 4,
+                replacements: 4
+            }
+        );
+        assert_eq!(out, expected.as_bytes());
+    }
+}
+
+#[test]
+fn incompatible_paths_fail_and_full_selector_set_works() {
+    let p = policy();
+    for paths in [
+        &["$.a", "$.a"][..],
+        &["$.a", "$.a.b"],
+        &["$.a[*]", "$.a.b"],
+        &["$", "$.a"],
+        &[],
+    ] {
+        assert!(p.json_paths(paths, "!").is_err());
+    }
+    let keys: Vec<_> = (0..129).map(|n| format!("$.key{n}")).collect();
+    let paths: Vec<_> = keys.iter().map(String::as_str).collect();
+    assert!(p.json_paths(&paths, "!").is_err());
+    let plan = p.json_paths(&paths[..128], "!").unwrap();
+    let mut out = Vec::new();
+    plan.redact_json_stream(
+        &mut br#"{"key127":"DEMO-123456","key12":"DEMO-123456"}"#.as_slice(),
+        &mut out,
+    )
+    .unwrap();
+    assert_eq!(out, br#"{"key127":"!","key12":"!"}"#);
+}

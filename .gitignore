@@ -12,3 +12,4 @@ __pycache__/
 .DS_Store
 /bindings/go/native_stamp.go
 /benchmarks/redact/target/
+/benchmarks/json-stream/target/

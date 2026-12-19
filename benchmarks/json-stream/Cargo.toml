@@ -1,0 +1,12 @@
+[package]
+name = "json-stream-compare"
+version = "0.0.0"
+edition = "2024"
+publish = false
+default-run = "json-stream-compare"
+
+[workspace]
+
+[dependencies]
+streamredact = { path = "../.." }
+serde_json = "1"

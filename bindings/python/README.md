@@ -1,5 +1,7 @@
 # StreamRedact
 
+**Redact before you serialize.** If your application already has the text, filter it directly and encode the output once. For incoming JSON, decode the field first. [Compare the cost of an extra JSON round trip](https://github.com/anencore94/streamredact/blob/main/benchmarks/json-placement.md).
+
 **Redact sensitive bytes before they leave your stream.** A log reader gets `ticket DEMO-12` and then `3456 closed`. Neither chunk contains the full ID. StreamRedact remembers enough of the first read to produce `ticket [ID] closed`.
 
 - **Filter a stream** to delete matches or replace them with a marker. Earlier bytes can leave immediately and cannot be recalled.

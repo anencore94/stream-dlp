@@ -1,0 +1,27 @@
+MiB=1 run=1
+fields=1 replacements=0
+             3260416  maximum resident set size
+MiB=1 run=2
+fields=1 replacements=0
+             3227648  maximum resident set size
+MiB=1 run=3
+fields=1 replacements=0
+             3260416  maximum resident set size
+MiB=16 run=1
+fields=1 replacements=0
+             3260416  maximum resident set size
+MiB=16 run=2
+fields=1 replacements=0
+             3227648  maximum resident set size
+MiB=16 run=3
+fields=1 replacements=0
+             3260416  maximum resident set size
+MiB=64 run=1
+fields=1 replacements=0
+             3260416  maximum resident set size
+MiB=64 run=2
+fields=1 replacements=0
+             3211264  maximum resident set size
+MiB=64 run=3
+fields=1 replacements=0
+             3260416  maximum resident set size

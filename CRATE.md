@@ -1,5 +1,7 @@
 # StreamRedact
 
+**Redact before you serialize.** If your application already has the text, filter it directly and encode the output once. For incoming JSON, decode the field first. [Compare the cost of an extra JSON round trip](https://github.com/anencore94/streamredact/blob/main/benchmarks/json-placement.md).
+
 Remove sensitive bytes from a stream even when a match spans multiple reads. Compile a policy once and create a redactor per logical field. The matcher retains a bounded suffix between chunks. Streaming deletion and replacement can release earlier bytes. For zero provider bytes on denial, buffer the entire request and scan before sending.
 
 ## Try it in a new project

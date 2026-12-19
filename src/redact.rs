@@ -245,7 +245,7 @@ impl Policy {
     // The regular scanner resolves ties by rule number. For deletion another
     // rule beginning at the same offset may cover more bytes. Restrict tie
     // checks to a single maximum match and one byte of following context.
-    fn deletion_range(&self, data: &[u8], at: usize) -> Option<std::ops::Range<usize>> {
+    pub(crate) fn deletion_range(&self, data: &[u8], at: usize) -> Option<std::ops::Range<usize>> {
         let hit = self.matcher.find(data, at)?;
         let hit = match &self.checked {
             Some(checked) => checked.verify(data, hit)?,

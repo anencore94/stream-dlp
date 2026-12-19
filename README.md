@@ -1,15 +1,23 @@
 # StreamRedact
 
-**Redact sensitive bytes before they leave your stream.** A log reader gets `ticket DEMO-12` and then `3456 closed`. Neither chunk contains the full ID. StreamRedact remembers enough of the first read to produce `ticket [ID] closed`.
+**Redact before you serialize. Skip the extra JSON round trip.**
 
-- **Filter a stream** to delete matches or replace them with a marker. Earlier bytes can leave immediately and cannot be recalled.
-- **Block a request** when denial must mean zero provider bytes. Hold the entire request, scan it and only connect or send after an allow decision. [Try the async Python example](docs/stream-redaction.md#block-before-async-dispatch).
+A log producer already has the message. Filter it there and encode the result once. For plain byte streams, StreamRedact can replace `DEMO-12` followed by `3456` with `[ID]` across reads without building a JSON document or waiting for the whole field.
+
+| What the application does | With intermediate JSON | Directly on the field | Speedup |
+| --- | ---: | ---: | ---: |
+| [Mask a 1 MiB log and emit JSON](benchmarks/json-placement.md) · Python json | 5.98 ms | 2.67 ms | **2.24×** |
+| [Same log and output](benchmarks/json-placement.md) · Python orjson | 0.579 ms | 0.268 ms | **2.16×** |
+| [Check a 1 MiB tool result before dispatch](benchmarks/go-sdk.md#per-request-cost) · Bifrost Go, native | 2.02 ms | 0.155 ms | **13.08×** |
+
+Apple M2, synthetic inputs. Compare within each row. Both Python paths mask the same late match and produce identical JSON bytes. The Go row measures an allow decision on a supported SDK request. Reading the fields directly reduced Go heap allocations from 6,029,092 to 3,993 bytes per check. This excludes Rust allocations, final serialization and network time. [See the trade-offs and raw samples](benchmarks/json-placement.md).
+
+- **Already receiving JSON?** [Redact a path in flight](docs/json-stream.md) in the Rust development checkout. No full object tree or document reserialization. For a 1 MiB late match at 8 KiB reads, the [wire benchmark](benchmarks/json-stream/README.md) measured 0.295 ms versus 0.638 ms with serde_json. With frequent escaped newlines the same comparison took 0.991 ms versus 2.369 ms. For SSE, [decode events first](docs/json-and-media.md).
+- **Need zero provider bytes on denial?** [Hold the entire request until it passes](docs/stream-redaction.md#block-before-async-dispatch). Streaming output cannot be recalled.
 
 **[Try it in your browser](https://anencore94.github.io/streamredact/)** · [Download offline (0.2.2)](https://github.com/anencore94/streamredact/releases/download/v0.2.2/stream-lab.html) · [Demo walkthrough](docs/stream-lab.md) · [README for coding agents](README.agent.md) · [Rust API](docs/stream-redaction.md) · MIT
 
 **0.2.2** · [PyPI](https://pypi.org/project/streamredact/0.2.2/) · [crates.io](https://crates.io/crates/streamredact/0.2.2) · [Changelog](CHANGELOG.md) · [Run a three-route LiteLLM pilot](docs/rollout.md#repeat-a-local-rollout)
-
-**Why not just serialize JSON?** JSON preserves the text you send. Two messages carrying `DEMO-12` and `3456` still reveal the ID when displayed together. If you can wait, join the decoded text and run a regex once. To show text as it arrives, filter across decoded fragments and serialize only the filtered output.
 
 **Working with images or audio?** [Mask a ticket in a PNG and mute one spoken digit in a WAV](examples/media/README.md). The optional offline adapters use OCR coordinates and word timestamps to edit the files. For text-only exports, [filter a support summary or live captions](docs/json-and-media.md).
 
@@ -302,6 +310,7 @@ Rust 1.85 or newer is required for the core. Run `cargo test --locked --release 
 | An agent splits an obfuscated phrase across user text parts. | Exact rules still apply. Opt-in comparison catches split Hangul, full-width digits and invisible separators without modifying the original. | [Rust](tests/normalization.rs) · [Python](integration/test_unicode_policy.py) |
 | A text client receives a secret in the final SSE delta or a translation that violates a style rule. | A privacy denial releases no prefix and never retries. A quality miss can retry once with the same body, separate credentials and per-origin cooldown. | [Chat response tests](integration/test_output_guard.py) · [Live LiteLLM](integration/test_gateway.py) · [Pi walkthrough](integration/local-agents.md) |
 | A coding agent passes escaped JSON arguments to a remote tool, then considers the returned file for the next model request. | Matching or malformed arguments prevent dispatch. A matching result stays out of model context. Clean calls and results pass. | [Runtime checks](integration/test_agent.py) |
+| A proxy masks ticket IDs in JSON message content. | A split escaped ID is replaced. Other fields, number spellings and escapes stay byte-identical. Invalid or truncated input fails and may leave partial output. | [JSON stream tests](tests/json_stream.rs) · [Rust example](docs/json-stream.md) |
 | A support engineer shares a screenshot and a call recording. | The six-digit ID is covered, the seven-digit control remains visible and only the padded time interval is silenced. | [PNG and WAV tests](integration/optional/test_media.py) · [Run the optional media suite](examples/media/README.md) |
 | A developer indexes a protected function locally and a tool returns an excerpt with different indentation. | Every split reports the same source and original byte range. Different source files and separate tool results never join. | [Rust](tests/code.rs) · [Python](integration/test_code.py) |
 | A Chat Completions agent submits a tool definition, previous arguments and a file result. The last byte completes a protected excerpt. | Clean transcripts arrive intact. A match in a schema, argument or result adds zero provider bytes. A later rewrite is checked again. | [Live agent proxy](integration/test_agent_wire.py) · [YAML](integration/test_litellm_config.py) · [Ambiguous bodies](integration/test_ingress_asgi.py) |

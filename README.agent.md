@@ -12,7 +12,7 @@ Place the filter where the application already has the field. Skip intermediate 
 
 For LiteLLM request masking, keep the default `block` action for dense fields on PyPI 0.2.1. Before enabling `mask`, run [the installed masker check](integration/gateways.md#check-the-installed-request-masker) with the proxy’s interpreter. Report the exit status alongside the version.
 
-For a single JSON document in Rust, the [development JSON plan](docs/json-stream.md) supports up to 128 compatible string paths with array wildcards. Choose a whole-object hook for sibling conditions. Never use early output when a failed request must send zero bytes.
+For a single JSON document in Rust, the [development JSON plan](docs/json-stream.md) supports up to 128 compatible string paths with array wildcards. Use when_sibling_eq with an explicit per-object limit for a string sibling, or a whole-object hook for more complex conditions. Never use early output when a failed request must send zero bytes.
 
 For [JSON, OCR and speech transcripts](docs/json-and-media.md), decode first, filter one logical text field across committed deltas, then serialize the output. Never forward raw media on the strength of a text-only check. For actual file exports, use the [optional PNG and WAV adapters](examples/media/README.md) and review the result locally.
 

@@ -44,12 +44,24 @@ Use a buffered writer for an actual file or socket and check the final flush. Th
 | --- | --- |
 | Plain bytes, already decoded | Use the [byte redactor](stream-redaction.md) without JSON processing. |
 | One or more known string paths | Compile a JSON plan once and reuse it across documents. Use an empty replacement to delete. |
-| Only messages whose role is user | Buffer the message and use a [field-aware hook](private-hooks.md). The role may arrive after the text. Predicates fail at plan construction. |
+| Only messages whose role is user | Use the bounded sibling condition below. For richer predicates, use a [field-aware hook](private-hooks.md). |
 | No bytes released on denial, malformed input or a missing field | Hold the entire bounded request until validation and the policy decision succeed. Never retry a failed stream on a live sink. |
 
 ## Select several paths
 
 Use `policy.json_paths(&["$.messages[*].content", "$.messages[*].name", "$.audit.tag"], "[ID]")?` to apply one policy in a single pass. The plan shares prefixes and compares decoded key fragments without buffering the whole key. Declare 1–128 distinct paths. Duplicate paths, a field and its descendant, or a prefix used as both array and object are rejected at construction. Counts include all selected fields.
+
+## Match a sibling even when it appears last
+
+A chat relay should mask the user’s content and preserve assistant messages byte for byte. Attach an exact, case-sensitive condition to the plan.
+
+```rust
+let plan = policy.json_paths(&["$.messages[*].content", "$.messages[*].name"], "[ID]")?
+    .when_sibling_eq("role", "user", 64 * 1024)?;
+assert_eq!(plan.object_limit(), Some(65536));
+```
+
+Each selected parent object must contain exactly one string role. Key and value comparisons use decoded text. Missing, duplicate or non-string roles and objects exceeding the configured wire byte limit fail. Objects that do not match pass through unchanged. The limit includes the braces. Only the current object is held, which can mean the whole document for root properties. Earlier output is irreversible. Targets must be object properties, and a target cannot double as the condition key. Nested target sets within a guarded object are rejected. This checks a field in the input, not the authenticated identity of a caller.
 
 **Selector.** Use `$` for a root string, ASCII identifiers such as `.messages` and `[*]` for every array element. The maximum nesting depth is 64. Every duplicate key is visited. Absent keys and empty arrays select nothing. Wrong types on the selected path, including null, are errors. This selector does not recursively inspect JSON encoded inside a string. Keep strict schema and duplicate-key checks at trust boundaries that require them.
 

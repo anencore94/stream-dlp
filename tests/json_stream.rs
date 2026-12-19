@@ -286,3 +286,87 @@ fn incompatible_paths_fail_and_full_selector_set_works() {
     .unwrap();
     assert_eq!(out, br#"{"key127":"!","key12":"!"}"#);
 }
+
+#[test]
+fn conditional_sibling_order_escapes_and_exact_limit() {
+    let p = policy();
+    let user = r#"{"content":"DEMO-123456","name":"DEMO-234567","ro\u006ce":"us\u0065r"}"#;
+    let assistant = r#"{"role":"assistant","content":"DEMO-123456","nested":{"role":"user"}}"#;
+    let src =
+        format!(r#"{{"messages":[{user},{assistant},{{"role":"user","content":"DEMO-123456"}}]}}"#);
+    let plan = p
+        .json_paths(&[PATH, "$.messages[*].name"], "x")
+        .unwrap()
+        .when_sibling_eq("role", "user", user.len().max(assistant.len()))
+        .unwrap();
+    let want = format!(
+        r#"{{"messages":[{{"content":"x","name":"x","ro\u006ce":"us\u0065r"}},{assistant},{{"role":"user","content":"x"}}]}}"#
+    );
+    for size in 1..=src.len() {
+        let mut out = Vec::new();
+        let stats = plan
+            .redact_json_stream(
+                &mut BufReader::with_capacity(size, src.as_bytes()),
+                &mut out,
+            )
+            .unwrap();
+        assert_eq!(
+            stats,
+            JsonReport {
+                fields: 3,
+                replacements: 3
+            }
+        );
+        assert_eq!(out, want.as_bytes());
+    }
+    let plan = p
+        .json_path("$.content", "!")
+        .unwrap()
+        .when_sibling_eq("role", "user", user.len() - 1)
+        .unwrap();
+    assert_eq!(plan.object_limit(), Some(user.len() - 1));
+    let mut out = Vec::new();
+    assert!(
+        plan.redact_json_stream(&mut user.as_bytes(), &mut out)
+            .is_err()
+    );
+    assert!(out.is_empty());
+}
+
+#[test]
+fn ambiguous_or_missing_condition_never_releases_the_object() {
+    let p = policy();
+    for path in ["$", "$[*]", "$.role"] {
+        assert!(
+            p.json_path(path, "")
+                .unwrap()
+                .when_sibling_eq("role", "user", 128)
+                .is_err()
+        );
+    }
+    assert!(
+        p.json_paths(&["$.content", "$.nested.key"], "")
+            .unwrap()
+            .when_sibling_eq("role", "user", 128)
+            .is_err()
+    );
+    let plan = p
+        .json_path("$.content", "")
+        .unwrap()
+        .when_sibling_eq("role", "user", 256)
+        .unwrap();
+    for bad in [
+        r#"{"content":"DEMO-123456"}"#,
+        r#"{"role":"user","content":"DEMO-123456","rol\u0065":"admin"}"#,
+        r#"{"role":null}"#,
+        r#"{"role":"user""#,
+        r#"{"role":[]}"#,
+    ] {
+        let mut out = Vec::new();
+        assert!(
+            plan.redact_json_stream(&mut bad.as_bytes(), &mut out)
+                .is_err()
+        );
+        assert!(out.is_empty());
+    }
+}

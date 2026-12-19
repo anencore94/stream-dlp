@@ -1,0 +1,105 @@
+//! Synchronous JSON adapter for Go. The opaque integer is a runtime/cgo.Handle.
+use super::{CAP, Worker};
+use serde::Deserialize;
+use std::io::{self, BufReader, BufWriter, Read, Write};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::slice;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Options {
+    paths: Vec<String>,
+    replacement: String,
+    when: Option<(String, String, usize)>,
+}
+
+type Callback = unsafe extern "C" fn(usize, *mut u8, usize, i32) -> isize;
+struct Bridge(usize, Callback);
+impl Bridge {
+    fn transfer(&self, ptr: *mut u8, len: usize, write: bool) -> io::Result<usize> {
+        // SAFETY: callback consumes this slice synchronously. The Go writer
+        // borrows read-only bytes. Only the reader may modify its buffer.
+        let n = unsafe { (self.1)(self.0, ptr, len, i32::from(write)) };
+        if n < 0 || n as usize > len {
+            return Err(io::Error::other("Go stream failed"));
+        }
+        Ok(n as usize)
+    }
+}
+impl Read for Bridge {
+    fn read(&mut self, b: &mut [u8]) -> io::Result<usize> {
+        self.transfer(b.as_mut_ptr(), b.len(), false)
+    }
+}
+impl Write for Bridge {
+    fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+        self.transfer(b.as_ptr().cast_mut(), b.len(), true)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[repr(C)]
+struct Report {
+    status: i32,
+    fields: u64,
+    replacements: u64,
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn sdlp_v1_json(
+    worker: *const Worker,
+    ptr: *const u8,
+    len: usize,
+    handle: usize,
+    cb: Callback,
+) -> Report {
+    let fail = |status| Report {
+        status,
+        fields: 0,
+        replacements: 0,
+    };
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if ptr.is_null() || !(1..=CAP).contains(&len) {
+            return None;
+        }
+        // SAFETY: Go owns this clone and lends the config bytes for this call.
+        let worker = unsafe { worker.as_ref() }?;
+        if worker.rules.exact.is_some() || worker.rules.renamed.is_some() {
+            return None;
+        }
+        let options: Options =
+            serde_json::from_slice(unsafe { slice::from_raw_parts(ptr, len) }).ok()?;
+        let paths: Vec<_> = options.paths.iter().map(String::as_str).collect();
+        let mut plan = worker
+            .rules
+            .patterns
+            .json_paths(&paths, &options.replacement)
+            .ok()?;
+        if let Some((key, val, cap)) = options.when {
+            plan = plan.when_sibling_eq(&key, &val, cap).ok()?;
+        }
+        let mut source = BufReader::new(Bridge(handle, cb));
+        let mut sink = BufWriter::new(Bridge(handle, cb));
+        let result = plan
+            .redact_json_stream(&mut source, &mut sink)
+            .and_then(|report| {
+                sink.flush()?;
+                Ok(report)
+            });
+        // No implicit flush or retry on failure.
+        let _ = sink.into_parts();
+        let report = result.ok()?;
+        Some(Report {
+            status: 0,
+            fields: report.fields,
+            replacements: report.replacements,
+        })
+    }));
+    match result {
+        Ok(Some(report)) => report,
+        Ok(None) => fail(1),
+        Err(_) => fail(2),
+    }
+}

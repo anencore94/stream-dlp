@@ -1,6 +1,7 @@
 //! Private static ABI for the Go host. One opaque handle per pooled worker.
 //! The host serializes every operation on a handle, including destruction.
 //! Borrowed input is valid only for the call and is never retained.
+mod json;
 use super::{CAP, Field, MAX_FIELD, Rules};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::{ptr, slice, sync::Arc};

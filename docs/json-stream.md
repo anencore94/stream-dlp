@@ -91,3 +91,7 @@ assert sink.getvalue() == b'{"messages":[{"content":"[ID]","role":"user"}]}'
 ```
 
 Only a successful return completes the document. Flush your sink and discard partial files after errors. A live sink can observe earlier bytes. The caller must enforce framing and authorization before dispatch. [Installed wheel tests](../integration/optional/test_json_stream.py) exercise partial I/O and cancellation by a failing sink.
+
+## Go readers and writers
+
+The [native Go adapter](go-native.md#mask-a-json-stream) supports the same paths, sibling condition and replacement counts. Its reader and writer callbacks run synchronously. The WASM engine does not expose this interface.

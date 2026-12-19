@@ -88,3 +88,24 @@ export DLP_DIR="$(cat dist/native/bundle-path)"
 ```
 
 The script removes embedded LLVM bitcode from the archive with Rust's LLVM tools, preserving machine code and cgo linker checks. A generated digest forces the Go build cache to see a changed library. The verification script compares both backends, exercises cgo pointer checks, the race detector and live adapters, then installs the staged bundle in a fresh Go module.
+
+## Mask a JSON stream
+
+In a checkout with the native archive built, a relay can redact two fields on user messages while preserving assistant messages and the original JSON formatting. Use a native engine configured for regex, proximity or checksum patterns. The input is one complete framed document on a blocking reader. The Go wrapper marshals the small trusted selector configuration, and passes the document through the Rust reader without unmarshaling it in Go.
+
+```go
+engine, err := streamredact.NewNative(ctx, []byte(`{"dlp_patterns":["DEMO-[0-9]{6}\\b"]}`), 1)
+if err != nil { return err }
+defer engine.Close()
+report, err := engine.RedactJSON(ctx, src, dst, streamredact.JSONOptions{
+    Paths: []string{"$.messages[*].content", "$.messages[*].name"},
+    Replacement: "[ID]",
+    When: &streamredact.SiblingCondition{Key: "role", Value: "user", MaxObjectBytes: 65536},
+})
+if err != nil { return err }
+log.Printf("fields=%d replacements=%d", report.Fields, report.Replacements)
+```
+
+Omit When to avoid object buffering. The condition requires exactly one string sibling. Invalid selectors and policies containing code or rename indexes fail. The serialized options must fit 64 KiB. The WASM engine returns ErrUnavailable for this method. No backend switch occurs.
+
+A call leases one worker. Keep callbacks independent of that pool. Supply trusted blocking readers and writers that respect Go buffer lifetimes. The adapter checks cancellation between I/O calls and cannot interrupt a blocked callback. Flush the destination after success and discard partial files on error. For zero bytes on denial use the separate whole-request inspection before dispatch. Run the JSONStream tests with the native build tag and race detector.

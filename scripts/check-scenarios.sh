@@ -28,3 +28,7 @@ STREAMREDACT_TEST_NATIVE_HOOK=1 "$root/scripts/check-installed-scenarios.sh" "$p
 if [ "${STREAMREDACT_TEST_KAGENT:-0}" = 1 ]; then
     "$root/scripts/check-kagent-runtime.sh" "$python"
 fi
+if [ "${STREAMREDACT_TEST_MEDIA:-0}" = 1 ]; then
+    "$python" -I -m pip install -r "$root/examples/media/requirements.txt"
+    sh "$root/scripts/check-media.sh" "$python"
+fi

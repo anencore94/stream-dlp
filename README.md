@@ -9,6 +9,10 @@
 
 **0.2.2** · [PyPI](https://pypi.org/project/streamredact/0.2.2/) · [crates.io](https://crates.io/crates/streamredact/0.2.2) · [Changelog](CHANGELOG.md) · [Run a three-route LiteLLM pilot](docs/rollout.md#repeat-a-local-rollout)
 
+**Why not just serialize JSON?** JSON preserves the text you send. Two messages carrying `DEMO-12` and `3456` still reveal the ID when displayed together. If you can wait, join the decoded text and run a regex once. To show text as it arrives, filter across decoded fragments and serialize only the filtered output.
+
+**Working with images or audio?** [Mask a ticket in a PNG and mute one spoken digit in a WAV](examples/media/README.md). The optional offline adapters use OCR coordinates and word timestamps to edit the files. For text-only exports, [filter a support summary or live captions](docs/json-and-media.md).
+
 ## Quickstart
 
 Try **Log line** in the [interactive lab](https://anencore94.github.io/streamredact/). Press **Previous** to rewind, then **Next** to follow each read. Switch to **Replace** to keep a visible `[ID]` marker. Choose **Block request** to see zero bytes sent. **Copy code** gives you the equivalent Python example.
@@ -298,6 +302,7 @@ Rust 1.85 or newer is required for the core. Run `cargo test --locked --release 
 | An agent splits an obfuscated phrase across user text parts. | Exact rules still apply. Opt-in comparison catches split Hangul, full-width digits and invisible separators without modifying the original. | [Rust](tests/normalization.rs) · [Python](integration/test_unicode_policy.py) |
 | A text client receives a secret in the final SSE delta or a translation that violates a style rule. | A privacy denial releases no prefix and never retries. A quality miss can retry once with the same body, separate credentials and per-origin cooldown. | [Chat response tests](integration/test_output_guard.py) · [Live LiteLLM](integration/test_gateway.py) · [Pi walkthrough](integration/local-agents.md) |
 | A coding agent passes escaped JSON arguments to a remote tool, then considers the returned file for the next model request. | Matching or malformed arguments prevent dispatch. A matching result stays out of model context. Clean calls and results pass. | [Runtime checks](integration/test_agent.py) |
+| A support engineer shares a screenshot and a call recording. | The six-digit ID is covered, the seven-digit control remains visible and only the padded time interval is silenced. | [PNG and WAV tests](integration/optional/test_media.py) · [Run the optional media suite](examples/media/README.md) |
 | A developer indexes a protected function locally and a tool returns an excerpt with different indentation. | Every split reports the same source and original byte range. Different source files and separate tool results never join. | [Rust](tests/code.rs) · [Python](integration/test_code.py) |
 | A Chat Completions agent submits a tool definition, previous arguments and a file result. The last byte completes a protected excerpt. | Clean transcripts arrive intact. A match in a schema, argument or result adds zero provider bytes. A later rewrite is checked again. | [Live agent proxy](integration/test_agent_wire.py) · [YAML](integration/test_litellm_config.py) · [Ambiguous bodies](integration/test_ingress_asgi.py) |
 | A Rust service receives a demo identifier split between two buffers, or the near miss `DEMO-123456x`. | Every split of the identifier gives the same rule and byte range. The near miss stays clear. | [`every_single_split_and_bytewise_agree`](tests/chunks.rs) |

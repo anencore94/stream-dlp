@@ -10,6 +10,8 @@ Use this guide when adding StreamRedact to an application. For a walkthrough see
 
 For LiteLLM request masking, keep the default `block` action for dense fields on PyPI 0.2.1. Before enabling `mask`, run [the installed masker check](integration/gateways.md#check-the-installed-request-masker) with the proxy’s interpreter. Report the exit status alongside the version.
 
+For [JSON, OCR and speech transcripts](docs/json-and-media.md), decode first, filter one logical text field across committed deltas, then serialize the output. Never forward raw media on the strength of a text-only check. For actual file exports, use the [optional PNG and WAV adapters](examples/media/README.md) and review the result locally.
+
 ## Verify locally
 
 Use a fresh CPython 3.10+ virtual environment and synthetic data. Run the following snippets without network access after installation.
